@@ -92,6 +92,12 @@ fun TvScreen(image: ExportedImage?, onBack: () -> Unit, modifier: Modifier = Mod
             ConnectionStatus(state.connection)
             if (image != null && connected != null) SendSection(image, state.send, controller)
             if (image != null && connected == null) ImagePreview(image)
+            if (image == null && connected != null) {
+                SectionBlurb(
+                    text = "To send a picture, fit a photo or a painting, then tap Send to TV in the editor.",
+                    subdued = true,
+                )
+            }
             ForgetButton(state, controller)
         }
     }
