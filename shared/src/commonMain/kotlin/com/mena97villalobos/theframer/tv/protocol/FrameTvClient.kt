@@ -4,7 +4,9 @@ import io.ktor.client.HttpClient
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
 import io.ktor.client.plugins.websocket.webSocketSession
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpHeaders
 import io.ktor.websocket.Frame
 import io.ktor.websocket.close
 import io.ktor.websocket.readText
@@ -45,7 +47,11 @@ internal class FrameTvClient(
     /** GET `/api/v2/` on the TV. */
     suspend fun deviceInfo(endpoint: TvEndpoint): TvDeviceInfo {
         val body = guardNetwork("the TV at ${endpoint.host}") {
-            withTimeoutOrNull(timeouts.openMillis) { http.get(endpoint.deviceInfoUrl()).bodyAsText() }
+            withTimeoutOrNull(timeouts.openMillis) {
+                // One-off request: a kept-alive connection would sit in the pool until the TV closes it, and the
+                // next request (retries are off for the TV) would fail on it with "unexpected end of stream".
+                http.get(endpoint.deviceInfoUrl()) { header(HttpHeaders.Connection, "close") }.bodyAsText()
+            }
         } ?: throw FrameTvException.Unreachable("the TV at ${endpoint.host}")
         return parseDeviceInfo(body) ?: throw FrameTvException.Protocol("device info has no device")
     }

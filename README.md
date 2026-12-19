@@ -32,7 +32,8 @@ that the TV issues once you press Allow on the TV. The tests run against an in-p
 - **Tried on a 2026 Frame.** On 2026-12-19 a 65" Frame (QN65LS03HEPXPA, `26_PTM_FTV`, art API 6.0.0.0) paired,
   reconnected with the stored token, took a 3840 x 2160 JPEG into My Photos and showed it full screen, from a Galaxy
   S22 Ultra on Android 16. A firmware update can still change or close this API; if pairing or upload fails, the app
-  shows what the TV answered and logs it.
+  shows what the TV answered and logs
+  the error under the tag `TheFramerTv` (`adb logcat -s TheFramerTv`), with the pairing token blanked out.
 - **Pairing.** On 2024 and newer Frames the token comes from the TV's remote-control channel, not the art channel.
   The TV shows an Allow prompt; press it within about 30 seconds. The token is stored on the phone; if the TV forgets
   it (after a long power cut, for example), pair again.
