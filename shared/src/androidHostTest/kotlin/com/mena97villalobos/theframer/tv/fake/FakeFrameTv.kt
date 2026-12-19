@@ -472,7 +472,8 @@ class FakeFrameTv(
     }
 }
 
-private const val STORE_PASSWORD = "faketv"
+// A new password per run for a keystore that lives for one test; nothing stored anywhere reads it.
+private val STORE_PASSWORD = UUID.randomUUID().toString()
 
 /** A TLS context with a fresh self-signed certificate made by the JDK's keytool, or null without one. */
 internal fun selfSignedTlsContext(): SSLContext? = runCatching {
