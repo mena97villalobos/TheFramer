@@ -1,0 +1,214 @@
+name: Release
+
+# A vX.Y.Z tag on a commit of main where ci.yml's full tier succeeded → one job, `android-apk`: the tag and its version,
+# the commit is on main, ci.yml's full tier succeeded on it, then the signed release APK, its version read back, and
+# the appdist upload to the groups in the repository variable APPDIST_GROUPS. It does not run the checks again
+# (ci-pipelines rule 12).
+#
+# Setup it depends on (all made on 2026-12-19):
+#   klave:   theframer/android-keystore (file), theframer/keystore-password, theframer/key-password,
+#            theframer/key-alias; shared/gpr-token. Grants: theframer-release (refs/tags/v*, this file) → theframer/*;
+#            theframer-packages (this file and ci.yml; main, refs/pull/*, refs/tags/v*) → shared/gpr-user, gpr-token.
+#   appdist: app `theframer` (com.mena97villalobos.theframer), connected to this repository for release.yml on
+#            refs/tags/v*, listed in the group `personal`.
+#   Variables: APPDIST_URL, APPDIST_GROUPS.
+# No GitHub secret: klave and appdist both verify this job's GitHub OIDC token.
+#
+# Runner: theframer-1 (LIGHT, on the NAS) through the RUNNER_PREFERENCE expression; `github` sends it to ubuntu-24.04.
+# The signing key reaches only the build step and is deleted right after it (owner accepted release signing on the
+# runner that builds pull requests, 2026-12-07).
+
+on:
+  push:
+    # Tag pushes are never filtered by path.
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: read
+
+# One group per tag, never cancelled: a release that has started finishes.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GRADLE_OPTS: -Dorg.gradle.daemon=false
+
+jobs:
+  android-apk:
+    if: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
+    runs-on: ${{ vars.RUNNER_PREFERENCE == 'github' && fromJSON('["ubuntu-24.04"]') || fromJSON('["self-hosted","Linux","X64","runnermgr"]') }}
+    timeout-minutes: 120 # includes the wait for a job slot
+    permissions:
+      contents: read
+      id-token: write # the OIDC token klave and appdist verify instead of a stored secret
+      actions: read # ci.yml's runs on the tagged commit, for the check below
+    steps:
+      - name: Say which runner this is
+        run: echo "Ran on **$RUNNER_NAME** ($RUNNER_ENVIRONMENT, $RUNNER_OS-$RUNNER_ARCH)" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # every branch, so the check below can read origin/main
+
+      # The version name and code, once, from the tag (versioning skill, section 3): v0.3.1 becomes versionName 0.3.1
+      # and versionCode 3001. appdist keeps one release per versionCode and Android only updates to a higher one.
+      - name: Read the version from the tag
+        id: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          part='(0|[1-9][0-9]{0,2})'
+          if [ "$REF_TYPE" != tag ] || ! printf '%s\n' "$TAG" | grep -qE "^v$part\.$part\.$part$"; then
+            echo "::error::Release from a tag like v1.2.3 (each part 0 to 999, nothing else), not the $REF_TYPE $TAG."
+            exit 1
+          fi
+          v="${TAG#v}"; major="${v%%.*}"; rest="${v#*.}"; minor="${rest%%.*}"; patch="${rest#*.}"
+          echo "name=$v" >> "$GITHUB_OUTPUT"
+          echo "code=$(( major * 1000000 + minor * 1000 + patch ))" >> "$GITHUB_OUTPUT"
+
+      - name: Check the configuration
+        env:
+          APPDIST_GROUPS: ${{ vars.APPDIST_GROUPS }}
+        run: |
+          [ -n "$APPDIST_GROUPS" ] || { echo "::error::The variable APPDIST_GROUPS is not set on this repository"; exit 1; }
+
+      # A release is a tag on a commit that is already on main and already checked (ci-pipelines rule 12). The
+      # checkout above starts from an empty workspace, so origin/main is main as of this job.
+      - name: Refuse a tag whose commit is not on main
+        run: |
+          set -euo pipefail
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error title=Not on main::$GITHUB_REF_NAME ($GITHUB_SHA) is not on main. Tag a commit that is."
+            exit 1
+          fi
+
+      # A successful run is not enough: a `tier=gate` dispatch succeeds without the debug APK and the C code, and a pull
+      # request's run built the merge ref, not this commit. So it takes a push or dispatch run on this commit whose
+      # full-tier step succeeded.
+      - name: Check that ci.yml ran the full tier and succeeded on the tagged commit
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          ids="$(gh api "repos/$REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=100" \
+            --jq '.workflow_runs[] | select(.event != "pull_request") | .id')" || ids=""
+          full=0
+          for id in $ids; do
+            n="$(gh api "repos/$REPOSITORY/actions/runs/$id/jobs" \
+              --jq '[.jobs[].steps[] | select((.name | startswith("Rest of the full check")) and .conclusion == "success")] | length')"
+            full=$((full + n))
+          done
+          if [ "$full" -lt 1 ]; then
+            echo "::error::ci.yml has no successful full-tier run on $GITHUB_SHA. Start one on this tag (gh workflow run ci.yml --ref $GITHUB_REF_NAME), wait for it, then re-run this release."
+            exit 1
+          fi
+
+      # export: false, so only the build step gets the packages token.
+      - name: Fetch the packages token from klave
+        id: packages
+        timeout-minutes: 5
+        uses: mena97villalobos/klave/.github/actions/klave-fetch@45ecf53eb7eb3ae89c1606417e0e4824d99688ab # v0.2.0
+        with:
+          server-url: https://klave.mena97villalobos.com
+          export: false
+          secrets: |
+            GPR_TOKEN=shared/gpr-token
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-disabled: true
+
+      - name: Install Android platform 37.1 when missing
+        timeout-minutes: 10
+        run: .github/scripts/android-sdk.sh
+
+      # The signing key reaches only the build step: klave-fetch writes the keystore under RUNNER_TEMP (mode
+      # 0600) and exports nothing (export: false); the step after the build deletes the file.
+      - name: Fetch the signing key from klave
+        id: signing
+        timeout-minutes: 5
+        uses: mena97villalobos/klave/.github/actions/klave-fetch@45ecf53eb7eb3ae89c1606417e0e4824d99688ab # v0.2.0
+        with:
+          server-url: https://klave.mena97villalobos.com
+          export: false
+          secrets: |
+            ANDROID_KEYSTORE_PASSWORD=theframer/keystore-password
+            ANDROID_KEY_PASSWORD=theframer/key-password
+            ANDROID_KEY_ALIAS=theframer/key-alias
+            file:ANDROID_KEYSTORE_PATH=theframer/android-keystore
+
+      # One worker and a 1.5 GB heap: release builds were killed for memory on the shared NAS (nfc-routines, 2026-12-15).
+      - name: Build the signed release APK
+        id: build
+        timeout-minutes: 30
+        env:
+          GPR_USER: ${{ github.repository_owner }}
+          GPR_TOKEN: ${{ fromJSON(steps.packages.outputs.values).GPR_TOKEN }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          ANDROID_KEYSTORE_PATH: ${{ fromJSON(steps.signing.outputs.files).ANDROID_KEYSTORE_PATH }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ fromJSON(steps.signing.outputs.values).ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ fromJSON(steps.signing.outputs.values).ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ fromJSON(steps.signing.outputs.values).ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          ./gradlew --console=plain --no-daemon --max-workers=1 \
+            "-Dorg.gradle.jvmargs=-Xmx1536m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8 -XX:+UseParallelGC" \
+            -Pkotlin.compiler.execution.strategy=in-process \
+            :androidApp:assembleRelease "-PappVersionName=$VERSION_NAME" "-PappVersionCode=$VERSION_CODE"
+          apk=androidApp/build/outputs/apk/release/androidApp-release.apk
+          [ -f "$apk" ] || { echo "::error::$apk was not produced (unsigned build?)"; exit 1; }
+          out="$RUNNER_TEMP/theframer-$VERSION_NAME.apk"
+          cp "$apk" "$out"
+          echo "apk=$out" >> "$GITHUB_OUTPUT"
+
+      - name: Remove the signing key
+        if: ${{ always() }}
+        uses: mena97villalobos/klave/.github/actions/klave-fetch@45ecf53eb7eb3ae89c1606417e0e4824d99688ab # v0.2.0
+        with:
+          cleanup: true
+
+      # Read back from the built file: a build script that ignored the properties would ship an APK Android refuses as
+      # an update, or one that outranks every later release.
+      - name: Check the APK carries the tag's version
+        env:
+          APK: ${{ steps.build.outputs.apk }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          set -euo pipefail
+          aapt2="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name aapt2 -type f | sort -V | tail -1)"
+          [ -n "$aapt2" ] || { echo "::error::aapt2 not found in the Android SDK"; exit 1; }
+          # To a file, not a pipe: grep -q would stop reading early and pipefail would report aapt2's SIGPIPE.
+          "$aapt2" dump badging "$APK" > "$RUNNER_TEMP/badging.txt"
+          if ! grep -q "versionCode='$VERSION_CODE' versionName='$VERSION_NAME'" "$RUNNER_TEMP/badging.txt"; then
+            echo "::error title=Wrong version in the APK::$APK is not versionCode $VERSION_CODE, versionName $VERSION_NAME: $(head -1 "$RUNNER_TEMP/badging.txt")"
+            exit 1
+          fi
+          echo "- Version: $VERSION_NAME ($VERSION_CODE)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload to appdist
+        timeout-minutes: 10
+        uses: mena97villalobos/PersonalAppDistribution/.github/actions/appdist-upload@53c455b2b4543500fbd17fa845623afc776c6f2d # v1.15.0
+        with:
+          server-url: https://appdist.mena97villalobos.com
+          app: theframer
+          file: ${{ steps.build.outputs.apk }}
+          groups: ${{ vars.APPDIST_GROUPS }}
+          release-notes: TheFramer ${{ github.ref_name }}
+
+      - name: Memory of the job's container
+        if: ${{ always() }}
+        uses: ./.github/actions/runner-memory
+        with:
+          job-status: ${{ job.status }}

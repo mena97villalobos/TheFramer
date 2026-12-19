@@ -1,0 +1,41 @@
+name: Runner memory
+description: >
+  Prints what the kernel counted for the job's container: its peak memory and how many processes the OOM killer
+  ended, and after a failure the kernel's own lines. Call it last, with `if: always()`. GenNotes' action, copied.
+
+# On the NAS runner a build that dies with "Gradle build daemon disappeared unexpectedly", or a step that ends
+# without a word, was usually killed for memory: by the runner's own limit (oom_kill counts those), or by the NAS
+# when the whole machine ran out (the kernel log names the process and says global_oom). The fix is a lower heap in
+# .github/scripts/ci-gradle.sh, or a higher memory limit for the runner in the runner manager (.github/RUNNERS.md).
+
+inputs:
+  job-status:
+    description: The caller's job.status, so the kernel's lines are printed only after a failure.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        JOB_STATUS: ${{ inputs.job-status }}
+      run: |
+        [ "$RUNNER_OS" = Linux ] || exit 0
+        cg=/sys/fs/cgroup
+        peak="$(cat "$cg/memory.peak" 2>/dev/null || true)"
+        limit="$(cat "$cg/memory.max" 2>/dev/null || true)"
+        if [ -n "$peak" ]; then
+          echo "peak memory: $((peak / 1048576)) MiB (limit: ${limit:-unknown})"
+          echo "- Container peak memory: $((peak / 1048576)) MiB" >> "$GITHUB_STEP_SUMMARY"
+        else
+          echo "no cgroup memory.peak here"
+        fi
+        grep -H oom "$cg/memory.events" 2>/dev/null || true
+        killed="$(awk '$1 == "oom_kill" { print $2 }' "$cg/memory.events" 2>/dev/null || true)"
+        if [ "${killed:-0}" != 0 ]; then
+          echo "::warning title=Out of memory::The kernel killed $killed process(es) of this runner for memory since it started (.github/RUNNERS.md, Memory)."
+        fi
+        if [ "$JOB_STATUS" != success ]; then
+          free -m || true
+          sudo -n dmesg -T 2>/dev/null | grep -iE 'out of memory|oom-kill' | tail -n 10 || true
+        fi

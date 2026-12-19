@@ -1,0 +1,121 @@
+name: CI
+
+# Builds and tests on every push to main, every ready pull request and by hand. It ships nothing: release.yml does,
+# on a version tag, and only for a commit this workflow ran the full tier on. ci-pipelines standard; .github/RUNNERS.md
+# has the runner and the measured times.
+#
+#   * pull request (not a draft) → the gate tier: scripts/check.sh gate (detekt, then the unit tests).
+#   * a pull request that changes the build (Gradle files, the wrapper, gradle/, .github/, renovate.json,
+#     scripts/check.sh) or comes from a renovate/ branch, every push to main, and a manual run → the full tier: the
+#     gate, then scripts/check.sh rest (the debug APK, uploaded nowhere, and Android lint). .github/scripts/ci-plan.sh
+#     decides.
+#
+# The packages token comes from klave, which verifies the job's GitHub OIDC token. Its grant theframer-packages admits
+# this file on refs/heads/main and refs/pull/*, and release.yml on tags.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**", ".claude/**", ".gitignore"]
+  pull_request:
+    # ready_for_review, so the gate runs the moment a draft is marked ready. Drafts start no job (the `if` below).
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore: ["**.md", "docs/**", ".claude/**", ".gitignore"]
+  workflow_dispatch:
+    inputs:
+      tier:
+        description: gate (detekt and unit tests) or full
+        type: choice
+        options: [full, gate]
+        default: full
+
+permissions:
+  contents: read
+
+# One group per pull request and one for main: a newer push to the same branch makes the older run pointless.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check (gate, then the full tier when the plan asks for it)
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    # LIGHT-tier runner (theframer-1): no "docker" label.
+    runs-on: ${{ vars.RUNNER_PREFERENCE == 'github' && fromJSON('["ubuntu-24.04"]') || fromJSON('["self-hosted","Linux","X64","runnermgr"]') }}
+    timeout-minutes: 120 # includes the wait for a job slot
+    permissions:
+      contents: read
+      id-token: write # the OIDC token klave checks before it hands out the packages token
+    steps:
+      - name: Say which runner this is
+        run: echo "Ran on **$RUNNER_NAME** ($RUNNER_ENVIRONMENT, $RUNNER_OS-$RUNNER_ARCH)" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the plan compares with the commit this push or pull request started from
+
+      - name: Plan (which tier, and whether the workflows changed)
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_REF: ${{ github.head_ref }}
+          INPUT_TIER: ${{ inputs.tier }}
+        run: .github/scripts/ci-plan.sh | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+
+      - name: Audit the workflows (zizmor)
+        if: ${{ steps.plan.outputs.workflows == 'true' }}
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/zizmor"
+          "$RUNNER_TEMP/zizmor/bin/pip" install --quiet zizmor==1.30.1
+          "$RUNNER_TEMP/zizmor/bin/zizmor" --offline --min-severity medium .github
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21" # from the runner's tool cache, no download
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-disabled: true # the runner keeps its Gradle home on a volume
+
+      # gradle-platform compiles against android-37.1; the runner image has 37.0.
+      - name: Install Android platform 37.1 when missing
+        timeout-minutes: 10
+        run: .github/scripts/android-sdk.sh
+
+      # export: false, so only the steps that name the token get it.
+      - name: Fetch the packages token from klave
+        id: packages
+        timeout-minutes: 5
+        uses: mena97villalobos/klave/.github/actions/klave-fetch@45ecf53eb7eb3ae89c1606417e0e4824d99688ab # v0.2.0
+        with:
+          server-url: https://klave.mena97villalobos.com
+          export: false
+          secrets: |
+            GPR_TOKEN=shared/gpr-token
+
+      - name: Gate (detekt and unit tests)
+        timeout-minutes: 30
+        env:
+          GPR_USER: ${{ github.repository_owner }}
+          GPR_TOKEN: ${{ fromJSON(steps.packages.outputs.values || '{}').GPR_TOKEN }}
+        run: scripts/check.sh gate
+
+      # release.yml looks for this step's name: a tag is released only from a commit where it succeeded.
+      - name: Rest of the full check (the debug APK and Android lint)
+        if: ${{ steps.plan.outputs.tier == 'full' }}
+        timeout-minutes: 45
+        env:
+          GPR_USER: ${{ github.repository_owner }}
+          GPR_TOKEN: ${{ fromJSON(steps.packages.outputs.values || '{}').GPR_TOKEN }}
+        run: scripts/check.sh rest
+
+      - name: Memory of the job's container
+        if: ${{ always() }}
+        uses: ./.github/actions/runner-memory
+        with:
+          job-status: ${{ job.status }}
