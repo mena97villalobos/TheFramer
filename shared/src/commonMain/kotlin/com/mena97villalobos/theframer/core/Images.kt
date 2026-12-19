@@ -1,15 +1,21 @@
 package com.mena97villalobos.theframer.core
 
+import kotlinx.serialization.Serializable
+
 /** Where the picture the fit editor works on comes from. */
+@Serializable
 sealed interface ImageSource {
     /** A photo the user picked with the Photo Picker: a `content://` URI string. */
+    @Serializable
     data class Local(val uri: String) : ImageSource
 
     /** A public-domain painting from the presets gallery, downloaded from [url]. */
+    @Serializable
     data class Remote(val url: String, val credit: ArtworkCredit) : ImageSource
 }
 
 /** The credit line a public-domain artwork carries wherever it is shown. */
+@Serializable
 data class ArtworkCredit(
     val title: String,
     val artist: String,
@@ -20,6 +26,7 @@ data class ArtworkCredit(
 )
 
 /** A JPEG the fit editor wrote at the Frame's panel size, ready to send. */
+@Serializable
 data class ExportedImage(
     val path: String,
     val width: Int,
