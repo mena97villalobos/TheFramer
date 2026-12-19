@@ -1,0 +1,63 @@
+package com.mena97villalobos.theframer.tv.fake
+
+import org.junit.Assume
+import kotlin.test.Test
+
+/*
+ * Runs the fake Frame TV for a manual emulator demo. Skipped unless THEFRAMER_FAKE_TV_HOLD_SECONDS is set.
+ *
+ * From the repository root (--rerun, or Gradle may answer from its cache and skip the run):
+ *
+ *   THEFRAMER_FAKE_TV_HOLD_SECONDS=600 THEFRAMER_FAKE_TV_ADVERTISED_HOST=10.0.2.2 \
+ *     ./gradlew :shared:testAndroidHostTest --tests '*FakeFrameTvHold*' --rerun -i
+ *
+ * Then, in a debug build on the emulator: TV connection, turn on "Developer: plain connection (fake TV)", enter
+ * 10.0.2.2 and Connect. The fake waits 3 s before allowing the first pairing, as if someone pressed Allow.
+ *
+ * Optional: THEFRAMER_FAKE_TV_WS_PORT (default 8002), THEFRAMER_FAKE_TV_HTTP_PORT (default 8001),
+ * THEFRAMER_FAKE_TV_UPLOAD_PORT (default 0, any free port), THEFRAMER_FAKE_TV_ADVERTISED_HOST (default 127.0.0.1;
+ * the emulator reaches the host as 10.0.2.2), THEFRAMER_FAKE_TV_SECURED=true for a TLS upload socket.
+ * It binds 0.0.0.0, so stop it when the demo is over.
+ */
+class FakeFrameTvHold {
+    @Test
+    fun holdForEmulatorDemo() {
+        val seconds = System.getenv("THEFRAMER_FAKE_TV_HOLD_SECONDS")?.toLongOrNull()
+        Assume.assumeTrue("THEFRAMER_FAKE_TV_HOLD_SECONDS is not set", seconds != null)
+        checkNotNull(seconds)
+        val tv = FakeFrameTv(
+            bindHost = "0.0.0.0",
+            wsPortRequested = env("THEFRAMER_FAKE_TV_WS_PORT")?.toIntOrNull() ?: DEFAULT_WS_PORT,
+            httpPortRequested = env("THEFRAMER_FAKE_TV_HTTP_PORT")?.toIntOrNull() ?: DEFAULT_HTTP_PORT,
+            uploadPortRequested = env("THEFRAMER_FAKE_TV_UPLOAD_PORT")?.toIntOrNull() ?: 0,
+            advertisedHost = env("THEFRAMER_FAKE_TV_ADVERTISED_HOST") ?: "127.0.0.1",
+            behaviour = FakeFrameTv.Behaviour(
+                pairingDelayMillis = PAIRING_DELAY_MILLIS,
+                securedUpload = env("THEFRAMER_FAKE_TV_SECURED") == "true",
+            ),
+        ).start()
+        tv.use {
+            println("Fake Frame TV: ws ${it.wsPort}, http ${it.httpPort}, upload ${it.uploadPort}, for $seconds s")
+            val end = System.currentTimeMillis() + seconds * MILLIS_PER_SECOND
+            var reported = 0
+            while (System.currentTimeMillis() < end) {
+                Thread.sleep(POLL_MILLIS)
+                if (it.uploads.size > reported) {
+                    reported = it.uploads.size
+                    val last = it.uploads.last()
+                    println("Fake Frame TV: received ${last.contentId}, ${last.bytes.size} bytes")
+                }
+            }
+        }
+    }
+
+    private fun env(name: String): String? = System.getenv(name)?.takeIf { it.isNotBlank() }
+
+    private companion object {
+        const val DEFAULT_WS_PORT = 8002
+        const val DEFAULT_HTTP_PORT = 8001
+        const val PAIRING_DELAY_MILLIS = 3_000L
+        const val MILLIS_PER_SECOND = 1_000L
+        const val POLL_MILLIS = 500L
+    }
+}
