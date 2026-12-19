@@ -1,11 +1,187 @@
 package com.mena97villalobos.theframer.gallery
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
+import com.mena97villalobos.designsystem.component.EmptyState
+import com.mena97villalobos.designsystem.component.InfoBanner
+import com.mena97villalobos.designsystem.component.LoadingSpinner
+import com.mena97villalobos.designsystem.component.ScreenScaffold
+import com.mena97villalobos.designsystem.component.SectionBlurb
+import com.mena97villalobos.designsystem.component.TileCard
+import com.mena97villalobos.designsystem.component.TopBar
+import com.mena97villalobos.designsystem.component.TopBarNavigation
+import com.mena97villalobos.designsystem.icons.DesignIcons
+import com.mena97villalobos.designsystem.input.SearchField
+import com.mena97villalobos.designsystem.overlay.LocalOverlayHost
+import com.mena97villalobos.designsystem.overlay.OverlayHost
+import com.mena97villalobos.designsystem.overlay.OverlayHostContent
+import com.mena97villalobos.designsystem.overlay.inertBehindOverlays
+import com.mena97villalobos.designsystem.theme.StatusTone
+import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.theframer.core.ImageSource
-import com.mena97villalobos.theframer.ui.PlaceholderScreen
+
+/**
+ * One client for the whole process, so its in-memory cache outlives the screen: coming back from the editor, a
+ * rotation or a theme change shows the list at once instead of fetching 42 objects again.
+ */
+private val sharedMetClient: MetClient by lazy { MetClient(createMetHttpClient()) }
+
+private val GalleryRequestSaver = listSaver<GalleryRequest, Any>(
+    save = { listOf(it.query, it.attempt) },
+    restore = { GalleryRequest(query = it[0] as String, attempt = it[1] as Int) },
+)
+
+private const val GRID_TILE_FACTOR = 4
+private val GridMinTileWidth = DesignSpace.s40 * GRID_TILE_FACTOR
 
 /** Browse public-domain paintings; [onPick] opens the chosen one in the fit editor. */
 @Composable
-fun GalleryScreen(onBack: () -> Unit, onPick: (ImageSource) -> Unit) {
-    PlaceholderScreen(title = "Famous paintings", body = "The gallery comes next.", onBack = onBack)
+fun GalleryScreen(onBack: () -> Unit, onPick: (ImageSource) -> Unit, modifier: Modifier = Modifier) {
+    val client = sharedMetClient
+    val overlays = remember { OverlayHost() }
+    var field by rememberSaveable { mutableStateOf("") }
+    var request by rememberSaveable(stateSaver = GalleryRequestSaver) { mutableStateOf(GalleryRequest()) }
+    var selected by remember { mutableStateOf<Artwork?>(null) }
+    val content by produceState<GalleryContent>(GalleryContent.Loading, request) {
+        value = GalleryContent.Loading
+        value = client.load(request)
+    }
+
+    CompositionLocalProvider(LocalOverlayHost provides overlays) {
+        ScreenScaffold(
+            modifier = modifier,
+            topBar = {
+                TopBar(title = "Famous paintings", navigation = TopBarNavigation(DesignIcons.Back, "Back", onBack))
+            },
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier.fillMaxSize().inertBehindOverlays(overlays),
+                    verticalArrangement = Arrangement.spacedBy(DesignSpace.s8),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = DesignSpace.s16),
+                        verticalArrangement = Arrangement.spacedBy(DesignSpace.s8),
+                    ) {
+                        SectionBlurb(text = "Paintings from $MET_SOURCE_NAME", subdued = true)
+                        SearchField(
+                            value = field,
+                            onValueChange = {
+                                field = it
+                                if (it.isBlank() && request.query.isNotBlank()) request = GalleryRequest()
+                            },
+                            fieldName = "Search paintings",
+                            clearLabel = "Clear search",
+                            placeholder = "Search The Met",
+                            onSearch = {
+                                request = GalleryRequest(query = field.trim(), attempt = request.attempt + 1)
+                            },
+                        )
+                    }
+                    GalleryBody(
+                        content = content,
+                        searching = request.query.isNotBlank(),
+                        onOpen = { selected = it },
+                        onRetry = { request = request.copy(attempt = request.attempt + 1) },
+                    )
+                }
+                selected?.let { artwork ->
+                    ArtworkSheet(
+                        artwork = artwork,
+                        onDismiss = { selected = null },
+                        onFit = { onPick(artwork.toImageSource()) },
+                    )
+                }
+                OverlayHostContent(overlays)
+            }
+        }
+    }
+}
+
+@Composable
+private fun GalleryBody(
+    content: GalleryContent,
+    searching: Boolean,
+    onOpen: (Artwork) -> Unit,
+    onRetry: () -> Unit,
+) {
+    when (content) {
+        GalleryContent.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            LoadingSpinner(contentDescription = "Loading paintings")
+        }
+
+        is GalleryContent.Failed -> Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = DesignSpace.s16),
+        ) {
+            InfoBanner(
+                tone = StatusTone.Danger,
+                icon = DesignIcons.Warning,
+                text = content.error.message(),
+                actionLabel = "Try again",
+                onAction = onRetry,
+            )
+        }
+
+        is GalleryContent.Loaded -> if (content.artworks.isEmpty()) {
+            EmptyState(
+                title = if (searching) "No paintings found" else "Nothing to show",
+                body = if (searching) {
+                    "No public-domain artwork with an image matched that search."
+                } else {
+                    "The Met did not return any of the listed paintings."
+                },
+                primaryLabel = if (searching) null else "Try again",
+                onPrimary = if (searching) null else onRetry,
+            )
+        } else {
+            ArtworkGrid(content.artworks, onOpen)
+        }
+    }
+}
+
+@Composable
+private fun ArtworkGrid(artworks: List<Artwork>, onOpen: (Artwork) -> Unit) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(GridMinTileWidth),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(DesignSpace.s16),
+        horizontalArrangement = Arrangement.spacedBy(DesignSpace.s12),
+        verticalArrangement = Arrangement.spacedBy(DesignSpace.s12),
+    ) {
+        items(artworks, key = { it.id }) { artwork ->
+            TileCard(
+                title = artwork.title,
+                caption = artwork.artist,
+                onClick = { onOpen(artwork) },
+            ) {
+                AsyncImage(
+                    model = artwork.thumbnailUrl,
+                    contentDescription = "${artwork.title}, ${artwork.artist}",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+    }
 }

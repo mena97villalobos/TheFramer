@@ -7,6 +7,8 @@
     <!-- SSDP discovery of the TV on the local network. -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- Android 17 blocks connections to LAN addresses (the TV, SSDP) without it. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
     <!-- usesCleartextTraffic: the TV's device-info REST API is plain HTTP on port 8001 of a LAN address. -->
     <application
@@ -15,8 +17,11 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
+        <!-- The UI is all Compose and reads the configuration itself; recreating the activity on a rotation or a
+             theme change would drop a live TV connection and cancel an upload in progress. -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
