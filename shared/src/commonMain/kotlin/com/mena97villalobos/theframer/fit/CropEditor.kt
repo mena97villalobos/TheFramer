@@ -102,11 +102,11 @@ internal fun CropEditor(
                 style = monoStyle(size = DesignTypeScale.bodySmall, color = LocalDesignColors.current.TextMuted),
             )
             if (rect.width < FramePanel.WIDTH) {
+                val advice = if (crop().zoom > 1.0) "Zoom out for a sharper result." else "A larger picture is sharper."
                 InfoBanner(
                     tone = StatusTone.Warn,
                     icon = DesignIcons.Warning,
-                    text = "This crop has fewer pixels than the TV, so the export is enlarged and may look soft. " +
-                        "Zoom out or pick a larger picture for a sharper result.",
+                    text = "This crop has fewer pixels than the TV, so the export is enlarged. $advice",
                 )
             }
             if (credit != null) CreditCard(credit = credit)
