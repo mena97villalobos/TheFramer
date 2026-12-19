@@ -38,7 +38,8 @@ import com.mena97villalobos.designsystem.tokens.DesignTypeScale
 import com.mena97villalobos.theframer.core.ArtworkCredit
 import com.mena97villalobos.theframer.core.ExportedImage
 import com.mena97villalobos.theframer.core.FramePanel
-import kotlin.math.roundToInt
+import kotlin.math.ceil
+import kotlin.math.floor
 
 /** The panel's width over its height, for aspect-locked frames. */
 internal const val PANEL_ASPECT = FramePanel.WIDTH.toFloat() / FramePanel.HEIGHT
@@ -176,17 +177,19 @@ private fun CropFrame(
         val preview = image.preview
         val previewPerSource = preview.width.toDouble() / image.width
         val screenPerPreview = size.width / (geometry.cropWidth(state) * previewPerSource)
-        val left = geometry.cropLeft(state) * previewPerSource * screenPerPreview
-        val top = geometry.cropTop(state) * previewPerSource * screenPerPreview
+        // Floor the start and ceil the end so rounding never leaves a strip of background at an edge.
+        val left = -geometry.cropLeft(state) * previewPerSource * screenPerPreview
+        val top = -geometry.cropTop(state) * previewPerSource * screenPerPreview
+        val x0 = floor(left).toInt()
+        val y0 = floor(top).toInt()
+        val x1 = ceil(left + preview.width * screenPerPreview).toInt()
+        val y1 = ceil(top + preview.height * screenPerPreview).toInt()
         drawImage(
             image = preview,
             srcOffset = IntOffset.Zero,
             srcSize = IntSize(preview.width, preview.height),
-            dstOffset = IntOffset(-left.roundToInt(), -top.roundToInt()),
-            dstSize = IntSize(
-                (preview.width * screenPerPreview).roundToInt(),
-                (preview.height * screenPerPreview).roundToInt(),
-            ),
+            dstOffset = IntOffset(x0, y0),
+            dstSize = IntSize(x1 - x0, y1 - y0),
             filterQuality = FilterQuality.High,
         )
     }
