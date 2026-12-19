@@ -20,8 +20,8 @@ internal interface TvTokenStore {
     fun rememberTv(tv: RememberedTv)
 }
 
-/** The last TV connected to: its address and whether the developer plain connection was on. */
-internal data class RememberedTv(val host: String, val plain: Boolean)
+/** The last TV connected to: its address, its token key, and whether the developer plain connection was on. */
+internal data class RememberedTv(val host: String, val plain: Boolean, val tvKey: String = host)
 
 /** What the TV screen needs from the platform: networking, discovery, storage, files and the build type. */
 internal interface TvPlatform {

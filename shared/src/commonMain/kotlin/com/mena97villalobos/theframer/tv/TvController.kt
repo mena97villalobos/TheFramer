@@ -91,27 +91,27 @@ internal class TvController(
     private suspend fun openConnection(host: String) {
         val plain = mutableState.value.plainConnection
         val endpoint = endpointFor(host, plain)
-        setConnection(ConnectionState.Reaching(host))
+        mutableState.setConnection(ConnectionState.Reaching(host))
         val info = client.deviceInfo(endpoint)
         val tvKey = info.id?.takeIf { it.isNotBlank() } ?: host
         val stored = platform.tokens.token(tvKey)
-        setConnection(ConnectionState.Pairing(host, needsAllow = stored == null))
+        mutableState.setConnection(ConnectionState.Pairing(host, needsAllow = stored == null))
         val token = client.pair(endpoint, stored)
         val (session, usedToken) = try {
             client.openArt(endpoint, token) to token
         } catch (_: FrameTvException.TokenRejected) {
             // The stored pairing went stale (TVs forget tokens after a long power-off): pair once more from scratch.
             platform.tokens.forget(tvKey, host)
-            setConnection(ConnectionState.Pairing(host, needsAllow = true))
+            mutableState.setConnection(ConnectionState.Pairing(host, needsAllow = true))
             val fresh = client.pair(endpoint, null)
             client.openArt(endpoint, fresh) to fresh
         }
         usedToken?.let { platform.tokens.saveToken(tvKey, it) }
-        platform.tokens.rememberTv(RememberedTv(host, plain))
+        platform.tokens.rememberTv(RememberedTv(host, plain, tvKey))
         connection = Connection(host, tvKey, session)
         val apiVersion = runCatchingTv { session.apiVersion() }.getOrNull()
         val artMode = runCatchingTv { session.artModeStatus() }.getOrNull()
-        setConnection(ConnectionState.Connected(host, info, apiVersion, artMode))
+        mutableState.setConnection(ConnectionState.Connected(host, info, apiVersion, artMode))
     }
 
     /** Uploads [image] to the connected TV. */
@@ -130,6 +130,7 @@ internal class TvController(
                     onFailure = { SendState.Failed(it.userMessage(), contentId = null) },
                 ),
             )
+            result.exceptionOrNull()?.let { dropIfLost(it, current) }
         }
     }
 
@@ -151,6 +152,7 @@ internal class TvController(
                     onFailure = { SendState.Failed(it.userMessage(), contentId) },
                 ),
             )
+            result.exceptionOrNull()?.let { dropIfLost(it, current) }
         }
     }
 
@@ -158,7 +160,8 @@ internal class TvController(
     fun forget() {
         val state = mutableState.value
         val host = connection?.host ?: state.connection.host() ?: state.hostInput
-        val tvKey = connection?.tvKey ?: host
+        val last = platform.tokens.lastTv()?.takeIf { it.host == host }
+        val tvKey = connection?.tvKey ?: last?.tvKey ?: host
         work?.cancel()
         scope.launch {
             closeConnection()
@@ -179,7 +182,13 @@ internal class TvController(
         withContext(NonCancellable) { open.session.close() }
     }
 
-    private fun setConnection(value: ConnectionState) = mutableState.update { it.copy(connection = value) }
+    /** After a dropped connection, go back to the connect section instead of a dead "Connected" state. */
+    private fun dropIfLost(error: Throwable, lost: Connection) {
+        if (error !is FrameTvException.ConnectionLost || connection !== lost) return
+        connection = null
+        mutableState.setConnection(ConnectionState.Failed(lost.host, error.userMessage()))
+        scope.launch { withContext(NonCancellable) { lost.session.close() } }
+    }
 }
 
 private fun initialState(platform: TvPlatform): TvUiState {
@@ -190,6 +199,8 @@ private fun initialState(platform: TvPlatform): TvUiState {
         hostInput = last?.host.orEmpty(),
     )
 }
+
+private fun MutableStateFlow<TvUiState>.setConnection(value: ConnectionState) = update { it.copy(connection = value) }
 
 private fun MutableStateFlow<TvUiState>.setSend(value: SendState) = update { it.copy(send = value) }
 

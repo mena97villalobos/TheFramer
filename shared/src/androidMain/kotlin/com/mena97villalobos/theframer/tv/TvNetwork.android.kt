@@ -10,6 +10,7 @@ import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.network.tls.tls
 import java.security.SecureRandom
+import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import javax.net.ssl.SSLContext
 import javax.net.ssl.X509TrustManager
@@ -21,12 +22,12 @@ import kotlin.coroutines.coroutineContext
  * never installed globally.
  */
 private object TvTrustManager : X509TrustManager {
-    override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {
-        // The app never receives client connections.
-    }
+    override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?): Unit =
+        throw CertificateException("This client never accepts incoming TLS connections")
 
     override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
-        // The TV's certificate is self-signed and cannot be checked against a CA.
+        // The TV's certificate is self-signed and cannot be checked against a CA; only insist that it sent one.
+        if (chain.isNullOrEmpty()) throw CertificateException("The TV sent no certificate")
     }
 
     override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()

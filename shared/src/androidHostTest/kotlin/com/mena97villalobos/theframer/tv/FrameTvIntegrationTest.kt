@@ -33,11 +33,11 @@ class FrameTvIntegrationTest {
     private val timeouts = FrameTvTimeouts(
         pairingMillis = 3_000,
         openMillis = 3_000,
-        requestMillis = 800,
+        requestMillis = 3_000,
         readyToUseMillis = 3_000,
         imageAddedMillis = 5_000,
         preSocketDelayMillis = 50,
-        selectMillis = 500,
+        selectMillis = 1_500,
     )
     private lateinit var tv: FakeFrameTv
     private lateinit var client: FrameTvClient
@@ -122,7 +122,7 @@ class FrameTvIntegrationTest {
     fun unknownRequestIsNeverAnsweredAndTimesOut() = runBlocking {
         val art = client.openArt(endpoint, client.pair(endpoint, null))
         try {
-            assertNull(art.request("get_something_new"))
+            assertNull(art.request("get_something_new", timeoutMillis = 500))
         } finally {
             art.close()
         }

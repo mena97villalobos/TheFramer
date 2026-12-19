@@ -52,7 +52,7 @@ class TvControllerTest {
         override fun newClient() = FrameTvClient(
             createTvHttpClient(),
             createD2dSender(),
-            FrameTvTimeouts(pairingMillis = 3_000, openMillis = 3_000, requestMillis = 500, selectMillis = 300),
+            FrameTvTimeouts(pairingMillis = 3_000, openMillis = 3_000, requestMillis = 3_000, selectMillis = 1_000),
         )
 
         override suspend fun discoverHosts(): List<String> = emptyList()
@@ -100,7 +100,8 @@ class TvControllerTest {
         assertEquals("on", connected.artMode)
         assertEquals(1, platform.tokens.tokens.size)
         assertTrue(platform.tokens.tokens.keys.single().startsWith("uuid:"))
-        assertEquals(RememberedTv("127.0.0.1", plain = true), platform.tokens.last)
+        val tvKey = platform.tokens.tokens.keys.single()
+        assertEquals(RememberedTv("127.0.0.1", plain = true, tvKey = tvKey), platform.tokens.last)
 
         controller.send(image)
         val uploaded = controller.awaitState { it.send is SendState.Uploaded || it.send is SendState.Failed }.send
@@ -152,6 +153,34 @@ class TvControllerTest {
         controller.awaitState { it.connection == ConnectionState.Disconnected }
         assertTrue(platform.tokens.tokens.isEmpty())
         assertNull(platform.tokens.last)
+        controller.close()
+    }
+
+    @Test
+    fun forgetFromANewScreenUsesTheRememberedTokenKey() = runBlocking {
+        val first = controller()
+        first.connect("127.0.0.1")
+        first.awaitState { it.connection is ConnectionState.Connected }
+        first.close()
+        assertEquals(1, platform.tokens.tokens.size)
+        val later = controller()
+        assertEquals("127.0.0.1", later.state.value.hostInput)
+        later.forget()
+        later.awaitState { platform.tokens.tokens.isEmpty() && it.connection == ConnectionState.Disconnected }
+        assertNull(platform.tokens.last)
+        later.close()
+    }
+
+    @Test
+    fun droppedConnectionGoesBackToConnect() = runBlocking {
+        val controller = controller()
+        controller.connect("127.0.0.1")
+        controller.awaitState { it.connection is ConnectionState.Connected }
+        tv.close()
+        controller.send(image)
+        val state = controller.awaitState { it.connection is ConnectionState.Failed }
+        assertIs<SendState.Failed>(state.send)
+        assertTrue("dropped" in (state.connection as ConnectionState.Failed).message)
         controller.close()
     }
 

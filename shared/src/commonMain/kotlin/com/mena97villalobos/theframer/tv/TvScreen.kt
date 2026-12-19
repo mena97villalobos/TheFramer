@@ -63,8 +63,9 @@ fun TvScreen(image: ExportedImage?, onBack: () -> Unit, modifier: Modifier = Mod
     DisposableEffect(controller) {
         onDispose { CoroutineScope(Dispatchers.Default).launch { controller.close() } }
     }
-    LaunchedEffect(controller) { controller.search() }
     val state by controller.state.collectAsState()
+    // Debug builds never search on their own: on an emulator the search could leave through the host's network.
+    LaunchedEffect(controller) { if (!state.developerOptionsAvailable) controller.search() }
     ScreenScaffold(
         modifier = modifier,
         keyboardAware = true,
@@ -100,7 +101,12 @@ private fun FindTvSection(state: TvUiState, controller: TvController) {
         SectionCard {
             Column {
                 when (val discovery = state.discovery) {
-                    DiscoveryState.Idle, DiscoveryState.Searching -> SearchingRow()
+                    DiscoveryState.Idle -> SectionBlurb(
+                        "Tap Search to look for Samsung TVs on this Wi-Fi, or enter the TV's address below.",
+                        Modifier.padding(DesignSpace.s16),
+                    )
+
+                    DiscoveryState.Searching -> SearchingRow()
 
                     is DiscoveryState.Failed -> SectionBlurb(discovery.message, Modifier.padding(DesignSpace.s16))
 
@@ -110,7 +116,7 @@ private fun FindTvSection(state: TvUiState, controller: TvController) {
             }
         }
         OutlineButton(
-            text = "Search again",
+            text = if (state.discovery == DiscoveryState.Idle) "Search" else "Search again",
             onClick = controller::search,
             enabled = state.discovery != DiscoveryState.Searching,
             modifier = Modifier.fillMaxWidth(),

@@ -15,6 +15,7 @@ private const val PREFS_NAME = "theframer_tv"
 private const val TOKEN_PREFIX = "token:"
 private const val LAST_HOST = "last_host"
 private const val LAST_PLAIN = "last_plain"
+private const val LAST_KEY = "last_key"
 private val EXIF_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss")
 
 /** Tokens in private SharedPreferences, keyed by TV id or address. */
@@ -27,15 +28,20 @@ internal class SharedPrefsTokenStore(private val prefs: SharedPreferences) : TvT
 
     override fun forget(tvKey: String, host: String) {
         val editor = prefs.edit().remove(TOKEN_PREFIX + tvKey).remove(TOKEN_PREFIX + host)
-        if (prefs.getString(LAST_HOST, null) == host) editor.remove(LAST_HOST).remove(LAST_PLAIN)
+        if (prefs.getString(LAST_HOST, null) == host) editor.remove(LAST_HOST).remove(LAST_PLAIN).remove(LAST_KEY)
         editor.apply()
     }
 
-    override fun lastTv(): RememberedTv? =
-        prefs.getString(LAST_HOST, null)?.let { RememberedTv(it, prefs.getBoolean(LAST_PLAIN, false)) }
+    override fun lastTv(): RememberedTv? = prefs.getString(LAST_HOST, null)?.let { host ->
+        RememberedTv(host, prefs.getBoolean(LAST_PLAIN, false), prefs.getString(LAST_KEY, null) ?: host)
+    }
 
     override fun rememberTv(tv: RememberedTv) {
-        prefs.edit().putString(LAST_HOST, tv.host).putBoolean(LAST_PLAIN, tv.plain).apply()
+        prefs.edit()
+            .putString(LAST_HOST, tv.host)
+            .putBoolean(LAST_PLAIN, tv.plain)
+            .putString(LAST_KEY, tv.tvKey)
+            .apply()
     }
 }
 

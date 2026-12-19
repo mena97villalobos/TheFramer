@@ -110,6 +110,9 @@ class FakeFrameTv(
     val pairingNames: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
     private lateinit var server: EmbeddedServer<*, *>
+
+    @Volatile
+    private var closed = false
     private lateinit var plainListener: ServerSocket
     private var securedListener: ServerSocket? = null
 
@@ -125,7 +128,7 @@ class FakeFrameTv(
     fun start(): FakeFrameTv {
         val bindAddress = InetAddress.getByName(bindHost)
         plainListener = ServerSocket(uploadPortRequested, BACKLOG, bindAddress)
-        securedListener = selfSignedContext()?.serverSocketFactory?.createServerSocket(0, BACKLOG, bindAddress)
+        securedListener = selfSignedTlsContext()?.serverSocketFactory?.createServerSocket(0, BACKLOG, bindAddress)
         acceptLoop(plainListener)
         securedListener?.let(::acceptLoop)
         server = embeddedServer(CIO, configure = {
@@ -160,9 +163,11 @@ class FakeFrameTv(
     }
 
     override fun close() {
+        if (closed) return
+        closed = true
         scope.cancel()
-        runCatching { plainListener.close() }
-        runCatching { securedListener?.close() }
+        plainListener.close()
+        securedListener?.close()
         server.stop(0, STOP_MILLIS, TimeUnit.MILLISECONDS)
     }
 
@@ -377,7 +382,7 @@ class FakeFrameTv(
             fileLength == pending.fileSize &&
             bytes != null &&
             input.read() == -1
-        if (!valid || bytes == null) {
+        if (!valid) {
             pending.session.sendError(pending.requestId, "-1", pending.requestData)
             return
         }
@@ -461,31 +466,32 @@ class FakeFrameTv(
         private const val KEY_LENGTH = 8
         private const val READ_TIMEOUT_MILLIS = 10_000
         private const val MAX_UPLOAD_BYTES = 64L * 1024 * 1024
-        private const val STORE_PASSWORD = "faketv"
 
         /** The raw frame seen in N#3, trailing newline included. */
         private const val TIME_OUT_FRAME = """{"event":"ms.channel.timeOut"}""" + "\n"
-
-        /** A TLS context with a fresh self-signed certificate made by the JDK's keytool, or null without one. */
-        private fun selfSignedContext(): SSLContext? = runCatching {
-            val dir = File(System.getProperty("java.io.tmpdir"), "faketv-${UUID.randomUUID()}").apply { mkdirs() }
-            val store = File(dir, "tv.p12")
-            val keytool = File(System.getProperty("java.home"), "bin/keytool").path
-            val process = ProcessBuilder(
-                keytool, "-genkeypair", "-alias", "tv", "-keyalg", "RSA", "-keysize", "2048", "-validity", "2",
-                "-dname", "CN=Fake Frame", "-storetype", "PKCS12", "-keystore", store.path,
-                "-storepass", STORE_PASSWORD, "-keypass", STORE_PASSWORD,
-            ).redirectErrorStream(true).start()
-            process.inputStream.readBytes()
-            check(process.waitFor() == 0)
-            val keyStore = KeyStore.getInstance("PKCS12").apply {
-                store.inputStream().use { load(it, STORE_PASSWORD.toCharArray()) }
-            }
-            dir.deleteRecursively()
-            val keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply {
-                init(keyStore, STORE_PASSWORD.toCharArray())
-            }
-            SSLContext.getInstance("TLS").apply { init(keys.keyManagers, null, null) }
-        }.getOrNull()
     }
 }
+
+private const val STORE_PASSWORD = "faketv"
+
+/** A TLS context with a fresh self-signed certificate made by the JDK's keytool, or null without one. */
+internal fun selfSignedTlsContext(): SSLContext? = runCatching {
+    val dir = File(System.getProperty("java.io.tmpdir"), "faketv-${UUID.randomUUID()}").apply { mkdirs() }
+    val store = File(dir, "tv.p12")
+    val keytool = File(System.getProperty("java.home"), "bin/keytool").path
+    val process = ProcessBuilder(
+        keytool, "-genkeypair", "-alias", "tv", "-keyalg", "RSA", "-keysize", "2048", "-validity", "2",
+        "-dname", "CN=Fake Frame", "-storetype", "PKCS12", "-keystore", store.path,
+        "-storepass", STORE_PASSWORD, "-keypass", STORE_PASSWORD,
+    ).redirectErrorStream(true).start()
+    process.inputStream.transferTo(java.io.OutputStream.nullOutputStream())
+    check(process.waitFor() == 0)
+    val keyStore = KeyStore.getInstance("PKCS12").apply {
+        store.inputStream().use { load(it, STORE_PASSWORD.toCharArray()) }
+    }
+    dir.deleteRecursively()
+    val keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply {
+        init(keyStore, STORE_PASSWORD.toCharArray())
+    }
+    SSLContext.getInstance("TLS").apply { init(keys.keyManagers, null, null) }
+}.getOrNull()
