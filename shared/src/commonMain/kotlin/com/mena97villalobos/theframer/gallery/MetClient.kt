@@ -85,6 +85,7 @@ class MetClient(
             guarded {
                 val response = http.get("$baseUrl/v1.1/search") {
                     parameter("hasImages", "true")
+                    parameter("medium", "Paintings")
                     parameter("q", term)
                     parameter("limit", SEARCH_LIMIT)
                     parameter("offset", 0)

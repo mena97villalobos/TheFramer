@@ -203,6 +203,7 @@ class MetClientTest {
         val url = searchUrl.orEmpty()
         assertTrue(url.startsWith("https://collectionapi.metmuseum.org/public/collection/v1.1/search?"), url)
         assertTrue("hasImages=true" in url, url)
+        assertTrue("medium=Paintings" in url, url)
         assertTrue("q=sunflowers" in url, url)
     }
 
