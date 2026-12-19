@@ -29,8 +29,9 @@ class ExifOrientationTest {
             for (x in 0 until grid.width) {
                 val cx = x + 0.5
                 val cy = y + 0.5
-                val ox = floor(m[0] * cx + m[1] * cy + m[2]).toInt()
-                val oy = floor(m[3] * cx + m[4] * cy + m[5]).toInt()
+                val (mx, my) = m.map(cx, cy)
+                val ox = floor(mx).toInt()
+                val oy = floor(my).toInt()
                 out[oy * w + ox] = grid[x, y]
             }
         }

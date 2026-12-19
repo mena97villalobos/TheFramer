@@ -37,22 +37,38 @@ internal enum class ExifOrientation(val code: Int, val swapsAxes: Boolean) {
     }
 
     /**
-     * The affine transform that turns a raw [width] by [height] bitmap into its oriented form, as the six values
-     * `[a, b, c, d, e, f]` of `x' = a*x + b*y + c` and `y' = d*x + e*y + f` (continuous pixel-edge coordinates).
+     * The affine transform that turns a raw [width] by [height] bitmap into its oriented form (continuous pixel-edge
+     * coordinates).
      */
-    fun rawToOrientedAffine(width: Double, height: Double): DoubleArray = when (this) {
-        Normal -> doubleArrayOf(1.0, 0.0, 0.0, 0.0, 1.0, 0.0)
-        FlipHorizontal -> doubleArrayOf(-1.0, 0.0, width, 0.0, 1.0, 0.0)
-        Rotate180 -> doubleArrayOf(-1.0, 0.0, width, 0.0, -1.0, height)
-        FlipVertical -> doubleArrayOf(1.0, 0.0, 0.0, 0.0, -1.0, height)
-        Transpose -> doubleArrayOf(0.0, 1.0, 0.0, 1.0, 0.0, 0.0)
-        Rotate90 -> doubleArrayOf(0.0, -1.0, height, 1.0, 0.0, 0.0)
-        Transverse -> doubleArrayOf(0.0, -1.0, height, -1.0, 0.0, width)
-        Rotate270 -> doubleArrayOf(0.0, 1.0, 0.0, -1.0, 0.0, width)
+    fun rawToOrientedAffine(width: Double, height: Double): Affine = when (this) {
+        Normal -> Affine(1.0, 0.0, 0.0, 0.0, 1.0, 0.0)
+        FlipHorizontal -> Affine(-1.0, 0.0, width, 0.0, 1.0, 0.0)
+        Rotate180 -> Affine(-1.0, 0.0, width, 0.0, -1.0, height)
+        FlipVertical -> Affine(1.0, 0.0, 0.0, 0.0, -1.0, height)
+        Transpose -> Affine(0.0, 1.0, 0.0, 1.0, 0.0, 0.0)
+        Rotate90 -> Affine(0.0, -1.0, height, 1.0, 0.0, 0.0)
+        Transverse -> Affine(0.0, -1.0, height, -1.0, 0.0, width)
+        Rotate270 -> Affine(0.0, 1.0, 0.0, -1.0, 0.0, width)
     }
 
     internal companion object {
         /** The orientation for EXIF tag value [code]; anything unknown or missing is [Normal]. */
         fun fromCode(code: Int): ExifOrientation = entries.firstOrNull { it.code == code } ?: Normal
     }
+}
+
+/** The 2D affine transform `x' = a*x + b*y + c`, `y' = d*x + e*y + f`. */
+internal data class Affine(
+    val a: Double,
+    val b: Double,
+    val c: Double,
+    val d: Double,
+    val e: Double,
+    val f: Double,
+) {
+    /** This transform followed by a scale of [sx] horizontally and [sy] vertically. */
+    fun thenScale(sx: Double, sy: Double): Affine = Affine(a * sx, b * sx, c * sx, d * sy, e * sy, f * sy)
+
+    /** Where the point ([x], [y]) goes. */
+    fun map(x: Double, y: Double): Pair<Double, Double> = (a * x + b * y + c) to (d * x + e * y + f)
 }
