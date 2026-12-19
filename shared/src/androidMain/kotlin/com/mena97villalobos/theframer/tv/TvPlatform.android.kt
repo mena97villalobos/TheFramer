@@ -6,6 +6,8 @@ import android.content.pm.ApplicationInfo
 import com.mena97villalobos.theframer.core.AndroidAppContext
 import com.mena97villalobos.theframer.tv.protocol.FrameTvClient
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDateTime
@@ -54,7 +56,12 @@ private class AndroidTvPlatform(private val context: Context) : TvPlatform {
 
     override fun newClient(): FrameTvClient = createFrameTvClient()
 
-    override suspend fun discoverHosts(): List<String> = discoverSamsungTvs(context)
+    // Both at once: some home networks pass no SSDP (the owner's did not), while the TV still answers on Bonjour.
+    override suspend fun discoverHosts(): List<String> = coroutineScope {
+        val mdns = async { discoverSamsungTvsMdns(context) }
+        val ssdp = async { discoverSamsungTvs(context) }
+        (mdns.await() + ssdp.await()).distinct()
+    }
 
     override suspend fun readImage(path: String): ByteArray = withContext(Dispatchers.IO) { File(path).readBytes() }
 

@@ -27,19 +27,22 @@ on a phone.
 
 The Frame's art mode has no public API. TheFramer speaks the local WebSocket protocol that open-source clients
 (`samsungtvws` and its forks, Home Assistant) use: `wss://<tv>:8002`, channel `com.samsung.art-app`, with a token
-that the TV issues once you press Allow on the TV. It was built and tested against an in-process fake TV only.
+that the TV issues once you press Allow on the TV. The tests run against an in-process fake TV.
 
-- **No 2026 Frame has been tried.** The newest models in the public captures are 2025 Frames. A firmware update can
-  change or close this API; if pairing or upload fails, the app shows what the TV answered and logs it.
+- **Tried on a 2026 Frame.** On 2026-12-19 a 65" Frame (QN65LS03HEPXPA, `26_PTM_FTV`, art API 6.0.0.0) paired,
+  reconnected with the stored token, took a 3840 x 2160 JPEG into My Photos and showed it full screen, from a Galaxy
+  S22 Ultra on Android 16. A firmware update can still change or close this API; if pairing or upload fails, the app
+  shows what the TV answered and logs it.
 - **Pairing.** On 2024 and newer Frames the token comes from the TV's remote-control channel, not the art channel.
   The TV shows an Allow prompt; press it within about 30 seconds. The token is stored on the phone; if the TV forgets
   it (after a long power cut, for example), pair again.
 - **Images.** Send JPEG. The app always exports JPEG at the panel size.
-- **Showing the picture.** After the upload the app asks the TV to show it. No recorded reply exists for that
-  request, so the app cannot confirm the TV obeyed: check the TV.
-- **Finding the TV.** The app can search the network (SSDP) or take an IP address. Discovery has not been checked
-  against a real TV; manual IP entry always works when the address is right. A fixed address for the TV in your
-  router helps.
+- **Showing the picture.** After the upload the app asks the TV to show it. The 2026 Frame confirmed it; older TVs
+  may send no reply, and then the app says it sent the request without a confirmation.
+- **Finding the TV.** Search asks the network two ways at once: Bonjour (`_samsungmsf._tcp`) and SSDP. On the home
+  network it was tried on, nothing answered SSDP and the TV answered Bonjour, so Bonjour found it. Android's own
+  Bonjour resolver never resolved the TV (it names its host `uuid:<id>.local`), so the app reads the address from
+  the TV's answer instead. Typing the IP address always works; a fixed address for the TV in your router helps.
 - The TV's certificate is self-signed, so the app does not verify it, as every known client does. Use it on a home
   network you trust.
 
