@@ -1,0 +1,28 @@
+# Build outputs
+build/
+.gradle/
+.kotlin/
+out/
+*.class
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Local config and secrets (never commit)
+local.properties
+keystore.properties
+*.jks
+*.keystore
+*.p12
+*.key
+.env
+.env.*
+.mcp.json
+*.hprof
+
+# Agent worktrees and local settings
+.claude/
+.worktrees/
