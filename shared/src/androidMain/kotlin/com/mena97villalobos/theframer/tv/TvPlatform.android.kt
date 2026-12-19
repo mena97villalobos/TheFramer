@@ -1,0 +1,58 @@
+package com.mena97villalobos.theframer.tv
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.content.pm.ApplicationInfo
+import com.mena97villalobos.theframer.core.AndroidAppContext
+import com.mena97villalobos.theframer.tv.protocol.FrameTvClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+
+private const val PREFS_NAME = "theframer_tv"
+private const val TOKEN_PREFIX = "token:"
+private const val LAST_HOST = "last_host"
+private const val LAST_PLAIN = "last_plain"
+private val EXIF_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss")
+
+/** Tokens in private SharedPreferences, keyed by TV id or address. */
+internal class SharedPrefsTokenStore(private val prefs: SharedPreferences) : TvTokenStore {
+    override fun token(tvKey: String): String? = prefs.getString(TOKEN_PREFIX + tvKey, null)
+
+    override fun saveToken(tvKey: String, token: String) {
+        prefs.edit().putString(TOKEN_PREFIX + tvKey, token).apply()
+    }
+
+    override fun forget(tvKey: String, host: String) {
+        val editor = prefs.edit().remove(TOKEN_PREFIX + tvKey).remove(TOKEN_PREFIX + host)
+        if (prefs.getString(LAST_HOST, null) == host) editor.remove(LAST_HOST).remove(LAST_PLAIN)
+        editor.apply()
+    }
+
+    override fun lastTv(): RememberedTv? =
+        prefs.getString(LAST_HOST, null)?.let { RememberedTv(it, prefs.getBoolean(LAST_PLAIN, false)) }
+
+    override fun rememberTv(tv: RememberedTv) {
+        prefs.edit().putString(LAST_HOST, tv.host).putBoolean(LAST_PLAIN, tv.plain).apply()
+    }
+}
+
+private class AndroidTvPlatform(private val context: Context) : TvPlatform {
+    override val isDebugBuild: Boolean =
+        (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+
+    override val tokens: TvTokenStore =
+        SharedPrefsTokenStore(context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE))
+
+    override fun newClient(): FrameTvClient = createFrameTvClient()
+
+    override suspend fun discoverHosts(): List<String> = discoverSamsungTvs(context)
+
+    override suspend fun readImage(path: String): ByteArray = withContext(Dispatchers.IO) { File(path).readBytes() }
+
+    override fun imageDateNow(): String = LocalDateTime.now().format(EXIF_DATE)
+}
+
+internal actual fun createTvPlatform(): TvPlatform = AndroidTvPlatform(AndroidAppContext.get())

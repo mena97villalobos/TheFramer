@@ -95,6 +95,11 @@ internal class FrameTvClient(
         throw if (outcome == null) FrameTvException.NotReady() else FrameTvException.TokenRejected()
     }
 
+    /** Releases the HTTP client. Open art sessions should be closed first. */
+    fun close() {
+        http.close()
+    }
+
     private suspend fun openSession(url: String, host: String): DefaultClientWebSocketSession =
         guardNetwork("the TV at $host") { http.webSocketSession(url) }
 }

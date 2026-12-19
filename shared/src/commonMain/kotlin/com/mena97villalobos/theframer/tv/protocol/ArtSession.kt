@@ -157,7 +157,6 @@ internal class ArtSession(
     ): ArtReply? = withTimeoutOrNull(timeoutMillis) {
         var found: ArtReply? = null
         while (found == null) {
-            if (closed && isEmpty) throw FrameTvException.ConnectionLost()
             when (val event = receive()) {
                 SessionEvent.Closed -> throw FrameTvException.ConnectionLost()
 

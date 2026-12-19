@@ -1,11 +1,242 @@
 package com.mena97villalobos.theframer.tv
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import com.mena97villalobos.designsystem.button.OutlineButton
+import com.mena97villalobos.designsystem.button.SolidButton
+import com.mena97villalobos.designsystem.component.InfoBanner
+import com.mena97villalobos.designsystem.component.ListRow
+import com.mena97villalobos.designsystem.component.LoadingSpinner
+import com.mena97villalobos.designsystem.component.ScreenScaffold
+import com.mena97villalobos.designsystem.component.SectionBlurb
+import com.mena97villalobos.designsystem.component.SectionCard
+import com.mena97villalobos.designsystem.component.SectionLabel
+import com.mena97villalobos.designsystem.component.TopBar
+import com.mena97villalobos.designsystem.component.TopBarNavigation
+import com.mena97villalobos.designsystem.icons.DesignIcons
+import com.mena97villalobos.designsystem.input.DesignTextField
+import com.mena97villalobos.designsystem.input.FormField
+import com.mena97villalobos.designsystem.settings.SettingsSwitchRow
+import com.mena97villalobos.designsystem.theme.LocalDesignColors
+import com.mena97villalobos.designsystem.theme.StatusTone
+import com.mena97villalobos.designsystem.theme.sansStyle
+import com.mena97villalobos.designsystem.tokens.DesignSpace
+import com.mena97villalobos.designsystem.tokens.DesignTypeScale
 import com.mena97villalobos.theframer.core.ExportedImage
-import com.mena97villalobos.theframer.ui.PlaceholderScreen
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+private const val DISCLAIMER =
+    "Sending art uses Samsung's undocumented local API. It is confirmed on 2024-2025 Frames by the open-source " +
+        "samsungtvws project but untested on 2026 firmware. The first time, press Allow on the TV when it asks."
+
+private const val DEVELOPER_TOGGLE_HELP =
+    "Debug builds only. Uses ws:// and http:// instead of the TV's TLS port, for the fake TV on the computer " +
+        "(10.0.2.2 from the emulator)."
+
+private const val PAIRING_HINT = "Press Allow on your TV now. It waits about 30 seconds."
 
 /** Find and pair the Frame, then upload [image] to art mode and show it. */
 @Composable
-fun TvScreen(image: ExportedImage?, onBack: () -> Unit) {
-    PlaceholderScreen(title = "TV connection", body = "Pairing and sending come next.", onBack = onBack)
+fun TvScreen(image: ExportedImage?, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val scope = rememberCoroutineScope()
+    val controller = remember { TvController(createTvPlatform(), scope) }
+    DisposableEffect(controller) {
+        onDispose { CoroutineScope(Dispatchers.Default).launch { controller.close() } }
+    }
+    LaunchedEffect(controller) { controller.search() }
+    val state by controller.state.collectAsState()
+    ScreenScaffold(
+        modifier = modifier,
+        keyboardAware = true,
+        topBar = { TopBar(title = "Send to TV", navigation = TopBarNavigation(DesignIcons.Back, "Back", onBack)) },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(DesignSpace.s16),
+            verticalArrangement = Arrangement.spacedBy(DesignSpace.s16),
+        ) {
+            InfoBanner(tone = StatusTone.Info, icon = DesignIcons.Info, text = DISCLAIMER)
+            val connected = state.connection as? ConnectionState.Connected
+            if (connected == null) {
+                FindTvSection(state, controller)
+            } else {
+                ConnectedSection(connected)
+            }
+            ConnectionStatus(state.connection)
+            if (image != null && connected != null) SendSection(image, state.send, controller)
+            if (image != null && connected == null) ImagePreview(image)
+            ForgetButton(state, controller)
+        }
+    }
+}
+
+@Composable
+private fun FindTvSection(state: TvUiState, controller: TvController) {
+    Column(verticalArrangement = Arrangement.spacedBy(DesignSpace.s16)) {
+        val busy = state.connection is ConnectionState.Reaching || state.connection is ConnectionState.Pairing
+        SectionLabel("TVs on this network")
+        SectionCard {
+            Column {
+                when (val discovery = state.discovery) {
+                    DiscoveryState.Idle, DiscoveryState.Searching -> SearchingRow()
+
+                    is DiscoveryState.Failed -> SectionBlurb(discovery.message, Modifier.padding(DesignSpace.s16))
+
+                    is DiscoveryState.Done ->
+                        DiscoveredList(discovery.tvs, enabled = !busy, onPick = controller::connect)
+                }
+            }
+        }
+        OutlineButton(
+            text = "Search again",
+            onClick = controller::search,
+            enabled = state.discovery != DiscoveryState.Searching,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        FormField(
+            label = "TV address",
+            helper = "The IP address shown on the TV under Settings > Connection > Network > Network status.",
+        ) {
+            DesignTextField(
+                value = state.hostInput,
+                onValueChange = controller::onHostInput,
+                textStyle = sansStyle(DesignTypeScale.body),
+                placeholder = "192.168.1.20",
+                keyboardType = KeyboardType.Uri,
+                autoCorrect = false,
+                imeAction = ImeAction.Go,
+                keyboardActions = KeyboardActions(onGo = { controller.connect() }),
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (state.developerOptionsAvailable) {
+            SectionCard {
+                SettingsSwitchRow(
+                    title = "Developer: plain connection (fake TV)",
+                    support = DEVELOPER_TOGGLE_HELP,
+                    checked = state.plainConnection,
+                    onCheckedChange = controller::onPlainConnection,
+                )
+            }
+        }
+        SolidButton(
+            text = "Connect",
+            onClick = { controller.connect() },
+            enabled = !busy && state.hostInput.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun SearchingRow() {
+    Row(
+        modifier = Modifier.padding(DesignSpace.s16),
+        horizontalArrangement = Arrangement.spacedBy(DesignSpace.s12),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LoadingSpinner(contentDescription = null)
+        SectionBlurb("Looking for Samsung TVs...")
+    }
+}
+
+@Composable
+private fun DiscoveredList(tvs: List<DiscoveredTv>, enabled: Boolean, onPick: (String) -> Unit) {
+    if (tvs.isEmpty()) {
+        SectionBlurb(
+            "No Samsung TV answered. Check that the TV is on and on the same Wi-Fi, or enter its address below.",
+            Modifier.padding(DesignSpace.s16),
+        )
+        return
+    }
+    tvs.forEach { tv ->
+        val info = tv.info
+        val support = when {
+            info == null -> "${tv.host} - did not answer device info"
+            info.frameTvSupport -> "${tv.host} - The Frame, ${info.modelName ?: info.model ?: "unknown model"}"
+            else -> "${tv.host} - not a Frame (no art mode)"
+        }
+        ListRow(
+            title = info?.name ?: "Samsung TV",
+            support = support,
+            onClick = { onPick(tv.host) },
+            onClickLabel = "Connect",
+            enabled = enabled,
+        )
+    }
+}
+
+@Composable
+private fun ConnectionStatus(connection: ConnectionState) {
+    when (connection) {
+        is ConnectionState.Reaching -> Waiting("Reaching the TV at ${connection.host}...")
+
+        is ConnectionState.Pairing -> if (connection.needsAllow) {
+            InfoBanner(
+                tone = StatusTone.Warn,
+                icon = DesignIcons.Warning,
+                title = "Waiting for the TV",
+                text = PAIRING_HINT,
+            )
+        } else {
+            Waiting("Pairing with the TV...")
+        }
+
+        is ConnectionState.Failed -> InfoBanner(
+            tone = StatusTone.Danger,
+            icon = DesignIcons.Warning,
+            title = "Could not connect",
+            text = connection.message,
+        )
+
+        is ConnectionState.Connected, ConnectionState.Disconnected -> Unit
+    }
+}
+
+@Composable
+internal fun Waiting(text: String) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(DesignSpace.s12),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LoadingSpinner(contentDescription = null)
+        SectionBlurb(text)
+    }
+}
+
+@Composable
+private fun ForgetButton(state: TvUiState, controller: TvController) {
+    val known = state.connection !is ConnectionState.Disconnected || state.hostInput.isNotBlank()
+    if (!known) return
+    val danger = LocalDesignColors.current.Danger
+    OutlineButton(
+        text = "Forget this TV",
+        onClick = controller::forget,
+        borderColor = danger,
+        textColor = danger,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
