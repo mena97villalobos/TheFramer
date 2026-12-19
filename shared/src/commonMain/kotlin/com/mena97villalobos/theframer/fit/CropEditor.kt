@@ -16,7 +16,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -36,7 +35,6 @@ import com.mena97villalobos.designsystem.theme.monoStyle
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.designsystem.tokens.DesignTypeScale
 import com.mena97villalobos.theframer.core.ArtworkCredit
-import com.mena97villalobos.theframer.core.ExportedImage
 import com.mena97villalobos.theframer.core.FramePanel
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -57,8 +55,6 @@ internal sealed interface ExportPhase {
     data object Running : ExportPhase
 
     data class Failed(val message: String) : ExportPhase
-
-    class Done(val image: ExportedImage, val preview: ImageBitmap) : ExportPhase
 }
 
 /** Where saving the export to Photos stands. */

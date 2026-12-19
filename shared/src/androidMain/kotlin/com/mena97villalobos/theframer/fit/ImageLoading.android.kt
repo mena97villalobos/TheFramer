@@ -23,6 +23,7 @@ import kotlin.math.max
 private const val DOWNLOAD_DIR = "fit-downloads"
 
 internal actual suspend fun loadImage(source: ImageSource): LoadedImage = withContext(Dispatchers.IO) {
+    deleteStaleDownloads()
     val location = when (source) {
         is ImageSource.Local -> source.uri
         is ImageSource.Remote -> download(source.url)
@@ -44,6 +45,13 @@ internal actual suspend fun loadImage(source: ImageSource): LoadedImage = withCo
         orientation = orientation,
         location = location,
     )
+}
+
+/** Deletes downloaded paintings older than [DOWNLOAD_MAX_AGE_MILLIS]. */
+private fun deleteStaleDownloads() {
+    val dir = File(AndroidAppContext.get().cacheDir, DOWNLOAD_DIR)
+    filesOlderThan(dir.storedFiles(), System.currentTimeMillis(), DOWNLOAD_MAX_AGE_MILLIS)
+        .forEach { File(dir, it.name).delete() }
 }
 
 /** Downloads [url] once into the cache and returns the file's `file://` URI. */

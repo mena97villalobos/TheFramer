@@ -47,6 +47,7 @@ internal actual suspend fun exportCrop(image: LoadedImage, crop: PixelRect, cred
         } finally {
             output.recycle()
         }
+        filesBeyondNewest(dir.storedFiles(), EXPORTS_KEPT).forEach { File(dir, it.name).delete() }
         ExportedImage(
             path = file.absolutePath,
             width = FramePanel.WIDTH,

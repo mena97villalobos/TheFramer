@@ -15,9 +15,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import com.mena97villalobos.designsystem.component.EmptyState
 import com.mena97villalobos.designsystem.component.LoadingSpinner
 import com.mena97villalobos.designsystem.component.ScreenScaffold
@@ -27,6 +30,7 @@ import com.mena97villalobos.designsystem.component.TopBarNavigation
 import com.mena97villalobos.designsystem.icons.DesignIcons
 import com.mena97villalobos.designsystem.tokens.DesignIconSize
 import com.mena97villalobos.designsystem.tokens.DesignSpace
+import com.mena97villalobos.theframer.core.ArtworkCredit
 import com.mena97villalobos.theframer.core.ExportedImage
 import com.mena97villalobos.theframer.core.ImageSource
 import kotlinx.coroutines.launch
@@ -39,7 +43,10 @@ private sealed interface LoadPhase {
     class Ready(val image: LoadedImage) : LoadPhase
 }
 
-/** Crop, pan and zoom [source] to the Frame's 16:9 panel and export a 3840 x 2160 JPEG. */
+/**
+ * Crop, pan and zoom [source] to the Frame's 16:9 panel and export a 3840 x 2160 JPEG. The crop, the export and
+ * whether its result is showing survive rotation and, under a saveable state holder, navigation away and back.
+ */
 @Composable
 fun FitEditorScreen(
     source: ImageSource,
@@ -47,8 +54,13 @@ fun FitEditorScreen(
     onSendToTv: (ExportedImage) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val credit = (source as? ImageSource.Remote)?.credit
     var attempt by remember { mutableIntStateOf(0) }
     var phase by remember(source) { mutableStateOf<LoadPhase>(LoadPhase.Loading) }
+    var savedCrop by rememberSaveable(source, stateSaver = CropStateSaver) { mutableStateOf<CropState?>(null) }
+    var exported by rememberSaveable(source, stateSaver = exportedImageSaver(credit)) {
+        mutableStateOf<ExportedImage?>(null)
+    }
     LaunchedEffect(source, attempt) {
         phase = LoadPhase.Loading
         phase = catchingFailure { loadImage(source) }.fold(
@@ -76,7 +88,11 @@ fun FitEditorScreen(
 
             is LoadPhase.Ready -> FitWorkspace(
                 image = current.image,
-                source = source,
+                credit = credit,
+                crop = { savedCrop },
+                onCropChange = { savedCrop = it },
+                exported = exported,
+                onExportChange = { exported = it },
                 onSendToTv = onSendToTv,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -84,58 +100,81 @@ fun FitEditorScreen(
     }
 }
 
-/** The editor and, once exported, the result, for one opened picture. */
+/**
+ * The editor and, once [exported] is set, its result, for one opened picture. [crop] is null until the picture is
+ * first moved, which means the centred cover crop.
+ */
 @Composable
 private fun FitWorkspace(
     image: LoadedImage,
-    source: ImageSource,
+    credit: ArtworkCredit?,
+    crop: () -> CropState?,
+    onCropChange: (CropState) -> Unit,
+    exported: ExportedImage?,
+    onExportChange: (ExportedImage?) -> Unit,
     onSendToTv: (ExportedImage) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val geometry = remember(image) { CropGeometry(image.width, image.height) }
-    var crop by remember(image) { mutableStateOf(geometry.initial()) }
+    val currentCrop = { crop()?.let(geometry::clamp) ?: geometry.initial() }
     var export by remember(image) { mutableStateOf<ExportPhase>(ExportPhase.Idle) }
-    var save by remember(image) { mutableStateOf<SavePhase>(SavePhase.Idle) }
+    var save by remember(exported) { mutableStateOf<SavePhase>(SavePhase.Idle) }
+    var preview by remember(exported) { mutableStateOf<ImageBitmap?>(null) }
+    val currentOnExportChange by rememberUpdatedState(onExportChange)
     val scope = rememberCoroutineScope()
-    val credit = (source as? ImageSource.Remote)?.credit
+    LaunchedEffect(exported) {
+        val file = exported ?: return@LaunchedEffect
+        catchingFailure { loadExportPreview(file) }
+            .onSuccess { preview = it }
+            .onFailure {
+                export = ExportPhase.Failed("The last export is gone; export it again.")
+                currentOnExportChange(null)
+            }
+    }
 
     Column(modifier = modifier.verticalScroll(rememberScrollState())) {
-        when (val done = export) {
-            is ExportPhase.Done -> ExportResult(
-                exported = done.image,
-                preview = done.preview,
+        val shown = preview
+        when {
+            exported != null && shown == null -> BusyMessage(
+                text = "Opening the export",
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            exported != null && shown != null -> ExportResult(
+                exported = exported,
+                preview = shown,
                 save = save,
-                onSendToTv = { onSendToTv(done.image) },
+                onSendToTv = { onSendToTv(exported) },
                 onSave = {
                     save = SavePhase.Saving
                     scope.launch {
-                        save = catchingFailure { saveToPhotos(done.image) }.fold(
+                        save = catchingFailure { saveToPhotos(exported) }.fold(
                             onSuccess = { SavePhase.Saved },
                             onFailure = { SavePhase.Failed(it.message ?: "Photos did not accept the picture.") },
                         )
                     }
                 },
-                onAdjust = {
-                    export = ExportPhase.Idle
-                    save = SavePhase.Idle
-                },
+                onAdjust = { onExportChange(null) },
             )
 
             else -> CropEditor(
                 image = image,
                 geometry = geometry,
-                crop = { crop },
-                onCropChange = { crop = it },
+                crop = currentCrop,
+                onCropChange = onCropChange,
                 credit = credit,
                 export = export,
                 onExport = {
-                    val rect = geometry.cropRect(crop)
+                    val rect = geometry.cropRect(currentCrop())
                     export = ExportPhase.Running
                     scope.launch {
-                        export = catchingFailure {
-                            val exported = exportCrop(image, rect, credit)
-                            ExportPhase.Done(exported, loadExportPreview(exported))
-                        }.getOrElse { ExportPhase.Failed(it.message ?: "The export did not finish.") }
+                        catchingFailure { exportCrop(image, rect, credit) }.fold(
+                            onSuccess = {
+                                export = ExportPhase.Idle
+                                currentOnExportChange(it)
+                            },
+                            onFailure = { export = ExportPhase.Failed(it.message ?: "The export did not finish.") },
+                        )
                     }
                 },
             )

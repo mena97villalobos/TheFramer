@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.graphics.Matrix
 import android.net.Uri
 import com.mena97villalobos.theframer.core.AndroidAppContext
+import java.io.File
 import java.io.InputStream
 
 private const val MATRIX_SIZE = 9
@@ -30,3 +31,7 @@ internal fun Matrix.setAffine(affine: Affine) {
     values[MATRIX_SIZE - 1] = 1f
     setValues(values)
 }
+
+/** The plain files in this folder with their modified times; empty when the folder does not exist. */
+internal fun File.storedFiles(): List<StoredFile> =
+    listFiles()?.filter { it.isFile }?.map { StoredFile(it.name, it.lastModified()) }.orEmpty()
