@@ -96,6 +96,7 @@ internal class TvController(
             connection.also { connection = null }?.closeSession()
             val result = runCatchingTv { openConnection(target) }
             result.exceptionOrNull()?.let { error ->
+                logTvFailure("Connecting to the TV failed", error)
                 mutableState.update { it.copy(connection = ConnectionState.Failed(target, error.userMessage())) }
             }
         }
@@ -140,7 +141,10 @@ internal class TvController(
             mutableState.setSend(
                 result.fold(
                     onSuccess = { SendState.Uploaded(it) },
-                    onFailure = { SendState.Failed(it.userMessage(), contentId = null) },
+                    onFailure = {
+                        logTvFailure("Sending the picture failed", it)
+                        SendState.Failed(it.userMessage(), contentId = null)
+                    },
                 ),
             )
             result.exceptionOrNull()?.let { dropIfLost(it, current) }
@@ -162,7 +166,10 @@ internal class TvController(
             mutableState.setSend(
                 result.fold(
                     onSuccess = { SendState.Shown(contentId, confirmed = it == SelectOutcome.Confirmed) },
-                    onFailure = { SendState.Failed(it.userMessage(), contentId) },
+                    onFailure = {
+                        logTvFailure("Showing the picture failed", it)
+                        SendState.Failed(it.userMessage(), contentId)
+                    },
                 ),
             )
             result.exceptionOrNull()?.let { dropIfLost(it, current) }
@@ -193,6 +200,7 @@ internal class TvController(
     private fun dropIfLost(error: Throwable, lost: Connection) {
         if (error !is FrameTvException.ConnectionLost || connection !== lost) return
         connection = null
+        logTvFailure("The TV connection dropped", error)
         mutableState.setConnection(ConnectionState.Failed(lost.host, error.userMessage()))
         scope.launch { lost.closeSession() }
     }

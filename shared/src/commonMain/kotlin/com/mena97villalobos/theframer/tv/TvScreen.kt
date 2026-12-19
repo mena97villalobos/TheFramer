@@ -47,8 +47,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 private const val DISCLAIMER =
-    "Sending art uses Samsung's undocumented local API. It is confirmed on 2024-2025 Frames by the open-source " +
-        "samsungtvws project but untested on 2026 firmware. The first time, press Allow on the TV when it asks."
+    "Sending art uses Samsung's undocumented local API. It works on a 2026 Frame (art API 6.0.0.0) and, by the " +
+        "open-source samsungtvws project, on 2024-2025 Frames; a TV update could change it. The first time, press " +
+        "Allow on the TV when it asks."
 
 private const val DEVELOPER_TOGGLE_HELP =
     "Debug builds only. Uses ws:// and http:// instead of the TV's TLS port, for the fake TV on the computer " +
