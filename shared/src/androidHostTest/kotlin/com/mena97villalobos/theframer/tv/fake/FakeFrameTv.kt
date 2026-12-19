@@ -1,0 +1,491 @@
+package com.mena97villalobos.theframer.tv.fake
+
+import io.ktor.http.ContentType
+import io.ktor.server.application.install
+import io.ktor.server.cio.CIO
+import io.ktor.server.engine.EmbeddedServer
+import io.ktor.server.engine.connector
+import io.ktor.server.engine.embeddedServer
+import io.ktor.server.response.respondText
+import io.ktor.server.routing.get
+import io.ktor.server.routing.routing
+import io.ktor.server.websocket.DefaultWebSocketServerSession
+import io.ktor.server.websocket.WebSockets
+import io.ktor.server.websocket.webSocket
+import io.ktor.websocket.CloseReason
+import io.ktor.websocket.Frame
+import io.ktor.websocket.close
+import io.ktor.websocket.readText
+import io.ktor.websocket.send
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import java.io.DataInputStream
+import java.io.EOFException
+import java.io.File
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.security.KeyStore
+import java.util.Collections
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.SSLContext
+
+/**
+ * A fake Samsung The Frame, written from the message sequences in the protocol research note (section 9), not from
+ * the app's client code. It shares no builder or parser with the client: every frame is assembled here by hand.
+ *
+ * - WebSocket channels `samsung.remote.control` (pairing) and `com.samsung.art-app` on [wsPort], plain ws.
+ * - REST device info `GET /api/v2/` on [httpPort], plain http.
+ * - The D2D upload listener on [uploadPort] (0 = any), plain TCP or TLS with a self-signed certificate, which checks
+ *   the 4-byte big-endian header length, the header's `secKey` and `fileLength`, and the exact byte count.
+ */
+class FakeFrameTv(
+    private val bindHost: String = "127.0.0.1",
+    private val wsPortRequested: Int = 0,
+    private val httpPortRequested: Int = 0,
+    private val uploadPortRequested: Int = 0,
+    private val advertisedHost: String = "127.0.0.1",
+    @Volatile var behaviour: Behaviour = Behaviour(),
+) : AutoCloseable {
+
+    /** How the fake answers; tests change it between steps. */
+    data class Behaviour(
+        val pairing: Pairing = Pairing.Allow,
+        val pairingDelayMillis: Long = 0,
+        val tokenAsInt: Boolean = false,
+        val securedUpload: Boolean = false,
+        val answerSelect: Boolean = false,
+        val sendImageReply: Boolean = true,
+        val apiVersion: String = "5.0.0.0",
+        val artMode: String = "on",
+    )
+
+    /** What the TV does when a client without a valid token opens the remote channel. */
+    enum class Pairing { Allow, TimeOut, Unauthorized }
+
+    /** One finished upload. */
+    data class Upload(val contentId: String, val bytes: ByteArray, val fileType: String)
+
+    private class PendingUpload(
+        val requestId: String,
+        val key: String,
+        val fileSize: Long,
+        val requestData: String,
+        val session: DefaultWebSocketServerSession,
+    )
+
+    private val json = Json { ignoreUnknownKeys = true }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val hostClientId = UUID.randomUUID().toString()
+    private val issuedTokens: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val pendingUploads = ConcurrentHashMap<String, PendingUpload>()
+    private var nextContent = 49
+
+    /** Every inner art request received, in order, as decoded JSON. */
+    val artRequests: MutableList<JsonObject> = Collections.synchronizedList(mutableListOf())
+
+    /** Every upload the D2D listener accepted. */
+    val uploads: MutableList<Upload> = Collections.synchronizedList(mutableListOf())
+
+    /** Content ids passed to `select_image`. */
+    val selected: MutableList<String> = Collections.synchronizedList(mutableListOf())
+
+    /** Names (base64) the remote channel saw, to check the client's display name. */
+    val pairingNames: MutableList<String> = Collections.synchronizedList(mutableListOf())
+
+    private lateinit var server: EmbeddedServer<*, *>
+    private lateinit var plainListener: ServerSocket
+    private var securedListener: ServerSocket? = null
+
+    var wsPort: Int = 0
+        private set
+    var httpPort: Int = 0
+        private set
+
+    /** The plain D2D port, or the TLS one when [Behaviour.securedUpload] is on. */
+    val uploadPort: Int get() = currentListener().localPort
+
+    /** Starts everything and resolves the real ports. */
+    fun start(): FakeFrameTv {
+        val bindAddress = InetAddress.getByName(bindHost)
+        plainListener = ServerSocket(uploadPortRequested, BACKLOG, bindAddress)
+        securedListener = selfSignedContext()?.serverSocketFactory?.createServerSocket(0, BACKLOG, bindAddress)
+        acceptLoop(plainListener)
+        securedListener?.let(::acceptLoop)
+        server = embeddedServer(CIO, configure = {
+            connector {
+                host = bindHost
+                port = wsPortRequested
+            }
+            connector {
+                host = bindHost
+                port = httpPortRequested
+            }
+        }) {
+            install(WebSockets)
+            routing {
+                get("/api/v2/") { call.respondText(deviceInfoJson(), ContentType.Application.Json) }
+                webSocket("/api/v2/channels/{channel}") {
+                    val channel = call.parameters["channel"]
+                    val name = call.request.queryParameters["name"]
+                    val token = call.request.queryParameters["token"]
+                    when (channel) {
+                        "samsung.remote.control" -> remoteChannel(name, token)
+                        "com.samsung.art-app" -> artChannel(token)
+                        else -> close(CloseReason(CloseReason.Codes.CANNOT_ACCEPT, "unknown channel"))
+                    }
+                }
+            }
+        }.start(wait = false)
+        val ports = runBlocking { server.engine.resolvedConnectors() }.map { it.port }
+        wsPort = ports[0]
+        httpPort = ports[1]
+        return this
+    }
+
+    override fun close() {
+        scope.cancel()
+        runCatching { plainListener.close() }
+        runCatching { securedListener?.close() }
+        server.stop(0, STOP_MILLIS, TimeUnit.MILLISECONDS)
+    }
+
+    /** Pretends the user paired earlier, so a later connection with [token] is accepted. */
+    fun acceptToken(token: String) {
+        issuedTokens += token
+    }
+
+    private fun currentListener(): ServerSocket =
+        if (behaviour.securedUpload) checkNotNull(securedListener) { "keytool unavailable" } else plainListener
+
+    // ---- remote channel (pairing) ----
+
+    private suspend fun DefaultWebSocketServerSession.remoteChannel(name: String?, token: String?) {
+        pairingNames += name.orEmpty()
+        if (token != null && token in issuedTokens) {
+            // Reconnect with a known token: the 2025 shape, token only under clients[].attributes (X#166).
+            send(
+                """{"event":"ms.channel.connect","from":"host","data":{"clients":[""" +
+                    """{"attributes":{"name":null},"deviceName":"Smart Device","id":"$hostClientId","isHost":true},""" +
+                    """{"attributes":{"name":"$name","token":"$token"},"deviceName":"$name",""" +
+                    """"id":"${UUID.randomUUID()}","isHost":false}],"id":"${UUID.randomUUID()}"}}""",
+            )
+            holdOpen()
+            return
+        }
+        val current = behaviour
+        delay(current.pairingDelayMillis)
+        when (current.pairing) {
+            Pairing.Allow -> {
+                val newToken = (TOKEN_BASE + issuedTokens.size).toString()
+                issuedTokens += newToken
+                val tokenJson = if (current.tokenAsInt) newToken else "\"$newToken\""
+                send(
+                    """{"data":{"clients":[],"id":"${UUID.randomUUID()}","token":$tokenJson},""" +
+                        """"event":"ms.channel.connect","from":"host"}""",
+                )
+                holdOpen()
+            }
+
+            Pairing.TimeOut -> {
+                send(TIME_OUT_FRAME)
+                close()
+            }
+
+            Pairing.Unauthorized -> {
+                send("""{"event":"ms.channel.unauthorized","from":"host"}""")
+                close()
+            }
+        }
+    }
+
+    private suspend fun DefaultWebSocketServerSession.holdOpen() {
+        for (frame in incoming) {
+            // The remote channel ignores key presses in this fake.
+            frame.frameType
+        }
+    }
+
+    // ---- art channel ----
+
+    private suspend fun DefaultWebSocketServerSession.artChannel(token: String?) {
+        if (token == null || token !in issuedTokens) {
+            send(TIME_OUT_FRAME)
+            close()
+            return
+        }
+        send(
+            """{"data":{"clients":[{"attributes":{},"id":"$hostClientId","isHost":true}],""" +
+                """"id":"${UUID.randomUUID()}"},"event":"ms.channel.connect","from":"host"}""",
+        )
+        send("""{"data":{"id":"${UUID.randomUUID()}"},"event":"ms.channel.clientConnect"}""")
+        send("""{"data":{},"event":"ms.channel.ready"}""")
+        for (frame in incoming) {
+            val dataText = (frame as? Frame.Text)?.let { artRequestData(it.readText()) } ?: continue
+            val inner = json.parseToJsonElement(dataText).jsonObject
+            artRequests += inner
+            handleArtRequest(inner, dataText)
+        }
+    }
+
+    /** The `params.data` string of an `ms.channel.emit` / `art_app_request` frame, or null for anything else. */
+    private fun artRequestData(text: String): String? {
+        val outer = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
+        val params = outer?.get("params") as? JsonObject
+        val isArtRequest = outer?.get("method")?.jsonPrimitive?.content == "ms.channel.emit" &&
+            params?.get("event")?.jsonPrimitive?.content == "art_app_request"
+        return if (isArtRequest) params["data"]?.jsonPrimitive?.takeIf { it.isString }?.content else null
+    }
+
+    private suspend fun DefaultWebSocketServerSession.handleArtRequest(inner: JsonObject, dataText: String) {
+        val requestId = inner["request_id"]?.jsonPrimitive?.content ?: inner["id"]?.jsonPrimitive?.content ?: return
+        when (inner["request"]?.jsonPrimitive?.content) {
+            "api_version" -> sendD2d(
+                buildJsonObject {
+                    put("event", "api_version")
+                    put("request_id", requestId)
+                    put("version", behaviour.apiVersion)
+                },
+            )
+
+            "get_artmode_status" -> sendD2d(
+                buildJsonObject {
+                    put("event", "get_artmode_status")
+                    put("request_id", requestId)
+                    put("value", behaviour.artMode)
+                },
+            )
+
+            "send_image" -> startUpload(inner, requestId, dataText)
+
+            "select_image" -> {
+                selected += inner["content_id"]?.jsonPrimitive?.content.orEmpty()
+                if (behaviour.answerSelect) {
+                    sendD2d(
+                        buildJsonObject {
+                            put("event", "select_image")
+                            put("request_id", requestId)
+                        },
+                    )
+                }
+            }
+
+            // 4.x and later stay silent for get_api_version and for requests they do not know.
+            else -> Unit
+        }
+    }
+
+    private suspend fun DefaultWebSocketServerSession.startUpload(inner: JsonObject, requestId: String, data: String) {
+        val fileType = inner["file_type"]?.jsonPrimitive?.content
+        val fileSize = inner["file_size"]?.jsonPrimitive?.content?.toLongOrNull()
+        val connInfo = inner["conn_info"] as? JsonObject
+        if (fileType != "jpg" || fileSize == null || connInfo?.get("d2d_mode")?.jsonPrimitive?.content != "socket") {
+            sendError(requestId, "-6", data)
+            return
+        }
+        val key = UUID.randomUUID().toString().replace("-", "").take(KEY_LENGTH)
+        pendingUploads[key] = PendingUpload(requestId, key, fileSize, data, this)
+        val secured = behaviour.securedUpload
+        val contentInfo = buildJsonObject {
+            put("d2d_mode", "socket")
+            put("connection_id", "")
+            put("request_id", "")
+            put("id", requestId)
+            put("ConnectData", kotlinx.serialization.json.JsonNull)
+        }.toString()
+        val connInfoText = buildJsonObject {
+            put("contentInfo", contentInfo)
+            put("event", "get_d2d_connection")
+            put("ip", advertisedHost)
+            put("port", uploadPort.toString())
+            put("key", key)
+            put("stat", "ok")
+            put("mode", "socket")
+            put("secured", secured)
+        }.toString()
+        sendD2d(
+            buildJsonObject {
+                put("request_id", requestId)
+                put("event", "ready_to_use")
+                put("conn_info", connInfoText)
+            },
+        )
+    }
+
+    private suspend fun DefaultWebSocketServerSession.sendD2d(inner: JsonObject) {
+        val outer = buildJsonObject {
+            put("event", "d2d_service_message")
+            put("from", hostClientId)
+            put("data", inner.toString())
+        }
+        send(Frame.Text(outer.toString()))
+    }
+
+    private suspend fun DefaultWebSocketServerSession.sendError(requestId: String, code: String, requestData: String) {
+        sendD2d(
+            buildJsonObject {
+                put("request_id", requestId)
+                put("event", "error")
+                put("request_data", requestData)
+                put("error_code", code)
+                put("target_client_id", UUID.randomUUID().toString())
+            },
+        )
+    }
+
+    // ---- D2D upload socket ----
+
+    private fun acceptLoop(listener: ServerSocket) {
+        scope.launch {
+            while (!listener.isClosed) {
+                val socket = runCatching { listener.accept() }.getOrNull() ?: break
+                launch { socket.use { receiveUpload(it) } }
+            }
+        }
+    }
+
+    private suspend fun receiveUpload(socket: Socket) {
+        socket.soTimeout = READ_TIMEOUT_MILLIS
+        val input = DataInputStream(socket.getInputStream())
+        val headerLength = input.readInt()
+        val headerBytes = ByteArray(headerLength).also { input.readFully(it) }
+        val header = json.parseToJsonElement(headerBytes.decodeToString()).jsonObject
+        val secKey = header["secKey"]?.jsonPrimitive?.content
+        val fileLength = header["fileLength"]?.jsonPrimitive?.content?.toLongOrNull() ?: -1
+        // A wrong key cannot name its upload; blame the only (or newest) pending one, as a TV would fail it.
+        val pending = secKey?.let { pendingUploads.remove(it) }
+            ?: pendingUploads.values.lastOrNull()?.also { pendingUploads.remove(it.key) }
+            ?: return
+        val bytes = readExactly(input, fileLength)
+        val valid = secKey == pending.key &&
+            fileLength == pending.fileSize &&
+            bytes != null &&
+            input.read() == -1
+        if (!valid || bytes == null) {
+            pending.session.sendError(pending.requestId, "-1", pending.requestData)
+            return
+        }
+        val contentId = synchronized(this) { "MY_F%04d".format(nextContent++) }
+        uploads += Upload(contentId, bytes, header["fileType"]?.jsonPrimitive?.content.orEmpty())
+        if (behaviour.sendImageReply) {
+            pending.session.sendD2d(
+                buildJsonObject {
+                    put("event", "send_image")
+                    put("request_id", pending.requestId)
+                    put("content_id", contentId)
+                    put("matte_id", "none")
+                    put("portrait_matte_id", "none")
+                    put("width", "3840")
+                    put("height", "2160")
+                },
+            )
+        }
+        pending.session.sendD2d(
+            buildJsonObject {
+                put("event", "image_added")
+                put("content_id", contentId)
+                put("category_id", "MY-C0002")
+                put("matte_id", "none")
+                put("portrait_matte_id", "none")
+                put("width", "3840")
+                put("height", "2160")
+            },
+        )
+    }
+
+    private fun readExactly(input: DataInputStream, length: Long): ByteArray? {
+        if (length < 0 || length > MAX_UPLOAD_BYTES) return null
+        val bytes = ByteArray(length.toInt())
+        return try {
+            input.readFully(bytes)
+            bytes
+        } catch (_: EOFException) {
+            null
+        }
+    }
+
+    // ---- REST ----
+
+    private fun deviceInfoJson(): String {
+        val isSupport = buildJsonObject {
+            put("DMP_DRM_PLAYREADY", "false")
+            put("remote_available", "true")
+        }.toString()
+        return buildJsonObject {
+            put(
+                "device",
+                buildJsonObject {
+                    put("FrameTVSupport", "true")
+                    put("TokenAuthSupport", "true")
+                    put("PowerState", "on")
+                    put("model", "25_PTM_FTV")
+                    put("modelName", "QN65LS03FAFXZA")
+                    put("name", "Fake Frame")
+                    put("id", "uuid:$hostClientId")
+                    put("ip", advertisedHost)
+                    put("resolution", "3840x2160")
+                    put("OS", "Tizen")
+                },
+            )
+            put("id", "uuid:$hostClientId")
+            put("isSupport", isSupport)
+            put("name", "Fake Frame")
+            put("remote", "1.0")
+            put("type", "Samsung SmartTV")
+            put("version", "2.0.25")
+            put("uri", "http://$advertisedHost:$httpPort/api/v2/")
+            put("extra", buildJsonArray { add(JsonPrimitive("unused")) })
+        }.toString()
+    }
+
+    companion object {
+        private const val BACKLOG = 8
+        private const val STOP_MILLIS = 500L
+        private const val TOKEN_BASE = 10_722_746
+        private const val KEY_LENGTH = 8
+        private const val READ_TIMEOUT_MILLIS = 10_000
+        private const val MAX_UPLOAD_BYTES = 64L * 1024 * 1024
+        private const val STORE_PASSWORD = "faketv"
+
+        /** The raw frame seen in N#3, trailing newline included. */
+        private const val TIME_OUT_FRAME = """{"event":"ms.channel.timeOut"}""" + "\n"
+
+        /** A TLS context with a fresh self-signed certificate made by the JDK's keytool, or null without one. */
+        private fun selfSignedContext(): SSLContext? = runCatching {
+            val dir = File(System.getProperty("java.io.tmpdir"), "faketv-${UUID.randomUUID()}").apply { mkdirs() }
+            val store = File(dir, "tv.p12")
+            val keytool = File(System.getProperty("java.home"), "bin/keytool").path
+            val process = ProcessBuilder(
+                keytool, "-genkeypair", "-alias", "tv", "-keyalg", "RSA", "-keysize", "2048", "-validity", "2",
+                "-dname", "CN=Fake Frame", "-storetype", "PKCS12", "-keystore", store.path,
+                "-storepass", STORE_PASSWORD, "-keypass", STORE_PASSWORD,
+            ).redirectErrorStream(true).start()
+            process.inputStream.readBytes()
+            check(process.waitFor() == 0)
+            val keyStore = KeyStore.getInstance("PKCS12").apply {
+                store.inputStream().use { load(it, STORE_PASSWORD.toCharArray()) }
+            }
+            dir.deleteRecursively()
+            val keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply {
+                init(keyStore, STORE_PASSWORD.toCharArray())
+            }
+            SSLContext.getInstance("TLS").apply { init(keys.keyManagers, null, null) }
+        }.getOrNull()
+    }
+}
