@@ -54,6 +54,19 @@ internal class TvController(
         mutableState.update { it.copy(plainConnection = enabled && platform.isDebugBuild) }
     }
 
+    /** The user refused local network access (Android 17), so neither search nor connect can work. */
+    fun onLocalNetworkDenied(host: String? = null) {
+        val message = "TheFramer needs permission to reach devices on your local network to talk to the TV. " +
+            "Allow it when asked, or in Settings > Apps > TheFramer > Permissions."
+        mutableState.update { state ->
+            if (host.isNullOrBlank()) {
+                state.copy(discovery = DiscoveryState.Failed(message))
+            } else {
+                state.copy(connection = ConnectionState.Failed(host, message))
+            }
+        }
+    }
+
     /** Runs an SSDP search, then asks each TV found for its device info. */
     fun search() {
         if (mutableState.value.discovery == DiscoveryState.Searching) return
@@ -80,7 +93,7 @@ internal class TvController(
         if (target.isEmpty() || work?.isActive == true) return
         mutableState.update { it.copy(hostInput = target, send = SendState.Idle) }
         work = scope.launch {
-            closeConnection()
+            connection.also { connection = null }?.closeSession()
             val result = runCatchingTv { openConnection(target) }
             result.exceptionOrNull()?.let { error ->
                 mutableState.update { it.copy(connection = ConnectionState.Failed(target, error.userMessage())) }
@@ -164,7 +177,7 @@ internal class TvController(
         val tvKey = connection?.tvKey ?: last?.tvKey ?: host
         work?.cancel()
         scope.launch {
-            closeConnection()
+            connection.also { connection = null }?.closeSession()
             platform.tokens.forget(tvKey, host)
             mutableState.update { it.copy(connection = ConnectionState.Disconnected, send = SendState.Idle) }
         }
@@ -172,14 +185,8 @@ internal class TvController(
 
     /** Closes the art channel and the HTTP client; call when the screen leaves. */
     suspend fun close() {
-        closeConnection()
+        connection.also { connection = null }?.closeSession()
         client.close()
-    }
-
-    private suspend fun closeConnection() {
-        val open = connection ?: return
-        connection = null
-        withContext(NonCancellable) { open.session.close() }
     }
 
     /** After a dropped connection, go back to the connect section instead of a dead "Connected" state. */
@@ -187,9 +194,11 @@ internal class TvController(
         if (error !is FrameTvException.ConnectionLost || connection !== lost) return
         connection = null
         mutableState.setConnection(ConnectionState.Failed(lost.host, error.userMessage()))
-        scope.launch { withContext(NonCancellable) { lost.session.close() } }
+        scope.launch { lost.closeSession() }
     }
 }
+
+private suspend fun Connection.closeSession() = withContext(NonCancellable) { session.close() }
 
 private fun initialState(platform: TvPlatform): TvUiState {
     val last = platform.tokens.lastTv()

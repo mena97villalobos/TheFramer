@@ -34,6 +34,7 @@ import com.mena97villalobos.designsystem.component.TopBarNavigation
 import com.mena97villalobos.designsystem.icons.DesignIcons
 import com.mena97villalobos.designsystem.input.DesignTextField
 import com.mena97villalobos.designsystem.input.FormField
+import com.mena97villalobos.designsystem.settings.SettingsGroup
 import com.mena97villalobos.designsystem.settings.SettingsSwitchRow
 import com.mena97villalobos.designsystem.theme.LocalDesignColors
 import com.mena97villalobos.designsystem.theme.StatusTone
@@ -64,8 +65,11 @@ fun TvScreen(image: ExportedImage?, onBack: () -> Unit, modifier: Modifier = Mod
         onDispose { CoroutineScope(Dispatchers.Default).launch { controller.close() } }
     }
     val state by controller.state.collectAsState()
+    val access = rememberLocalNetworkAccess()
     // Debug builds never search on their own: on an emulator the search could leave through the host's network.
-    LaunchedEffect(controller) { if (!state.developerOptionsAvailable) controller.search() }
+    // Release builds search on open only when local network access is already granted, so no prompt pops up unasked.
+    LaunchedEffect(controller) { if (!state.developerOptionsAvailable && access.granted) controller.search() }
+    val actions = remember(controller, access) { TvActions(controller, access) }
     ScreenScaffold(
         modifier = modifier,
         keyboardAware = true,
@@ -81,7 +85,7 @@ fun TvScreen(image: ExportedImage?, onBack: () -> Unit, modifier: Modifier = Mod
             InfoBanner(tone = StatusTone.Info, icon = DesignIcons.Info, text = DISCLAIMER)
             val connected = state.connection as? ConnectionState.Connected
             if (connected == null) {
-                FindTvSection(state, controller)
+                FindTvSection(state, controller, actions)
             } else {
                 ConnectedSection(connected)
             }
@@ -94,7 +98,7 @@ fun TvScreen(image: ExportedImage?, onBack: () -> Unit, modifier: Modifier = Mod
 }
 
 @Composable
-private fun FindTvSection(state: TvUiState, controller: TvController) {
+private fun FindTvSection(state: TvUiState, controller: TvController, actions: TvActions) {
     Column(verticalArrangement = Arrangement.spacedBy(DesignSpace.s16)) {
         val busy = state.connection is ConnectionState.Reaching || state.connection is ConnectionState.Pairing
         SectionLabel("TVs on this network")
@@ -111,13 +115,13 @@ private fun FindTvSection(state: TvUiState, controller: TvController) {
                     is DiscoveryState.Failed -> SectionBlurb(discovery.message, Modifier.padding(DesignSpace.s16))
 
                     is DiscoveryState.Done ->
-                        DiscoveredList(discovery.tvs, enabled = !busy, onPick = controller::connect)
+                        DiscoveredList(discovery.tvs, enabled = !busy, onPick = actions::connect)
                 }
             }
         }
         OutlineButton(
             text = if (state.discovery == DiscoveryState.Idle) "Search" else "Search again",
-            onClick = controller::search,
+            onClick = actions::search,
             enabled = state.discovery != DiscoveryState.Searching,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -133,13 +137,13 @@ private fun FindTvSection(state: TvUiState, controller: TvController) {
                 keyboardType = KeyboardType.Uri,
                 autoCorrect = false,
                 imeAction = ImeAction.Go,
-                keyboardActions = KeyboardActions(onGo = { controller.connect() }),
+                keyboardActions = KeyboardActions(onGo = { actions.connect(state.hostInput) }),
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
         if (state.developerOptionsAvailable) {
-            SectionCard {
+            SettingsGroup {
                 SettingsSwitchRow(
                     title = "Developer: plain connection (fake TV)",
                     support = DEVELOPER_TOGGLE_HELP,
@@ -150,11 +154,19 @@ private fun FindTvSection(state: TvUiState, controller: TvController) {
         }
         SolidButton(
             text = "Connect",
-            onClick = { controller.connect() },
+            onClick = { actions.connect(state.hostInput) },
             enabled = !busy && state.hostInput.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
         )
     }
+}
+
+/** Search and connect, each behind the local network permission. */
+private class TvActions(private val controller: TvController, private val access: LocalNetworkAccess) {
+    fun search() = access.runWithAccess(onDenied = { controller.onLocalNetworkDenied() }) { controller.search() }
+
+    fun connect(host: String) =
+        access.runWithAccess(onDenied = { controller.onLocalNetworkDenied(host) }) { controller.connect(host) }
 }
 
 @Composable
