@@ -2,6 +2,7 @@ package com.mena97villalobos.theframer.fit
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +35,9 @@ import com.mena97villalobos.theframer.core.ArtworkCredit
 import com.mena97villalobos.theframer.core.ExportedImage
 import com.mena97villalobos.theframer.core.ImageSource
 import kotlinx.coroutines.launch
+
+/** The largest share of the screen height the crop frame may take, so the buttons stay reachable in landscape. */
+private const val FRAME_MAX_HEIGHT_FRACTION = 0.6f
 
 private sealed interface LoadPhase {
     data object Loading : LoadPhase
@@ -132,52 +136,60 @@ private fun FitWorkspace(
             }
     }
 
-    Column(modifier = modifier.verticalScroll(rememberScrollState())) {
-        val shown = preview
-        when {
-            exported != null && shown == null -> BusyMessage(
-                text = "Opening the export",
-                modifier = Modifier.fillMaxWidth(),
-            )
+    BoxWithConstraints(modifier = modifier) {
+        val frameMaxHeight = maxHeight * FRAME_MAX_HEIGHT_FRACTION
+        Column(
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            val shown = preview
+            when {
+                exported != null && shown == null -> BusyMessage(
+                    text = "Opening the export",
+                    modifier = Modifier.fillMaxWidth(),
+                )
 
-            exported != null && shown != null -> ExportResult(
-                exported = exported,
-                preview = shown,
-                save = save,
-                onSendToTv = { onSendToTv(exported) },
-                onSave = {
-                    save = SavePhase.Saving
-                    scope.launch {
-                        save = catchingFailure { saveToPhotos(exported) }.fold(
-                            onSuccess = { SavePhase.Saved },
-                            onFailure = { SavePhase.Failed(it.message ?: "Photos did not accept the picture.") },
-                        )
-                    }
-                },
-                onAdjust = { onExportChange(null) },
-            )
+                exported != null && shown != null -> ExportResult(
+                    exported = exported,
+                    preview = shown,
+                    frameMaxHeight = frameMaxHeight,
+                    save = save,
+                    onSendToTv = { onSendToTv(exported) },
+                    onSave = {
+                        save = SavePhase.Saving
+                        scope.launch {
+                            save = catchingFailure { saveToPhotos(exported) }.fold(
+                                onSuccess = { SavePhase.Saved },
+                                onFailure = { SavePhase.Failed(it.message ?: "Photos did not accept the picture.") },
+                            )
+                        }
+                    },
+                    onAdjust = { onExportChange(null) },
+                )
 
-            else -> CropEditor(
-                image = image,
-                geometry = geometry,
-                crop = currentCrop,
-                onCropChange = onCropChange,
-                credit = credit,
-                export = export,
-                onExport = {
-                    val rect = geometry.cropRect(currentCrop())
-                    export = ExportPhase.Running
-                    scope.launch {
-                        catchingFailure { exportCrop(image, rect, credit) }.fold(
-                            onSuccess = {
-                                export = ExportPhase.Idle
-                                currentOnExportChange(it)
-                            },
-                            onFailure = { export = ExportPhase.Failed(it.message ?: "The export did not finish.") },
-                        )
-                    }
-                },
-            )
+                else -> CropEditor(
+                    image = image,
+                    geometry = geometry,
+                    frameMaxHeight = frameMaxHeight,
+                    crop = currentCrop,
+                    onCropChange = onCropChange,
+                    credit = credit,
+                    export = export,
+                    onExport = {
+                        val rect = geometry.cropRect(currentCrop())
+                        export = ExportPhase.Running
+                        scope.launch {
+                            catchingFailure { exportCrop(image, rect, credit) }.fold(
+                                onSuccess = {
+                                    export = ExportPhase.Idle
+                                    currentOnExportChange(it)
+                                },
+                                onFailure = { export = ExportPhase.Failed(it.message ?: "The export did not finish.") },
+                            )
+                        }
+                    },
+                )
+            }
         }
     }
 }

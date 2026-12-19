@@ -9,16 +9,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.mena97villalobos.designsystem.button.SolidButton
@@ -73,6 +76,7 @@ internal sealed interface SavePhase {
 internal fun CropEditor(
     image: LoadedImage,
     geometry: CropGeometry,
+    frameMaxHeight: Dp,
     crop: () -> CropState,
     onCropChange: (CropState) -> Unit,
     credit: ArtworkCredit?,
@@ -81,13 +85,13 @@ internal fun CropEditor(
     modifier: Modifier = Modifier,
 ) {
     val rect = geometry.cropRect(crop())
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         CropFrame(
             image = image,
             geometry = geometry,
             crop = crop,
             onCropChange = onCropChange,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.widthIn(max = frameMaxHeight * PANEL_ASPECT).fillMaxWidth(),
         )
         Column(
             modifier = Modifier.fillMaxWidth().padding(DesignSpace.s16),

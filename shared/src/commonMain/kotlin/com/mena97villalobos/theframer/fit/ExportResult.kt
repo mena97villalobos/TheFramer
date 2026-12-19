@@ -6,11 +6,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Dp
 import com.mena97villalobos.designsystem.button.OutlineButton
 import com.mena97villalobos.designsystem.button.SolidButton
 import com.mena97villalobos.designsystem.button.TextActionButton
@@ -28,17 +31,18 @@ import com.mena97villalobos.theframer.core.ExportedImage
 internal fun ExportResult(
     exported: ExportedImage,
     preview: ImageBitmap,
+    frameMaxHeight: Dp,
     save: SavePhase,
     onSendToTv: () -> Unit,
     onSave: () -> Unit,
     onAdjust: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Image(
             bitmap = preview,
             contentDescription = "The exported picture",
-            modifier = Modifier.fillMaxWidth().aspectRatio(PANEL_ASPECT),
+            modifier = Modifier.widthIn(max = frameMaxHeight * PANEL_ASPECT).fillMaxWidth().aspectRatio(PANEL_ASPECT),
             contentScale = ContentScale.Crop,
             filterQuality = FilterQuality.High,
         )
