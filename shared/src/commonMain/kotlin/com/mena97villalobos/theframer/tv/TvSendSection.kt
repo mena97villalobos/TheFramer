@@ -24,6 +24,7 @@ import com.mena97villalobos.designsystem.theme.StatusTone
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.theframer.core.ExportedImage
 import com.mena97villalobos.theframer.core.FramePanel
+import com.mena97villalobos.theframer.fit.formatFileSize
 
 @Composable
 internal fun ConnectedSection(connected: ConnectionState.Connected) {
@@ -62,7 +63,7 @@ internal fun SendSection(image: ExportedImage, send: SendState, controller: TvCo
     Column(verticalArrangement = Arrangement.spacedBy(DesignSpace.s16)) {
         SectionLabel("Picture")
         ImagePreview(image)
-        SectionBlurb("${image.width} x ${image.height} JPEG, ${formatSize(image.sizeBytes)}", subdued = true)
+        SectionBlurb("${image.width} x ${image.height} JPEG, ${formatFileSize(image.sizeBytes)}", subdued = true)
         when (send) {
             SendState.Idle -> SolidButton("Send to Frame", { controller.send(image) }, Modifier.fillMaxWidth())
 
@@ -129,14 +130,3 @@ private fun SendFailure(image: ExportedImage, send: SendState.Failed, controller
 }
 
 private const val PERCENT = 100
-private const val BYTES_PER_KB = 1024.0
-private const val TENTHS = 10
-
-private fun formatSize(bytes: Long): String {
-    val megabytes = bytes / BYTES_PER_KB / BYTES_PER_KB
-    return if (megabytes >= 1) {
-        "${(megabytes * TENTHS).toInt() / TENTHS.toDouble()} MB"
-    } else {
-        "${(bytes / BYTES_PER_KB).toInt()} KB"
-    }
-}

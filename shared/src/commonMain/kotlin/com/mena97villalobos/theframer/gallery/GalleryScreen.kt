@@ -12,11 +12,12 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,22 +41,32 @@ import com.mena97villalobos.designsystem.theme.StatusTone
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.theframer.core.ImageSource
 
+/**
+ * One client for the whole process, so its in-memory cache outlives the screen: coming back from the editor, a
+ * rotation or a theme change shows the list at once instead of fetching 42 objects again.
+ */
+private val sharedMetClient: MetClient by lazy { MetClient(createMetHttpClient()) }
+
+private val GalleryRequestSaver = listSaver<GalleryRequest, Any>(
+    save = { listOf(it.query, it.attempt) },
+    restore = { GalleryRequest(query = it[0] as String, attempt = it[1] as Int) },
+)
+
 private const val GRID_TILE_FACTOR = 4
 private val GridMinTileWidth = DesignSpace.s40 * GRID_TILE_FACTOR
 
 /** Browse public-domain paintings; [onPick] opens the chosen one in the fit editor. */
 @Composable
 fun GalleryScreen(onBack: () -> Unit, onPick: (ImageSource) -> Unit, modifier: Modifier = Modifier) {
-    val client = remember { MetClient(createMetHttpClient()) }
+    val client = sharedMetClient
     val overlays = remember { OverlayHost() }
-    var field by remember { mutableStateOf("") }
-    var request by remember { mutableStateOf(GalleryRequest()) }
+    var field by rememberSaveable { mutableStateOf("") }
+    var request by rememberSaveable(stateSaver = GalleryRequestSaver) { mutableStateOf(GalleryRequest()) }
     var selected by remember { mutableStateOf<Artwork?>(null) }
     val content by produceState<GalleryContent>(GalleryContent.Loading, request) {
         value = GalleryContent.Loading
         value = client.load(request)
     }
-    DisposableEffect(client) { onDispose { client.close() } }
 
     CompositionLocalProvider(LocalOverlayHost provides overlays) {
         ScreenScaffold(
