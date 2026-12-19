@@ -19,6 +19,10 @@ can be added later (see `CLAUDE.md`).
 
 The app keeps the newest 10 exports and deletes downloaded paintings after 24 hours.
 
+Known limits: some museum photos include a dark border around the canvas, which shows as strips at the sides of the
+default crop; zoom in a little to remove it. Pinch gestures and HEIC or PNG photos have only been tried in tests, not
+on a phone.
+
 ## The TV connection: what is known and what is not
 
 The Frame's art mode has no public API. TheFramer speaks the local WebSocket protocol that open-source clients
