@@ -63,14 +63,16 @@ fun FitEditorScreen(
         when (val current = phase) {
             LoadPhase.Loading -> BusyMessage(text = "Opening the picture", modifier = Modifier.fillMaxSize())
 
-            is LoadPhase.Failed -> EmptyState(
-                title = "Could not open this picture",
-                body = current.message,
-                primaryLabel = "Try again",
-                onPrimary = { attempt++ },
-                secondaryLabel = "Go back",
-                onSecondary = onBack,
-            )
+            is LoadPhase.Failed -> Box(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                EmptyState(
+                    title = "Could not open this picture",
+                    body = current.message,
+                    primaryLabel = "Try again",
+                    onPrimary = { attempt++ },
+                    secondaryLabel = "Go back",
+                    onSecondary = onBack,
+                )
+            }
 
             is LoadPhase.Ready -> FitWorkspace(
                 image = current.image,

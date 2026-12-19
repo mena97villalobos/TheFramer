@@ -11,10 +11,12 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.isSuccess
 import io.ktor.utils.io.jvm.javaio.copyTo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
 import kotlin.math.max
 
@@ -52,12 +54,18 @@ private suspend fun download(url: String): String {
     if (!file.isFile || file.length() == 0L) {
         val partial = File(dir, "${file.name}.part")
         try {
-            HttpClient(OkHttp) { expectSuccess = true }.use { client ->
+            HttpClient(OkHttp).use { client ->
                 client.prepareGet(url).execute { response ->
+                    check(response.status.isSuccess()) {
+                        "The museum's server did not send the picture (HTTP ${response.status.value})."
+                    }
                     partial.outputStream().use { response.bodyAsChannel().copyTo(it) }
                 }
             }
             check(partial.renameTo(file)) { "The download could not be saved." }
+        } catch (offline: IOException) {
+            partial.delete()
+            throw IOException("The picture could not be downloaded. Check the connection and try again.", offline)
         } catch (failure: Exception) {
             partial.delete()
             throw failure
