@@ -98,19 +98,19 @@ private fun LoadedLibrary(
             SectionBlurb("My Photos on the TV is empty. Pictures you send from this app land there.", subdued = true)
             return@Column
         }
-        val selecting = state.selected.isNotEmpty()
-        if (selecting) {
-            SelectionBar(state, library, onOverlay)
-        } else {
-            SectionBlurb(
-                "${countText(listing.pictures.size)} in My Photos. Tap one to show it or change it; " +
-                    "touch and hold to pick several.",
-                subdued = true,
-            )
-        }
+        SectionBlurb(
+            "${countText(listing.pictures.size)} in My Photos. Tap one to show it or change it; " +
+                "touch and hold to pick several.",
+            subdued = true,
+        )
         PictureGrid(state, listing, library, onOverlay)
         if (!listing.thumbnailsDone) Waiting("Loading thumbnails...")
-        OutlineButton("Read the list again", library::refresh, Modifier.fillMaxWidth(), enabled = !state.busy)
+        // Below the grid, so starting a selection does not move the tile under the finger.
+        if (state.selected.isNotEmpty()) {
+            SelectionBar(state, library, onOverlay)
+        } else {
+            OutlineButton("Read the list again", library::refresh, Modifier.fillMaxWidth(), enabled = !state.busy)
+        }
     }
 }
 
