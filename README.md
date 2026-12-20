@@ -12,9 +12,9 @@ can be added later (see `CLAUDE.md`).
   locked 16:9 frame; the picture always covers the frame, so the export has no margins. Export writes a JPEG of
   exactly 3840 x 2160 and can save a copy to Photos. Photos taken sideways are turned upright from their EXIF tag.
   When the crop is smaller than the panel, the editor says the export will be upscaled.
-- **Famous paintings.** A gallery of public-domain paintings from seven open collections, picked at the top of the
+- **Famous paintings.** A gallery of public-domain paintings from six open collections, picked at the top of the
   screen: The Met, the Cleveland Museum of Art, the Rijksmuseum, the Art Institute of Chicago, the National Gallery of
-  Art (Washington), SMK (National Gallery of Denmark) and the Smithsonian. Each has a featured set and a search. Each
+  Art (Washington) and the Smithsonian. Each has a featured set and a search. Each
   painting shows its title, artist, date, the museum and a link to its page, and opens in the same editor. The credit
   travels with the export.
 - **Send to TV.** Pair with a Frame on the same Wi-Fi network, upload the exported JPEG to its art mode and show it.
@@ -30,7 +30,7 @@ Where each collection comes from:
 | Rijksmuseum | Linked-data search API (title or artist), 20 curated featured paintings | none | Public Domain Mark; records with other rights are dropped |
 | Chicago | public API, public-domain paintings, "boosted" for featured | none | CC0 images; the IIIF server stops at 3000 px |
 | NGA | 42 paintings chosen from the museum's open-data CSVs (it has no search API) | none | CC0; search runs inside the list |
-| SMK | open API, landscape search for featured | none | Public Domain Mark. Its API did not answer from the developer's network on 2026-12-19, so this client is written from the documentation and untried |
+| SMK | open API, landscape search for featured | none | Public Domain Mark. Hidden from the picker: api.smk.dk accepted no connections on 2026-12-19 or 2026-12-20, from the developer's network or from outside it. `SmkClient` is written from the documentation and untried; add it back in `GalleryCollections.kt` once the API answers |
 | Smithsonian | Open Access API, CC0 paintings of the American Art Museum and the Hirshhorn | api.data.gov key | Release builds read it from klave (`theframer/smithsonian-api-key`); debug builds use the rate-limited `DEMO_KEY` |
 
 Known limits: some museum photos include a dark border around the canvas, which shows as strips at the sides of the

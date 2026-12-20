@@ -23,7 +23,7 @@ private val collections: Map<ArtSource, ArtCollection> by lazy {
         RijksmuseumClient(sharedHttp),
         ChicagoClient(sharedHttp),
         NgaCollection(),
-        SmkClient(sharedHttp),
+        // SmkClient is left out while api.smk.dk accepts no connections (2026-12-20). Add it back here when it answers.
     ).plus(
         listOfNotNull(smithsonianApiKey.takeIf { it.isNotBlank() }?.let { SmithsonianClient(sharedHttp, it) }),
     ).associateBy { it.source }
