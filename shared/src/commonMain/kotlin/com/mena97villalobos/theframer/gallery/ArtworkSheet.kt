@@ -50,7 +50,7 @@ internal fun ArtworkSheet(artwork: Artwork, onDismiss: () -> Unit, onFit: () -> 
                 Fact(label = "Artist", value = artwork.artist)
                 if (artwork.date.isNotBlank()) Fact(label = "Date", value = artwork.date)
                 if (artwork.medium.isNotBlank()) Fact(label = "Medium", value = artwork.medium)
-                Fact(label = "Credit", value = MET_SOURCE_NAME)
+                Fact(label = "Credit", value = artwork.source.creditName)
                 if (artwork.objectUrl.isNotBlank()) SourceLink(artwork.objectUrl)
             }
             SolidButton(text = "Fit to Frame", onClick = onFit, modifier = Modifier.fillMaxWidth())

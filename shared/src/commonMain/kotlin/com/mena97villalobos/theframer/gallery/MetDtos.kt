@@ -24,7 +24,8 @@ internal data class MetSearchDto(val objectIDs: List<Int>? = null)
 internal fun MetObjectDto.toArtworkOrNull(): Artwork? {
     if (!isPublicDomain || primaryImage.isBlank()) return null
     return Artwork(
-        id = objectId,
+        source = ArtSource.Met,
+        id = objectId.toString(),
         title = title.ifBlank { "Untitled" },
         artist = artistDisplayName.ifBlank { "Unknown artist" },
         date = objectDate,
