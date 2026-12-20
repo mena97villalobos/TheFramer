@@ -22,6 +22,9 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+// Longest wait for a state: the fake TV answers in milliseconds, a loaded CI runner can take seconds.
+private const val AWAIT_MILLIS = 30_000L
+
 /** The screen's state machine against the fake TV, with in-memory storage and no discovery. */
 class TvControllerTest {
     private class MemoryTokens : TvTokenStore {
@@ -52,7 +55,9 @@ class TvControllerTest {
         override fun newClient() = FrameTvClient(
             createTvHttpClient(),
             createD2dSender(),
-            FrameTvTimeouts(pairingMillis = 3_000, openMillis = 3_000, requestMillis = 3_000, selectMillis = 1_000),
+            // Opening and requests get room for a cold JVM on the shared CI runner (one connect timed out there on
+            // 2026-12-20); pairing stays short because pairingTimeoutIsAReadableFailure waits it out.
+            FrameTvTimeouts(pairingMillis = 3_000, openMillis = 10_000, requestMillis = 10_000, selectMillis = 1_000),
         )
 
         override suspend fun discoverHosts(): List<String> = emptyList()
@@ -86,15 +91,22 @@ class TvControllerTest {
     }
 
     private suspend fun TvController.awaitState(predicate: (TvUiState) -> Boolean): TvUiState =
-        withTimeout(10_000) { state.first(predicate) }
+        withTimeout(AWAIT_MILLIS) { state.first(predicate) }
+
+    /** Waits for Connected; a Failed state fails the test with the app's own message instead of a bare timeout. */
+    private suspend fun TvController.awaitConnected(): ConnectionState.Connected {
+        val connection = awaitState {
+            it.connection is ConnectionState.Connected || it.connection is ConnectionState.Failed
+        }.connection
+        return assertIs<ConnectionState.Connected>(connection, "connect failed: $connection")
+    }
 
     @Test
     fun connectSendAndShowStoresTheTokenByTvId() = runBlocking {
         val controller = controller()
         controller.onPlainConnection(true)
         controller.connect("127.0.0.1")
-        val connected = controller.awaitState { it.connection is ConnectionState.Connected }.connection
-        assertIs<ConnectionState.Connected>(connected)
+        val connected = controller.awaitConnected()
         assertEquals("Fake Frame", connected.info.name)
         assertEquals("5.0.0.0", connected.apiVersion)
         assertEquals("on", connected.artMode)
@@ -120,13 +132,13 @@ class TvControllerTest {
         val controller = controller()
         val tvKey = "uuid:" + run {
             controller.connect("127.0.0.1")
-            controller.awaitState { it.connection is ConnectionState.Connected }
+            controller.awaitConnected()
             platform.tokens.tokens.keys.single().removePrefix("uuid:")
         }
         platform.tokens.tokens[tvKey] = "stale"
         val again = controller()
         again.connect("127.0.0.1")
-        again.awaitState { it.connection is ConnectionState.Connected }
+        again.awaitConnected()
         assertEquals("10722747", platform.tokens.tokens[tvKey])
         controller.close()
         again.close()
@@ -148,7 +160,7 @@ class TvControllerTest {
     fun forgetRemovesTheTokenAndDisconnects() = runBlocking {
         val controller = controller()
         controller.connect("127.0.0.1")
-        controller.awaitState { it.connection is ConnectionState.Connected }
+        controller.awaitConnected()
         controller.forget()
         controller.awaitState { it.connection == ConnectionState.Disconnected }
         assertTrue(platform.tokens.tokens.isEmpty())
@@ -160,7 +172,7 @@ class TvControllerTest {
     fun forgetFromANewScreenUsesTheRememberedTokenKey() = runBlocking {
         val first = controller()
         first.connect("127.0.0.1")
-        first.awaitState { it.connection is ConnectionState.Connected }
+        first.awaitConnected()
         first.close()
         assertEquals(1, platform.tokens.tokens.size)
         val later = controller()
@@ -175,7 +187,7 @@ class TvControllerTest {
     fun droppedConnectionGoesBackToConnect() = runBlocking {
         val controller = controller()
         controller.connect("127.0.0.1")
-        controller.awaitState { it.connection is ConnectionState.Connected }
+        controller.awaitConnected()
         tv.close()
         controller.send(image)
         val state = controller.awaitState { it.connection is ConnectionState.Failed }
