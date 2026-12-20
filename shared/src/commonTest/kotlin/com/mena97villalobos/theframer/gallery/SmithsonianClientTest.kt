@@ -27,6 +27,7 @@ private const val DELIVERY = "https://ids.si.edu/ids/deliveryService?id="
 
 private fun siRow(
     recordId: String = "saam_1967.56.28",
+    artist: String = "Louis M. Eilshemius, born Arlington, NJ 1864-died New York City 1941",
     access: String = "CC0",
     mediaType: String = "Images",
     media: Boolean = true,
@@ -35,7 +36,7 @@ private fun siRow(
      "content":{
       "freetext":{
        "date":[{"label":"Date","content":"ca. 1919"}],
-       "name":[{"label":"Artist","content":"Louis M. Eilshemius, born Arlington, NJ 1864-died New York City 1941"}],
+       "name":[{"label":"Artist","content":"$artist"}],
        "physicalDescription":[{"label":"Medium","content":"oil on paperboard"},
         {"label":"Dimensions","content":"9 5/8 x 12 5/8 in. (24.5 x 32.1 cm.)"}]},
       "descriptiveNonRepeating":{
@@ -65,6 +66,13 @@ private fun clientFor(handler: suspend MockRequestHandleScope.(HttpRequestData) 
 private fun success(result: GalleryResult<List<Artwork>>) = assertIs<GalleryResult.Success<List<Artwork>>>(result).value
 
 class SmithsonianClientTest {
+    @Test
+    fun artistNamesLoseTheirNationalityAndDates() = runTest {
+        val client = clientFor { json(payload(siRow(artist = "Paul Signac, French, 1863 - 1935"))) }
+
+        assertEquals("Paul Signac", success(client.search("signac")).single().artist)
+    }
+
     @Test
     fun mapsARowToAnArtwork() = runTest {
         val client = clientFor { json(payload(siRow())) }

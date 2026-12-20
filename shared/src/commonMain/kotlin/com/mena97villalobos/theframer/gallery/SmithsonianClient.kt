@@ -127,7 +127,9 @@ internal data class SiResourceDto(val label: String = "", val url: String = "")
 
 private const val FULL_SIZE = 3840
 private const val THUMB_SIZE = 600
-private val lifeDates = Regex(""",?\s+(born|died|active)\b.*""", RegexOption.IGNORE_CASE)
+
+// "Thomas Moran, born Bolton, England 1837-died ..." and "Paul Signac, French, 1863 - 1935": the name alone.
+private val lifeDates = Regex("""(?i:,?\s+(born|died|active)\b.*)|,\s+([A-Z][a-z]+,|\d).*""")
 
 private fun SiMediaDto.isFreeImage(): Boolean =
     type.equals("Images", ignoreCase = true) && usage.access.equals("CC0", ignoreCase = true)
