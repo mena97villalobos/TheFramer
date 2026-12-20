@@ -23,13 +23,20 @@ private val collections: Map<ArtSource, ArtCollection> by lazy {
         RijksmuseumClient(sharedHttp),
         ChicagoClient(sharedHttp),
         NgaCollection(),
+        MetClient(sharedHttp, featuredIds = emptyList(), scope = MetScope.Photographs),
+        ChicagoClient(sharedHttp, scope = ChicagoScope.Photographs),
+        NasaClient(sharedHttp),
+        WellcomeClient(sharedHttp),
         // SmkClient is left out while api.smk.dk accepts no connections (2026-12-20). Add it back here when it answers.
     ).plus(
         listOfNotNull(smithsonianApiKey.takeIf { it.isNotBlank() }?.let { SmithsonianClient(sharedHttp, it) }),
     ).associateBy { it.source }
 }
 
-/** The museums the gallery offers, in picker order. */
+/** The sources the gallery offers, in picker order. */
 internal fun availableSources(): List<ArtSource> = ArtSource.entries.filter { it in collections }
+
+/** The kinds that have at least one source, in switch order. */
+internal fun availableKinds(): List<GalleryKind> = availableSources().map { it.kind }.distinct()
 
 internal fun collectionFor(source: ArtSource): ArtCollection = collections.getValue(source)

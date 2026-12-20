@@ -7,15 +7,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import coil3.compose.setSingletonImageLoaderFactory
 import com.mena97villalobos.designsystem.theme.ProvideDesignTheme
 import com.mena97villalobos.designsystem.theme.ThemePresets
 import com.mena97villalobos.theframer.core.PlatformBackHandler
 import com.mena97villalobos.theframer.fit.FitEditorScreen
 import com.mena97villalobos.theframer.gallery.GalleryScreen
+import com.mena97villalobos.theframer.gallery.galleryImageLoader
 import com.mena97villalobos.theframer.tv.TvScreen
 
 @Composable
 fun App() {
+    setSingletonImageLoaderFactory { context -> galleryImageLoader(context) }
     val appearance = remember { createAppearanceStore() }
     val themeMode = remember { mutableStateOf(appearance.load()) }
     val mode by themeMode

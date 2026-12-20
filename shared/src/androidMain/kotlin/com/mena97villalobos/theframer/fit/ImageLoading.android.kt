@@ -7,8 +7,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.exifinterface.media.ExifInterface
 import com.mena97villalobos.theframer.core.AndroidAppContext
 import com.mena97villalobos.theframer.core.ImageSource
+import com.mena97villalobos.theframer.gallery.galleryUserAgent
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.UserAgent
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.isSuccess
@@ -62,7 +64,7 @@ private suspend fun download(url: String): String {
     if (!file.isFile || file.length() == 0L) {
         val partial = File(dir, "${file.name}.part")
         try {
-            HttpClient(OkHttp).use { client ->
+            HttpClient(OkHttp) { install(UserAgent) { agent = galleryUserAgent } }.use { client ->
                 client.prepareGet(url).execute { response ->
                     check(response.status.isSuccess()) {
                         "The museum's server did not send the picture (HTTP ${response.status.value})."

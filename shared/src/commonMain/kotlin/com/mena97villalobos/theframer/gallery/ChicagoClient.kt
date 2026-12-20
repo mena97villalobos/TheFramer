@@ -10,24 +10,39 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
- * The Art Institute of Chicago public API (no key). Requests are filtered to public-domain paintings, whose images
- * are CC0. Images come from its IIIF server, which serves at most 3000 px (3840 is refused). The server challenges
- * curl's User-Agent; OkHttp's default passes.
+ * Which artworks a [ChicagoClient] reads: the [source] it reports, the museum's artwork type, and the search that
+ * stands in for a featured set. A null [featuredQuery] features the museum's boosted (best-known) works instead.
+ */
+class ChicagoScope(val source: ArtSource, val artworkTypeId: Int, val featuredQuery: String?) {
+    companion object {
+        val Paintings = ChicagoScope(ArtSource.Chicago, artworkTypeId = 1, featuredQuery = null)
+
+        /** Photographs (type 2). Only five are boosted, so the featured set is a landscape search. */
+        val Photographs = ChicagoScope(ArtSource.ChicagoPhotographs, artworkTypeId = 2, featuredQuery = "landscape")
+    }
+}
+
+/**
+ * The Art Institute of Chicago public API (no key). Requests are filtered to public-domain works of the [scope]'s
+ * type, whose images are CC0. Images come from its IIIF server, which serves at most 3000 px (3840 is refused). The
+ * server challenges curl's User-Agent; OkHttp's default passes.
  */
 class ChicagoClient(
     private val http: HttpClient,
     private val baseUrl: String = BASE_URL,
     private val iiifUrl: String = IIIF_URL,
+    private val scope: ChicagoScope = ChicagoScope.Paintings,
 ) : ArtCollection {
-    override val source: ArtSource = ArtSource.Chicago
+    override val source: ArtSource = scope.source
 
     private val featuredLock = Mutex()
     private var featuredCache: List<Artwork>? = null
 
-    /** The museum's boosted (best-known) public-domain paintings, landscape ones first. */
+    /** The scope's featured works (boosted, or its featured search), landscape ones first. */
     override suspend fun featured(): GalleryResult<List<Artwork>> = featuredLock.withLock {
         featuredCache?.let { return GalleryResult.Success(it) }
-        when (val result = fetch(query = null, boosted = true, limit = BOOSTED_LIMIT)) {
+        val query = scope.featuredQuery
+        when (val result = fetch(query = query, boosted = query == null, limit = BOOSTED_LIMIT)) {
             is GalleryResult.Success -> {
                 val ordered = result.value.sortedByDescending { it.isLandscape }.map { it.toArtwork() }
                 featuredCache = ordered.take(GALLERY_SEARCH_LIMIT)
@@ -52,7 +67,7 @@ class ChicagoClient(
             val response = http.get("$baseUrl/artworks/search") {
                 if (query != null) parameter("q", query)
                 parameter("$MUST[term][is_public_domain]", true)
-                parameter("$MUST[term][artwork_type_id]", PAINTING_TYPE_ID)
+                parameter("$MUST[term][artwork_type_id]", scope.artworkTypeId)
                 if (boosted) parameter("$MUST[term][is_boosted]", true)
                 parameter("fields", FIELDS)
                 parameter("limit", limit)
@@ -65,7 +80,7 @@ class ChicagoClient(
         get() = (thumbnail?.width ?: 0) >= (thumbnail?.height ?: 0)
 
     private fun ChicagoArtworkDto.toArtwork(): Artwork = Artwork(
-        source = ArtSource.Chicago,
+        source = source,
         id = id.toString(),
         title = title.ifBlank { "Untitled" },
         artist = artistTitle?.takeIf { it.isNotBlank() }
@@ -84,7 +99,6 @@ class ChicagoClient(
         const val IIIF_URL = "https://www.artic.edu/iiif/2"
         private const val WEBSITE_URL = "https://www.artic.edu"
         private const val MUST = "query[bool][must][]"
-        private const val PAINTING_TYPE_ID = 1
         private const val FIELDS =
             "id,title,artist_title,artist_display,date_display,medium_display,dimensions,image_id,is_public_domain," +
                 "thumbnail"
@@ -93,7 +107,10 @@ class ChicagoClient(
         private const val MAX_IMAGE_SIZE = 3000
         private const val THUMBNAIL_WIDTH = 400
 
-        /** Boosted public-domain paintings to choose from (120 exist on 2026-12-19), so landscape ones can lead. */
+        /**
+         * Featured candidates to choose from (120 boosted public-domain paintings exist on 2026-12-19), so landscape
+         * ones can lead.
+         */
         const val BOOSTED_LIMIT = 60
     }
 }

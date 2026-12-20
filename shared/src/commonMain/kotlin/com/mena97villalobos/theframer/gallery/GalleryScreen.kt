@@ -39,6 +39,8 @@ import com.mena97villalobos.designsystem.overlay.LocalOverlayHost
 import com.mena97villalobos.designsystem.overlay.OverlayHost
 import com.mena97villalobos.designsystem.overlay.OverlayHostContent
 import com.mena97villalobos.designsystem.overlay.inertBehindOverlays
+import com.mena97villalobos.designsystem.settings.Segment
+import com.mena97villalobos.designsystem.settings.SegmentedPicker
 import com.mena97villalobos.designsystem.theme.StatusTone
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.theframer.core.ImageSource
@@ -53,14 +55,16 @@ private val GalleryRequestSaver = listSaver<GalleryRequest, Any>(
 private const val GRID_TILE_FACTOR = 4
 private val GridMinTileWidth = DesignSpace.s40 * GRID_TILE_FACTOR
 
-/** Browse public-domain paintings; [onPick] opens the chosen one in the fit editor. */
+/** Browse free-to-use paintings, photographs and illustrations; [onPick] opens the chosen one in the fit editor. */
 @Composable
 fun GalleryScreen(onBack: () -> Unit, onPick: (ImageSource) -> Unit, modifier: Modifier = Modifier) {
     val sources = remember { availableSources() }
+    val kinds = remember { availableKinds().map { Segment(it, it.label) } }
     val overlays = remember { OverlayHost() }
     var field by rememberSaveable { mutableStateOf("") }
     var request by rememberSaveable(stateSaver = GalleryRequestSaver) { mutableStateOf(GalleryRequest()) }
     var selected by remember { mutableStateOf<Artwork?>(null) }
+    val kind = request.source.kind
     val content by produceState<GalleryContent>(GalleryContent.Loading, request) {
         value = GalleryContent.Loading
         value = collectionFor(request.source).load(request)
@@ -70,7 +74,7 @@ fun GalleryScreen(onBack: () -> Unit, onPick: (ImageSource) -> Unit, modifier: M
         ScreenScaffold(
             modifier = modifier,
             topBar = {
-                TopBar(title = "Famous paintings", navigation = TopBarNavigation(DesignIcons.Back, "Back", onBack))
+                TopBar(title = kind.title, navigation = TopBarNavigation(DesignIcons.Back, "Back", onBack))
             },
         ) {
             Box(Modifier.fillMaxSize()) {
@@ -82,20 +86,31 @@ fun GalleryScreen(onBack: () -> Unit, onPick: (ImageSource) -> Unit, modifier: M
                         modifier = Modifier.padding(horizontal = DesignSpace.s16),
                         verticalArrangement = Arrangement.spacedBy(DesignSpace.s8),
                     ) {
+                        SegmentedPicker(
+                            segments = kinds,
+                            selected = kind,
+                            // A new kind opens at its first source and keeps the search term.
+                            onSelect = { picked ->
+                                if (picked != kind) {
+                                    request = GalleryRequest(sources.first { it.kind == picked }, request.query)
+                                }
+                            },
+                        )
                         FilterRail(
-                            items = sources.map { FilterRailItem(key = it.name, label = it.label) },
+                            items = sources.filter { it.kind == kind }
+                                .map { FilterRailItem(key = it.name, label = it.label) },
                             selectedKey = request.source.name,
                             // Switching museum keeps the search term, so the same search runs in the next one.
                             onSelect = { key -> request = GalleryRequest(ArtSource.valueOf(key), request.query) },
                         )
-                        SectionBlurb(text = "Paintings from ${request.source.creditName}", subdued = true)
+                        SectionBlurb(text = "${kind.label} from ${request.source.creditName}", subdued = true)
                         SearchField(
                             value = field,
                             onValueChange = {
                                 field = it
                                 if (it.isBlank() && request.query.isNotBlank()) request = GalleryRequest(request.source)
                             },
-                            fieldName = "Search paintings",
+                            fieldName = "Search ${kind.label.lowercase()}",
                             clearLabel = "Clear search",
                             placeholder = "Search ${request.source.label}",
                             onSearch = {
@@ -134,7 +149,7 @@ private fun GalleryBody(
 ) {
     when (content) {
         GalleryContent.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            LoadingSpinner(contentDescription = "Loading paintings")
+            LoadingSpinner(contentDescription = "Loading ${source.kind.label.lowercase()}")
         }
 
         is GalleryContent.Failed -> Column(
@@ -151,11 +166,11 @@ private fun GalleryBody(
 
         is GalleryContent.Loaded -> if (content.artworks.isEmpty()) {
             EmptyState(
-                title = if (searching) "No paintings found" else "Nothing to show",
+                title = if (searching) "No ${source.kind.label.lowercase()} found" else "Nothing to show",
                 body = if (searching) {
-                    "No public-domain artwork with an image matched that search."
+                    "Nothing free to use with an image matched that search."
                 } else {
-                    "${source.creditName} did not return any paintings."
+                    "${source.creditName} did not return any ${source.kind.label.lowercase()}."
                 },
                 primaryLabel = if (searching) null else "Try again",
                 onPrimary = if (searching) null else onRetry,
