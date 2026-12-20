@@ -3,12 +3,13 @@ package com.mena97villalobos.theframer.gallery
 import com.mena97villalobos.theframer.core.ArtworkCredit
 import com.mena97villalobos.theframer.core.ImageSource
 
-const val MET_SOURCE_NAME = "The Metropolitan Museum of Art, Open Access (CC0)"
-const val MET_LICENSE = "CC0 1.0 Universal (public domain)"
-
-/** A public-domain painting from The Met, with the pieces the gallery shows. */
+/**
+ * A free-to-use painting from one of the gallery's museums, with the pieces the gallery shows. [id] is the museum's
+ * own identifier, unique within [source]; [key] is unique across sources.
+ */
 data class Artwork(
-    val id: Int,
+    val source: ArtSource,
+    val id: String,
     val title: String,
     val artist: String,
     val date: String,
@@ -18,13 +19,15 @@ data class Artwork(
     val thumbnailUrl: String,
     val objectUrl: String,
 ) {
+    val key: String get() = "${source.name}:$id"
+
     fun credit(): ArtworkCredit = ArtworkCredit(
         title = title,
         artist = artist,
         date = date,
-        source = MET_SOURCE_NAME,
+        source = source.creditName,
         sourceUrl = objectUrl,
-        license = MET_LICENSE,
+        license = source.license,
     )
 
     fun toImageSource(): ImageSource.Remote = ImageSource.Remote(url = imageUrl, credit = credit())

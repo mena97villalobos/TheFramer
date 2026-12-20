@@ -37,7 +37,7 @@ private fun MockRequestHandleScope.json(body: String, status: HttpStatusCode = H
     respond(body, status, jsonHeaders)
 
 private fun clientFor(handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData): MetClient {
-    val http = HttpClient(MockEngine(handler)) { configureMetClient() }
+    val http = HttpClient(MockEngine(handler)) { configureGalleryClient() }
     return MetClient(http)
 }
 
@@ -51,7 +51,7 @@ class MetClientTest {
         val result = client.artwork(436535)
 
         val artwork = assertIs<GalleryResult.Success<Artwork?>>(result).value
-        assertEquals(436535, artwork?.id)
+        assertEquals("436535", artwork?.id)
         assertEquals("Wheat Field with Cypresses", artwork?.title)
         assertEquals("Artist 436535", artwork?.artist)
         assertEquals("1889", artwork?.date)
@@ -67,7 +67,7 @@ class MetClientTest {
         val source = artwork!!.toImageSource()
 
         assertEquals("https://images.metmuseum.org/original/7.jpg", source.url)
-        assertEquals("The Metropolitan Museum of Art, Open Access (CC0)", source.credit.source)
+        assertEquals("The Metropolitan Museum of Art, Open Access", source.credit.source)
         assertEquals("https://www.metmuseum.org/art/collection/search/7", source.credit.sourceUrl)
         assertEquals("Painting 7", source.credit.title)
     }
@@ -146,7 +146,7 @@ class MetClientTest {
         assertIs<GalleryResult.Failure>(client.artwork(4))
         val second = assertIs<GalleryResult.Success<Artwork?>>(client.artwork(4))
 
-        assertEquals(4, second.value?.id)
+        assertEquals("4", second.value?.id)
     }
 
     @Test
@@ -161,7 +161,7 @@ class MetClientTest {
 
         val result = client.artworks(listOf(10, 20, 30, 40))
 
-        assertEquals(listOf(10, 40), assertIs<GalleryResult.Success<List<Artwork>>>(result).value.map { it.id })
+        assertEquals(listOf("10", "40"), assertIs<GalleryResult.Success<List<Artwork>>>(result).value.map { it.id })
     }
 
     @Test
@@ -172,7 +172,7 @@ class MetClientTest {
 
         val result = client.artworks(listOf(1, 2, 3))
 
-        assertEquals(listOf(1, 3), assertIs<GalleryResult.Success<List<Artwork>>>(result).value.map { it.id })
+        assertEquals(listOf("1", "3"), assertIs<GalleryResult.Success<List<Artwork>>>(result).value.map { it.id })
     }
 
     @Test
@@ -199,7 +199,7 @@ class MetClientTest {
 
         val result = client.search("  sunflowers  ")
 
-        assertEquals(listOf(11, 13), assertIs<GalleryResult.Success<List<Artwork>>>(result).value.map { it.id })
+        assertEquals(listOf("11", "13"), assertIs<GalleryResult.Success<List<Artwork>>>(result).value.map { it.id })
         val url = searchUrl.orEmpty()
         assertTrue(url.startsWith("https://collectionapi.metmuseum.org/public/collection/v1.1/search?"), url)
         assertTrue("hasImages=true" in url, url)

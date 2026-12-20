@@ -12,12 +12,26 @@ can be added later (see `CLAUDE.md`).
   locked 16:9 frame; the picture always covers the frame, so the export has no margins. Export writes a JPEG of
   exactly 3840 x 2160 and can save a copy to Photos. Photos taken sideways are turned upright from their EXIF tag.
   When the crop is smaller than the panel, the editor says the export will be upscaled.
-- **Famous paintings.** A gallery of public-domain paintings from The Metropolitan Museum of Art's Open Access
-  collection (CC0), with a search over its paintings. Each painting shows its title, artist, date, the museum and a
-  link to its page, and opens in the same editor. The credit travels with the export.
+- **Famous paintings.** A gallery of public-domain paintings from seven open collections, picked at the top of the
+  screen: The Met, the Cleveland Museum of Art, the Rijksmuseum, the Art Institute of Chicago, the National Gallery of
+  Art (Washington), SMK (National Gallery of Denmark) and the Smithsonian. Each has a featured set and a search. Each
+  painting shows its title, artist, date, the museum and a link to its page, and opens in the same editor. The credit
+  travels with the export.
 - **Send to TV.** Pair with a Frame on the same Wi-Fi network, upload the exported JPEG to its art mode and show it.
 
 The app keeps the newest 10 exports and deletes downloaded paintings after 24 hours.
+
+Where each collection comes from:
+
+| Collection | Source | Key | Notes |
+|---|---|---|---|
+| The Met | Collection API, curated list of 42 | none | CC0 |
+| Cleveland | Open Access API, `cc0=1`, highlights | none | CC0, "print" JPEG about 3400 px |
+| Rijksmuseum | Linked-data search API (title or artist), 20 curated featured paintings | none | Public Domain Mark; records with other rights are dropped |
+| Chicago | public API, public-domain paintings, "boosted" for featured | none | CC0 images; the IIIF server stops at 3000 px |
+| NGA | 42 paintings chosen from the museum's open-data CSVs (it has no search API) | none | CC0; search runs inside the list |
+| SMK | open API, landscape search for featured | none | Public Domain Mark. Its API did not answer from the developer's network on 2026-12-19, so this client is written from the documentation and untried |
+| Smithsonian | Open Access API, CC0 paintings of the American Art Museum and the Hirshhorn | api.data.gov key | Release builds read it from klave (`theframer/smithsonian-api-key`); debug builds use the rate-limited `DEMO_KEY` |
 
 Known limits: some museum photos include a dark border around the canvas, which shows as strips at the sides of the
 default crop; zoom in a little to remove it. Pinch gestures and HEIC or PNG photos have only been tried in tests, not

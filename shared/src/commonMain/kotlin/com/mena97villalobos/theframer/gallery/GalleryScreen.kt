@@ -23,6 +23,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
+import com.mena97villalobos.designsystem.chip.FilterRail
+import com.mena97villalobos.designsystem.chip.FilterRailItem
 import com.mena97villalobos.designsystem.component.EmptyState
 import com.mena97villalobos.designsystem.component.InfoBanner
 import com.mena97villalobos.designsystem.component.LoadingSpinner
@@ -41,15 +43,11 @@ import com.mena97villalobos.designsystem.theme.StatusTone
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.theframer.core.ImageSource
 
-/**
- * One client for the whole process, so its in-memory cache outlives the screen: coming back from the editor, a
- * rotation or a theme change shows the list at once instead of fetching 42 objects again.
- */
-private val sharedMetClient: MetClient by lazy { MetClient(createMetHttpClient()) }
-
 private val GalleryRequestSaver = listSaver<GalleryRequest, Any>(
-    save = { listOf(it.query, it.attempt) },
-    restore = { GalleryRequest(query = it[0] as String, attempt = it[1] as Int) },
+    save = { listOf(it.source.name, it.query, it.attempt) },
+    restore = {
+        GalleryRequest(source = ArtSource.valueOf(it[0] as String), query = it[1] as String, attempt = it[2] as Int)
+    },
 )
 
 private const val GRID_TILE_FACTOR = 4
@@ -58,14 +56,14 @@ private val GridMinTileWidth = DesignSpace.s40 * GRID_TILE_FACTOR
 /** Browse public-domain paintings; [onPick] opens the chosen one in the fit editor. */
 @Composable
 fun GalleryScreen(onBack: () -> Unit, onPick: (ImageSource) -> Unit, modifier: Modifier = Modifier) {
-    val client = sharedMetClient
+    val sources = remember { availableSources() }
     val overlays = remember { OverlayHost() }
     var field by rememberSaveable { mutableStateOf("") }
     var request by rememberSaveable(stateSaver = GalleryRequestSaver) { mutableStateOf(GalleryRequest()) }
     var selected by remember { mutableStateOf<Artwork?>(null) }
     val content by produceState<GalleryContent>(GalleryContent.Loading, request) {
         value = GalleryContent.Loading
-        value = client.load(request)
+        value = collectionFor(request.source).load(request)
     }
 
     CompositionLocalProvider(LocalOverlayHost provides overlays) {
@@ -84,23 +82,30 @@ fun GalleryScreen(onBack: () -> Unit, onPick: (ImageSource) -> Unit, modifier: M
                         modifier = Modifier.padding(horizontal = DesignSpace.s16),
                         verticalArrangement = Arrangement.spacedBy(DesignSpace.s8),
                     ) {
-                        SectionBlurb(text = "Paintings from $MET_SOURCE_NAME", subdued = true)
+                        FilterRail(
+                            items = sources.map { FilterRailItem(key = it.name, label = it.label) },
+                            selectedKey = request.source.name,
+                            // Switching museum keeps the search term, so the same search runs in the next one.
+                            onSelect = { key -> request = GalleryRequest(ArtSource.valueOf(key), request.query) },
+                        )
+                        SectionBlurb(text = "Paintings from ${request.source.creditName}", subdued = true)
                         SearchField(
                             value = field,
                             onValueChange = {
                                 field = it
-                                if (it.isBlank() && request.query.isNotBlank()) request = GalleryRequest()
+                                if (it.isBlank() && request.query.isNotBlank()) request = GalleryRequest(request.source)
                             },
                             fieldName = "Search paintings",
                             clearLabel = "Clear search",
-                            placeholder = "Search The Met",
+                            placeholder = "Search ${request.source.label}",
                             onSearch = {
-                                request = GalleryRequest(query = field.trim(), attempt = request.attempt + 1)
+                                request = request.copy(query = field.trim(), attempt = request.attempt + 1)
                             },
                         )
                     }
                     GalleryBody(
                         content = content,
+                        source = request.source,
                         searching = request.query.isNotBlank(),
                         onOpen = { selected = it },
                         onRetry = { request = request.copy(attempt = request.attempt + 1) },
@@ -122,6 +127,7 @@ fun GalleryScreen(onBack: () -> Unit, onPick: (ImageSource) -> Unit, modifier: M
 @Composable
 private fun GalleryBody(
     content: GalleryContent,
+    source: ArtSource,
     searching: Boolean,
     onOpen: (Artwork) -> Unit,
     onRetry: () -> Unit,
@@ -137,7 +143,7 @@ private fun GalleryBody(
             InfoBanner(
                 tone = StatusTone.Danger,
                 icon = DesignIcons.Warning,
-                text = content.error.message(),
+                text = content.error.message(source),
                 actionLabel = "Try again",
                 onAction = onRetry,
             )
@@ -149,7 +155,7 @@ private fun GalleryBody(
                 body = if (searching) {
                     "No public-domain artwork with an image matched that search."
                 } else {
-                    "The Met did not return any of the listed paintings."
+                    "${source.creditName} did not return any paintings."
                 },
                 primaryLabel = if (searching) null else "Try again",
                 onPrimary = if (searching) null else onRetry,
@@ -169,7 +175,7 @@ private fun ArtworkGrid(artworks: List<Artwork>, onOpen: (Artwork) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(DesignSpace.s12),
         verticalArrangement = Arrangement.spacedBy(DesignSpace.s12),
     ) {
-        items(artworks, key = { it.id }) { artwork ->
+        items(artworks, key = { it.key }) { artwork ->
             TileCard(
                 title = artwork.title,
                 caption = artwork.artist,

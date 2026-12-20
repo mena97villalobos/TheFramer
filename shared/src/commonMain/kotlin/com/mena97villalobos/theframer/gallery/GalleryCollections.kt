@@ -1,0 +1,35 @@
+package com.mena97villalobos.theframer.gallery
+
+/**
+ * One HTTP client and one collection per museum for the whole process, so each collection's in-memory cache outlives
+ * the screen: coming back from the editor, a rotation or a theme change shows the list at once.
+ */
+private val sharedHttp by lazy { createGalleryHttpClient() }
+
+private var smithsonianApiKey: String = ""
+
+/**
+ * Sets what the gallery needs from the app before its first use: the Smithsonian Open Access key (api.data.gov).
+ * Blank leaves the Smithsonian out of the picker.
+ */
+fun configureGallery(smithsonianApiKey: String) {
+    com.mena97villalobos.theframer.gallery.smithsonianApiKey = smithsonianApiKey
+}
+
+private val collections: Map<ArtSource, ArtCollection> by lazy {
+    listOf<ArtCollection>(
+        MetClient(sharedHttp),
+        ClevelandClient(sharedHttp),
+        RijksmuseumClient(sharedHttp),
+        ChicagoClient(sharedHttp),
+        NgaCollection(),
+        SmkClient(sharedHttp),
+    ).plus(
+        listOfNotNull(smithsonianApiKey.takeIf { it.isNotBlank() }?.let { SmithsonianClient(sharedHttp, it) }),
+    ).associateBy { it.source }
+}
+
+/** The museums the gallery offers, in picker order. */
+internal fun availableSources(): List<ArtSource> = ArtSource.entries.filter { it in collections }
+
+internal fun collectionFor(source: ArtSource): ArtCollection = collections.getValue(source)
