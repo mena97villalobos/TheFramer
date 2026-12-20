@@ -14,7 +14,7 @@ pluginManagement {
 }
 
 plugins {
-    id("com.mena97villalobos.platform") version "2026.12.8"
+    id("com.mena97villalobos.platform") version "2026.12.9"
 }
 
 rootProject.name = "TheFramer"
