@@ -40,10 +40,14 @@ private const val INBOX_BUFFER = 256
 internal class ArtSession(
     private val session: DefaultClientWebSocketSession,
     private val d2d: D2dSender,
-    private val timeouts: FrameTvTimeouts,
-    private val newId: () -> String,
-    private val newConnectionId: () -> Long,
+    val timeouts: FrameTvTimeouts,
+    val newId: () -> String,
+    val newConnectionId: () -> Long,
+    val receiver: D2dReceiver = NoD2dReceiver,
 ) {
+    /** Content ids this session's uploads returned, so a late `image_added` is not taken for the next upload's. */
+    private val uploadedIds = mutableSetOf<String>()
+
     private val events = MutableSharedFlow<SessionEvent>(extraBufferCapacity = INBOX_BUFFER)
 
     @kotlin.concurrent.Volatile
@@ -103,9 +107,14 @@ internal class ArtSession(
             }
             onProgress(UploadProgress.Confirming)
             val added = inbox.awaitFor(outgoing, timeouts.imageAddedMillis, acceptIdless = true) { reply ->
-                reply.string("content_id") != null && (reply.event == "send_image" || reply.event == "image_added")
+                val contentId = reply.string("content_id")
+                // An id-less image_added for a picture already returned is a late echo of an earlier upload.
+                val stale = reply.correlationId == null && contentId in uploadedIds
+                contentId != null && !stale && (reply.event == "send_image" || reply.event == "image_added")
             } ?: throw FrameTvException.NoReply("image_added")
-            added.string("content_id") ?: throw FrameTvException.Protocol("no content_id")
+            val contentId = added.string("content_id") ?: throw FrameTvException.Protocol("no content_id")
+            uploadedIds += contentId
+            contentId
         }
 
     /** Shows [contentId] on the TV. A missing reply is [SelectOutcome.SentNotConfirmed]. */

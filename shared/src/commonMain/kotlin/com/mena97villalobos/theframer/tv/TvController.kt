@@ -18,10 +18,21 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** The connected TV: its address, storage key and open art channel. */
-private class Connection(val host: String, val tvKey: String, val session: ArtSession)
+/** The connected TV: its address, storage key, open art channel and art API version. */
+private class Connection(val host: String, val tvKey: String, val session: ArtSession, val apiVersion: String?)
+
+/** The open art channel for the library, slideshow and batch controllers, one piece of work at a time. */
+internal interface TvSessionAccess {
+    /**
+     * Runs [block] on the open channel while no other work uses it. Null when no TV is connected; a failure comes
+     * back as a failed result, after the connection is dropped if it was lost.
+     */
+    suspend fun <T> withSession(block: suspend (session: ArtSession, apiVersion: String?) -> T): Result<T>?
+}
 
 /** Production endpoints (wss 8002, http 8001), or plain ws/http on the same ports for the developer toggle. */
 internal fun defaultEndpoint(host: String, plain: Boolean): TvEndpoint =
@@ -38,8 +49,30 @@ internal class TvController(
 ) {
     private val client = platform.newClient()
     private val mutableState = MutableStateFlow(initialState(platform))
+    private val sessionLock = Mutex()
     private var connection: Connection? = null
     private var work: Job? = null
+
+    /** The open channel, shared with the other TV controllers. */
+    val access = object : TvSessionAccess {
+        override suspend fun <T> withSession(
+            block: suspend (session: ArtSession, apiVersion: String?) -> T,
+        ): Result<T>? {
+            val current = connection ?: return null
+            val result = sessionLock.withLock { runCatchingTv { block(current.session, current.apiVersion) } }
+            result.exceptionOrNull()?.let { dropIfLost(it, current) }
+            return result
+        }
+    }
+
+    /** The pictures in My Photos. */
+    val library = TvLibraryController(access, scope)
+
+    /** The slideshow settings. */
+    val slideshow = TvSlideshowController(access, scope)
+
+    /** Sending several kept exports at once. */
+    val batch = TvBatchSendController(access, platform, scope) { library.refresh() }
 
     /** The screen state. */
     val state: StateFlow<TvUiState> = mutableState.asStateFlow()
@@ -94,6 +127,7 @@ internal class TvController(
         mutableState.update { it.copy(hostInput = target, send = SendState.Idle) }
         work = scope.launch {
             connection.also { connection = null }?.closeSession()
+            onConnectionChanged(connected = false)
             val result = runCatchingTv { openConnection(target) }
             result.exceptionOrNull()?.let { error ->
                 logTvFailure("Connecting to the TV failed", error)
@@ -122,10 +156,11 @@ internal class TvController(
         }
         usedToken?.let { platform.tokens.saveToken(tvKey, it) }
         platform.tokens.rememberTv(RememberedTv(host, plain, tvKey))
-        connection = Connection(host, tvKey, session)
         val apiVersion = runCatchingTv { session.apiVersion() }.getOrNull()
         val artMode = runCatchingTv { session.artModeStatus() }.getOrNull()
+        connection = Connection(host, tvKey, session, apiVersion)
         mutableState.setConnection(ConnectionState.Connected(host, info, apiVersion, artMode))
+        onConnectionChanged(connected = true)
     }
 
     /** Uploads [image] to the connected TV. */
@@ -134,10 +169,13 @@ internal class TvController(
         if (work?.isActive == true) return
         work = scope.launch {
             mutableState.setSend(SendState.Uploading(SendStep.Preparing, null))
-            val result = runCatchingTv {
-                val bytes = platform.readImage(image.path)
-                current.session.upload(bytes, platform.imageDateNow()) { mutableState.setSend(it.toSendState()) }
+            val result = sessionLock.withLock {
+                runCatchingTv {
+                    val bytes = platform.readImage(image.path)
+                    current.session.upload(bytes, platform.imageDateNow()) { mutableState.setSend(it.toSendState()) }
+                }
             }
+            if (result.isSuccess) library.refresh()
             mutableState.setSend(
                 result.fold(
                     onSuccess = { SendState.Uploaded(it) },
@@ -162,7 +200,7 @@ internal class TvController(
         if (current == null || contentId == null || work?.isActive == true) return
         work = scope.launch {
             mutableState.setSend(SendState.Selecting(contentId))
-            val result = runCatchingTv { current.session.select(contentId) }
+            val result = sessionLock.withLock { runCatchingTv { current.session.select(contentId) } }
             mutableState.setSend(
                 result.fold(
                     onSuccess = { SendState.Shown(contentId, confirmed = it == SelectOutcome.Confirmed) },
@@ -187,6 +225,7 @@ internal class TvController(
             connection.also { connection = null }?.closeSession()
             platform.tokens.forget(tvKey, host)
             mutableState.update { it.copy(connection = ConnectionState.Disconnected, send = SendState.Idle) }
+            onConnectionChanged(connected = false)
         }
     }
 
@@ -202,7 +241,20 @@ internal class TvController(
         connection = null
         logTvFailure("The TV connection dropped", error)
         mutableState.setConnection(ConnectionState.Failed(lost.host, error.userMessage()))
+        onConnectionChanged(connected = false)
         scope.launch { lost.closeSession() }
+    }
+}
+
+/** Loads the library, slideshow and exports when a TV connects; clears them when it goes. */
+private fun TvController.onConnectionChanged(connected: Boolean) {
+    if (connected) {
+        library.refresh()
+        slideshow.load()
+        batch.loadExports()
+    } else {
+        library.reset()
+        slideshow.reset()
     }
 }
 
@@ -239,7 +291,7 @@ private fun UploadProgress.toSendState(): SendState.Uploading = when (this) {
 }
 
 /** Like runCatching, but lets cancellation through. */
-private inline fun <T> runCatchingTv(block: () -> T): Result<T> = try {
+internal inline fun <T> runCatchingTv(block: () -> T): Result<T> = try {
     Result.success(block())
 } catch (e: CancellationException) {
     throw e
@@ -264,11 +316,11 @@ internal fun Throwable.userMessage(): String = when (this) {
 
     is FrameTvException.NoReply -> "The TV stopped answering. Try again; if it repeats, restart the TV."
 
-    is FrameTvException.TvError -> "The TV refused the picture: ${describeTvErrorCode(code)}."
+    is FrameTvException.TvError -> "The TV refused: ${describeTvErrorCode(code)}."
 
     is FrameTvException.ConnectionLost -> "The connection to the TV dropped. Connect again."
 
-    is FrameTvException.TransferFailed -> "Sending the picture to the TV failed midway. Try again."
+    is FrameTvException.TransferFailed -> "A transfer between the phone and the TV failed midway. Try again."
 
     is FrameTvException.Protocol -> "The TV answered in a way this app does not understand."
 

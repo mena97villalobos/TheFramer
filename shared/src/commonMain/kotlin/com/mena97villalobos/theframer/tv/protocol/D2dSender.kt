@@ -38,8 +38,8 @@ internal class KtorD2dSender(private val securer: SocketSecurer) : D2dSender {
         onProgress: (Long) -> Unit,
     ) = withContext(Dispatchers.IO) {
         SelectorManager(Dispatchers.IO).use { selector ->
-            val plain = connectOrThrow(selector, connection)
-            val socket = if (connection.secured) secureOrThrow(plain, connection.ip) else plain
+            val plain = connectD2d(selector, connection)
+            val socket = if (connection.secured) secureD2d(securer, plain, connection.ip) else plain
             try {
                 writeAll(socket, header, body, onProgress)
             } finally {
@@ -49,24 +49,6 @@ internal class KtorD2dSender(private val securer: SocketSecurer) : D2dSender {
                 plain.close()
             }
         }
-    }
-
-    private suspend fun connectOrThrow(selector: SelectorManager, connection: D2dConnection): Socket = try {
-        aSocket(selector).tcp().connect(connection.ip, connection.port)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        throw FrameTvException.TransferFailed().apply { addSuppressed(e) }
-    }
-
-    private suspend fun secureOrThrow(socket: Socket, host: String): Socket = try {
-        securer.secure(socket, host)
-    } catch (e: CancellationException) {
-        socket.close()
-        throw e
-    } catch (e: Exception) {
-        socket.close()
-        throw FrameTvException.TransferFailed().apply { addSuppressed(e) }
     }
 
     private suspend fun writeAll(socket: Socket, header: ByteArray, body: ByteArray, onProgress: (Long) -> Unit) {
@@ -92,4 +74,24 @@ internal class KtorD2dSender(private val securer: SocketSecurer) : D2dSender {
             throw FrameTvException.TransferFailed().apply { addSuppressed(e) }
         }
     }
+}
+
+/** Opens the TCP socket the TV named; any failure is [FrameTvException.TransferFailed]. */
+internal suspend fun connectD2d(selector: SelectorManager, connection: D2dConnection): Socket = try {
+    aSocket(selector).tcp().connect(connection.ip, connection.port)
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    throw FrameTvException.TransferFailed().apply { addSuppressed(e) }
+}
+
+/** Wraps [socket] in TLS through [securer]; closes it and throws [FrameTvException.TransferFailed] on failure. */
+internal suspend fun secureD2d(securer: SocketSecurer, socket: Socket, host: String): Socket = try {
+    securer.secure(socket, host)
+} catch (e: CancellationException) {
+    socket.close()
+    throw e
+} catch (e: Exception) {
+    socket.close()
+    throw FrameTvException.TransferFailed().apply { addSuppressed(e) }
 }

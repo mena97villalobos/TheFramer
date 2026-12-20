@@ -42,7 +42,18 @@ internal interface TvPlatform {
 
     /** Now, as `yyyy:MM:dd HH:mm:ss` in local time (the EXIF-style date `send_image` expects). */
     fun imageDateNow(): String
+
+    /** The exports the app keeps (at most ten), newest first. */
+    suspend fun keptExports(): List<KeptExport>
 }
+
+/** One exported JPEG still on the phone; [savedAtLabel] is its save time for display, in local time. */
+internal data class KeptExport(
+    val path: String,
+    val sizeBytes: Long,
+    val savedAtMillis: Long,
+    val savedAtLabel: String = "",
+)
 
 /** The platform implementation. */
 internal expect fun createTvPlatform(): TvPlatform

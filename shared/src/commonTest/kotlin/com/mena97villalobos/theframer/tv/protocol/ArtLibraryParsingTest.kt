@@ -1,0 +1,94 @@
+package com.mena97villalobos.theframer.tv.protocol
+
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class ArtLibraryParsingTest {
+    private fun reply(vararg fields: Pair<String, String>) =
+        ArtReply(buildJsonObject { fields.forEach { (key, value) -> put(key, value) } })
+
+    @Test
+    fun contentListReadsTheRecordedShape() {
+        // The shape a 2022 Frame sent (samsungframetv device fixture), with a My Photos item from the 2021 Frame's.
+        val list =
+            """[{"content_id": "SAM-S0397", "category_id": "MY-C0008", "slideshow": "true", "matte_id": "none",""" +
+                """ "width": 3840, "height": 2160, "image_date": "", "content_type": "server"},""" +
+                """ {"content_id": "MY_F0020", "category_id": "MY-C0002", "width": 3838, "height": 2160,""" +
+                """ "image_date": "2021:08:15 06:34:10", "content_type": "usb"}, {"category_id": "MY-C0002"}]"""
+        val items = parseContentList(reply("content_list" to list))
+        assertEquals(listOf("SAM-S0397", "MY_F0020"), items.map { it.contentId })
+        assertNull(items[0].imageDate)
+        assertEquals(3838, items[1].width)
+        assertEquals("2021:08:15 06:34:10", items[1].imageDate)
+    }
+
+    @Test
+    fun anEmptyOrMissingListIsEmpty() {
+        assertTrue(parseContentList(reply("content_list" to "")).isEmpty())
+        assertTrue(parseContentList(reply()).isEmpty())
+        assertTrue(parseContentList(reply("content_list" to "not json")).isEmpty())
+    }
+
+    @Test
+    fun htmlEntitiesAreDecoded() {
+        val list = """[{&#34;content_id&#34;: &#34;MY_F0001&#34;, &#34;category_id&#34;: &#34;MY-C0002&#34;}]"""
+        assertEquals(listOf("MY_F0001"), parseContentList(reply("content_list" to list)).map { it.contentId })
+        assertEquals(
+            listOf(3, 15),
+            parseSlideshowIntervals(reply("slideshow_interval" to "[&#34;3&#34;, &#34;15&#34;]")),
+        )
+    }
+
+    @Test
+    fun intervalsReadAsMinutes() {
+        assertEquals(
+            listOf(3, 15, 60, 720, 1440, 10080),
+            parseSlideshowIntervals(reply("slideshow_interval" to """["3", "15", "60", "720", "1440", "10080"]""")),
+        )
+    }
+
+    @Test
+    fun slideshowStatusAsRecorded() {
+        val status = parseSlideshowStatus(
+            reply(
+                "value" to "1440",
+                "category_id" to "MY-C0004",
+                "current_content_id" to "SAM-S0397",
+                "type" to "shuffleslideshow",
+            ),
+        )
+        assertEquals(SlideshowStatus(1440, "MY-C0004", shuffle = true, currentContentId = "SAM-S0397"), status)
+        assertNull(parseSlideshowStatus(reply("value" to "off", "type" to "slideshow")).minutes)
+    }
+
+    @Test
+    fun slideshowNameFollowsTheApiVersion() {
+        assertEquals("auto_rotation", slideshowNames("2.03").first())
+        assertEquals("slideshow", slideshowNames("4.3.4.0").first())
+        assertEquals("slideshow", slideshowNames("6.0.0.0").first())
+        assertEquals("slideshow", slideshowNames(null).first())
+        assertEquals(2, slideshowNames(null).size)
+    }
+
+    @Test
+    fun slideshowFieldsSayOffWithoutMinutes() {
+        assertEquals(JsonPrimitive("off"), slideshowFields(null, "MY-C0002", shuffle = false)["value"])
+        assertEquals(JsonPrimitive("slideshow"), slideshowFields(null, "MY-C0002", shuffle = false)["type"])
+        assertEquals(JsonPrimitive("15"), slideshowFields(15, "MY-C0004", shuffle = true)["value"])
+        assertEquals(JsonPrimitive("shuffleslideshow"), slideshowFields(15, "MY-C0004", shuffle = true)["type"])
+    }
+
+    @Test
+    fun d2dFileHeaderNeedsItsFields() {
+        val header = parseD2dFileHeader(
+            """{"num": 0, "total": 2, "fileLength": 12, "fileType": "jpg", "fileID": "MY_F0001"}""",
+        )
+        assertEquals(D2dFileHeader("MY_F0001", "jpg", 12, 0, 2), header)
+        assertNull(parseD2dFileHeader("""{"num": 0, "total": 2, "fileType": "jpg", "fileID": "MY_F0001"}"""))
+    }
+}
