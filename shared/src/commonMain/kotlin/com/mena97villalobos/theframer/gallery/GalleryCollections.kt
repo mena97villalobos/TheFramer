@@ -22,6 +22,7 @@ private val collections: Map<ArtSource, ArtCollection> by lazy {
         ClevelandClient(sharedHttp),
         RijksmuseumClient(sharedHttp),
         ChicagoClient(sharedHttp),
+        NgaCollection(),
         SmkClient(sharedHttp),
     ).plus(
         listOfNotNull(smithsonianApiKey.takeIf { it.isNotBlank() }?.let { SmithsonianClient(sharedHttp, it) }),
