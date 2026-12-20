@@ -2,6 +2,9 @@ package com.mena97villalobos.theframer.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import com.mena97villalobos.designsystem.theme.ProvideDesignTheme
@@ -13,7 +16,14 @@ import com.mena97villalobos.theframer.tv.TvScreen
 
 @Composable
 fun App() {
-    ProvideDesignTheme(preset = ThemePresets.Classic, dark = isSystemInDarkTheme()) {
+    val appearance = remember { createAppearanceStore() }
+    val themeMode = remember { mutableStateOf(appearance.load()) }
+    val mode by themeMode
+    val setMode: (ThemeMode) -> Unit = {
+        themeMode.value = it
+        appearance.save(it)
+    }
+    ProvideDesignTheme(preset = ThemePresets.Classic, dark = mode.isDark(systemDark = isSystemInDarkTheme())) {
         // Saved, so a rotation or a process restart comes back to the same screen and not to Home.
         val stack = rememberSaveable(saver = RouteStackSaver) { newRouteStack() }
         // Each screen's saveable state (the editor's crop, for one) outlives a trip to the next screen and back, and is
@@ -29,18 +39,26 @@ fun App() {
         }
         PlatformBackHandler(enabled = stack.size > 1, onBack = pop)
         saveable.SaveableStateProvider(key = keyOf(stack.lastIndex)) {
-            RouteContent(route = stack.last(), push = push, pop = pop)
+            RouteContent(route = stack.last(), push = push, pop = pop, themeMode = mode, onThemeMode = setMode)
         }
     }
 }
 
 @Composable
-private fun RouteContent(route: Route, push: (Route) -> Unit, pop: () -> Unit) {
+private fun RouteContent(
+    route: Route,
+    push: (Route) -> Unit,
+    pop: () -> Unit,
+    themeMode: ThemeMode,
+    onThemeMode: (ThemeMode) -> Unit,
+) {
     when (route) {
         Route.Home -> HomeScreen(
             onPick = { push(Route.Fit(it)) },
             onOpenGallery = { push(Route.Gallery) },
             onOpenTv = { push(Route.Tv(null)) },
+            themeMode = themeMode,
+            onThemeMode = onThemeMode,
         )
 
         is Route.Fit -> FitEditorScreen(

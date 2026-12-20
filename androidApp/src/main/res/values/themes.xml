@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The window behind Compose, seen for a moment at launch. Light here, dark in values-night; the app's own
+         light/dark choice reaches it through the per-app night mode (ui/Appearance.android.kt). -->
+    <style name="Theme.TheFramer" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>
