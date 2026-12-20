@@ -32,7 +32,11 @@ private fun chicagoJson(
 private fun chicagoPage(vararg items: String) =
     """{"pagination":{"total":${items.size}},"data":[${items.joinToString(",")}]}"""
 
-private class ChicagoFixture(body: String, status: HttpStatusCode = HttpStatusCode.OK) {
+private class ChicagoFixture(
+    body: String,
+    status: HttpStatusCode = HttpStatusCode.OK,
+    scope: ChicagoScope = ChicagoScope.Paintings,
+) {
     val requests = mutableListOf<HttpRequestData>()
     val client = ChicagoClient(
         HttpClient(
@@ -41,6 +45,7 @@ private class ChicagoFixture(body: String, status: HttpStatusCode = HttpStatusCo
                 respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
             },
         ) { configureGalleryClient() },
+        scope = scope,
     )
 }
 
@@ -116,5 +121,18 @@ class ChicagoClientTest {
 
         assertEquals(emptyList(), assertIs<GalleryResult.Success<List<Artwork>>>(result).value)
         assertTrue(fixture.requests.isEmpty())
+    }
+
+    @Test
+    fun photographsAskForTypeTwoAndFeatureALandscapeSearch() = runTest {
+        val fixture = ChicagoFixture(chicagoPage(chicagoJson(105101)), scope = ChicagoScope.Photographs)
+
+        val artwork = assertIs<GalleryResult.Success<List<Artwork>>>(fixture.client.featured()).value.single()
+
+        assertEquals(ArtSource.ChicagoPhotographs, artwork.source)
+        val parameters = fixture.requests.single().url.parameters
+        assertEquals("2", parameters["query[bool][must][][term][artwork_type_id]"])
+        assertEquals("landscape", parameters["q"])
+        assertEquals(null, parameters["query[bool][must][][term][is_boosted]"])
     }
 }

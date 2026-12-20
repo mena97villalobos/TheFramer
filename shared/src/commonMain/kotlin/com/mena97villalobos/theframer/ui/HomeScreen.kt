@@ -60,8 +60,8 @@ fun HomeScreen(
                 )
                 RowDivider()
                 SettingsRow(
-                    title = "Famous paintings",
-                    support = "Public-domain artworks from The Met",
+                    title = "Gallery",
+                    support = "Free-to-use paintings, photographs and illustrations from museums and NASA",
                     onClick = onOpenGallery,
                 )
                 RowDivider()

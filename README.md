@@ -12,14 +12,15 @@ can be added later (see `CLAUDE.md`).
   locked 16:9 frame; the picture always covers the frame, so the export has no margins. Export writes a JPEG of
   exactly 3840 x 2160 and can save a copy to Photos. Photos taken sideways are turned upright from their EXIF tag.
   When the crop is smaller than the panel, the editor says the export will be upscaled.
-- **Famous paintings.** A gallery of public-domain paintings from six open collections, picked at the top of the
-  screen: The Met, the Cleveland Museum of Art, the Rijksmuseum, the Art Institute of Chicago, the National Gallery of
-  Art (Washington) and the Smithsonian. Each has a featured set and a search. Each
-  painting shows its title, artist, date, the museum and a link to its page, and opens in the same editor. The credit
-  travels with the export.
+- **Gallery.** Free-to-use paintings, photographs and illustrations. A switch at the top picks the kind, and a row
+  below it picks the collection. Paintings come from The Met, the Cleveland Museum of Art, the Rijksmuseum, the Art
+  Institute of Chicago, the National Gallery of Art (Washington) and the Smithsonian. Photographs come from The Met,
+  the Art Institute of Chicago and NASA. Illustrations come from the Wellcome Collection. Each collection has a
+  featured set and a search. Each work shows its title, artist, date, the source and a link to its page, and opens in
+  the same editor. The credit, with its licence, travels with the export.
 - **Send to TV.** Pair with a Frame on the same Wi-Fi network, upload the exported JPEG to its art mode and show it.
 
-The app keeps the newest 10 exports and deletes downloaded paintings after 24 hours.
+The app keeps the newest 10 exports and deletes downloaded pictures after 24 hours.
 
 Where each collection comes from:
 
@@ -32,6 +33,13 @@ Where each collection comes from:
 | NGA | 42 paintings chosen from the museum's open-data CSVs (it has no search API) | none | CC0; search runs inside the list |
 | SMK | open API, landscape search for featured | none | Public Domain Mark. Hidden from the picker: api.smk.dk accepted no connections on 2026-12-19 or 2026-12-20, from the developer's network or from outside it. `SmkClient` is written from the documentation and untried; add it back in `GalleryCollections.kt` once the API answers |
 | Smithsonian | Open Access API, CC0 paintings of the American Art Museum and the Hirshhorn | api.data.gov key | Release builds read it from klave (`theframer/smithsonian-api-key`); debug builds use the rate-limited `DEMO_KEY` |
+| The Met, photographs | Collection API, Photographs department with `openAccess=true`, landscape search for featured | none | CC0 |
+| Chicago, photographs | public API, public-domain photographs (type 2), landscape search for featured | none | CC0; same 3000 px limit |
+| NASA | Image and Video Library search, nebulae for featured | none | NASA's media guidelines: generally not subject to US copyright, but the API has no rights field and some items credit partner agencies (ESA, CSA, STScI) or photographers. Items whose text claims a copyright are dropped. TIFF originals and originals known to be under 1920 px are dropped |
+| Wellcome | Catalogue image search, `pdm` and `cc-0` only, landscape search for featured | none | Public Domain Mark or CC0, per image; IIIF up to 3840 px |
+
+Every gallery request, thumbnails and downloads included, sends OkHttp's own User-Agent. Chicago's image server
+answers Ktor's default User-Agent with a Cloudflare challenge page instead of the image.
 
 Known limits: some museum photos include a dark border around the canvas, which shows as strips at the sides of the
 default crop; zoom in a little to remove it. Pinch gestures and HEIC or PNG photos have only been tried in tests, not

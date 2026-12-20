@@ -4,8 +4,8 @@ import com.mena97villalobos.theframer.core.ArtworkCredit
 import com.mena97villalobos.theframer.core.ImageSource
 
 /**
- * A free-to-use painting from one of the gallery's museums, with the pieces the gallery shows. [id] is the museum's
- * own identifier, unique within [source]; [key] is unique across sources.
+ * A free-to-use painting, photograph or illustration from one of the gallery's sources, with the pieces the gallery
+ * shows. [id] is the source's own identifier, unique within [source]; [key] is unique across sources.
  */
 data class Artwork(
     val source: ArtSource,
@@ -18,6 +18,8 @@ data class Artwork(
     val imageUrl: String,
     val thumbnailUrl: String,
     val objectUrl: String,
+    /** This image's own licence, when the source licenses images one by one. */
+    val license: String = source.license,
 ) {
     val key: String get() = "${source.name}:$id"
 
@@ -27,7 +29,7 @@ data class Artwork(
         date = date,
         source = source.creditName,
         sourceUrl = objectUrl,
-        license = source.license,
+        license = license,
     )
 
     fun toImageSource(): ImageSource.Remote = ImageSource.Remote(url = imageUrl, credit = credit())

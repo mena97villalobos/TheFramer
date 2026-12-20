@@ -21,10 +21,10 @@ internal data class MetObjectDto(
 internal data class MetSearchDto(val objectIDs: List<Int>? = null)
 
 /** The artwork the DTO describes, or null when it is not public domain or has no image. */
-internal fun MetObjectDto.toArtworkOrNull(): Artwork? {
+internal fun MetObjectDto.toArtworkOrNull(source: ArtSource = ArtSource.Met): Artwork? {
     if (!isPublicDomain || primaryImage.isBlank()) return null
     return Artwork(
-        source = ArtSource.Met,
+        source = source,
         id = objectId.toString(),
         title = title.ifBlank { "Untitled" },
         artist = artistDisplayName.ifBlank { "Unknown artist" },

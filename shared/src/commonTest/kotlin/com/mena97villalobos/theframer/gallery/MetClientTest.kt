@@ -208,6 +208,32 @@ class MetClientTest {
     }
 
     @Test
+    fun photographsSearchTheDepartmentInOpenAccessAndFeatureASearch() = runTest {
+        val searchUrls = mutableListOf<String>()
+        val http = HttpClient(
+            MockEngine {
+                if (it.url.encodedPath.endsWith("/search")) {
+                    searchUrls += it.url.toString()
+                    json("""{"total":1,"objectIDs":[267087]}""")
+                } else {
+                    json(objectJson(it.objectId()))
+                }
+            },
+        ) { configureGalleryClient() }
+        val client = MetClient(http, featuredIds = emptyList(), scope = MetScope.Photographs)
+
+        val artwork = assertIs<GalleryResult.Success<List<Artwork>>>(client.featured()).value.single()
+
+        assertEquals(ArtSource.MetPhotographs, client.source)
+        assertEquals(ArtSource.MetPhotographs, artwork.source)
+        val url = searchUrls.single()
+        assertTrue("departmentId=19" in url, url)
+        assertTrue("openAccess=true" in url, url)
+        assertTrue("q=landscape" in url, url)
+        assertTrue("medium=" !in url, url)
+    }
+
+    @Test
     fun searchLooksAtNoMoreThanTwentyHits() = runTest {
         val fetched = mutableListOf<Int>()
         val client = clientFor {
