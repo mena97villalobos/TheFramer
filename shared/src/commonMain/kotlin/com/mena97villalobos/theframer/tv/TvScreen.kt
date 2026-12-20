@@ -25,6 +25,7 @@ import com.mena97villalobos.designsystem.button.SolidButton
 import com.mena97villalobos.designsystem.component.InfoBanner
 import com.mena97villalobos.designsystem.component.ListRow
 import com.mena97villalobos.designsystem.component.LoadingSpinner
+import com.mena97villalobos.designsystem.component.RowDivider
 import com.mena97villalobos.designsystem.component.ScreenScaffold
 import com.mena97villalobos.designsystem.component.SectionBlurb
 import com.mena97villalobos.designsystem.component.SectionCard
@@ -197,21 +198,30 @@ private fun DiscoveredList(tvs: List<DiscoveredTv>, enabled: Boolean, onPick: (S
         )
         return
     }
-    tvs.forEach { tv ->
-        val info = tv.info
-        val support = when {
-            info == null -> "${tv.host} - did not answer device info"
-            info.frameTvSupport -> "${tv.host} - The Frame, ${info.modelName ?: info.model ?: "unknown model"}"
-            else -> "${tv.host} - not a Frame (no art mode)"
+    // Rows pad themselves by DesignSpace.s4, so this inset puts their text 16dp in, in line with the card's blurbs.
+    Column(Modifier.padding(horizontal = DesignSpace.s12, vertical = DesignSpace.s4)) {
+        tvs.forEachIndexed { index, tv ->
+            if (index > 0) RowDivider()
+            DiscoveredRow(tv, enabled, onPick)
         }
-        ListRow(
-            title = info?.name ?: "Samsung TV",
-            support = support,
-            onClick = { onPick(tv.host) },
-            onClickLabel = "Connect",
-            enabled = enabled,
-        )
     }
+}
+
+@Composable
+private fun DiscoveredRow(tv: DiscoveredTv, enabled: Boolean, onPick: (String) -> Unit) {
+    val info = tv.info
+    val support = when {
+        info == null -> "${tv.host} - did not answer device info"
+        info.frameTvSupport -> "${tv.host} - The Frame, ${info.modelName ?: info.model ?: "unknown model"}"
+        else -> "${tv.host} - not a Frame (no art mode)"
+    }
+    ListRow(
+        title = info?.name ?: "Samsung TV",
+        support = support,
+        onClick = { onPick(tv.host) },
+        onClickLabel = "Connect",
+        enabled = enabled,
+    )
 }
 
 @Composable
