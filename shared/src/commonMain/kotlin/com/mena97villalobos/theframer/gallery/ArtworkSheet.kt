@@ -59,7 +59,7 @@ internal fun ArtworkSheet(artwork: Artwork, onDismiss: () -> Unit, onFit: () -> 
 }
 
 @Composable
-private fun SheetHeader(title: String, onClose: () -> Unit) {
+internal fun SheetHeader(title: String, onClose: () -> Unit) {
     val colors = LocalDesignColors.current
     Row(
         modifier = Modifier.fillMaxWidth(),

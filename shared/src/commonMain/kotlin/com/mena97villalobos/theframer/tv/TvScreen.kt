@@ -1,6 +1,7 @@
 package com.mena97villalobos.theframer.tv
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,12 +11,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
@@ -35,6 +39,10 @@ import com.mena97villalobos.designsystem.component.TopBarNavigation
 import com.mena97villalobos.designsystem.icons.DesignIcons
 import com.mena97villalobos.designsystem.input.DesignTextField
 import com.mena97villalobos.designsystem.input.FormField
+import com.mena97villalobos.designsystem.overlay.LocalOverlayHost
+import com.mena97villalobos.designsystem.overlay.OverlayHost
+import com.mena97villalobos.designsystem.overlay.OverlayHostContent
+import com.mena97villalobos.designsystem.overlay.inertBehindOverlays
 import com.mena97villalobos.designsystem.settings.SettingsGroup
 import com.mena97villalobos.designsystem.settings.SettingsSwitchRow
 import com.mena97villalobos.designsystem.theme.LocalDesignColors
@@ -72,37 +80,56 @@ fun TvScreen(image: ExportedImage?, onBack: () -> Unit, modifier: Modifier = Mod
     // Release builds search on open only when local network access is already granted, so no prompt pops up unasked.
     LaunchedEffect(controller) { if (!state.developerOptionsAvailable && access.granted) controller.search() }
     val actions = remember(controller, access) { TvActions(controller, access) }
-    ScreenScaffold(
-        modifier = modifier,
-        keyboardAware = true,
-        topBar = { TopBar(title = "Send to TV", navigation = TopBarNavigation(DesignIcons.Back, "Back", onBack)) },
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(DesignSpace.s16),
-            verticalArrangement = Arrangement.spacedBy(DesignSpace.s16),
+    val overlays = remember { OverlayHost() }
+    CompositionLocalProvider(LocalOverlayHost provides overlays) {
+        ScreenScaffold(
+            modifier = modifier,
+            keyboardAware = true,
+            topBar = { TopBar(title = "Send to TV", navigation = TopBarNavigation(DesignIcons.Back, "Back", onBack)) },
         ) {
-            InfoBanner(tone = StatusTone.Info, icon = DesignIcons.Info, text = DISCLAIMER)
-            val connected = state.connection as? ConnectionState.Connected
-            if (connected == null) {
-                FindTvSection(state, controller, actions)
-            } else {
-                ConnectedSection(connected)
+            Box(Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .inertBehindOverlays(overlays)
+                        .verticalScroll(rememberScrollState())
+                        .padding(DesignSpace.s16),
+                    verticalArrangement = Arrangement.spacedBy(DesignSpace.s16),
+                ) {
+                    TvScreenContent(image, state, controller, actions)
+                }
+                OverlayHostContent(overlays)
             }
-            ConnectionStatus(state.connection)
-            if (image != null && connected != null) SendSection(image, state.send, controller)
-            if (image != null && connected == null) ImagePreview(image)
-            if (image == null && connected != null) {
-                SectionBlurb(
-                    text = "To send a picture, fit a photo or a painting, then tap Send to TV in the editor.",
-                    subdued = true,
-                )
-            }
-            ForgetButton(state, controller)
         }
     }
+}
+
+@Composable
+private fun TvScreenContent(image: ExportedImage?, state: TvUiState, controller: TvController, actions: TvActions) {
+    InfoBanner(tone = StatusTone.Info, icon = DesignIcons.Info, text = DISCLAIMER)
+    val connected = state.connection as? ConnectionState.Connected
+    if (connected == null) {
+        FindTvSection(state, controller, actions)
+    } else {
+        ConnectedSection(connected)
+    }
+    ConnectionStatus(state.connection)
+    if (image != null && connected != null) SendSection(image, state.send, controller)
+    if (image != null && connected == null) ImagePreview(image)
+    if (connected != null) ConnectedLibrary(controller)
+    ForgetButton(state, controller)
+}
+
+/** The sections that need a connected TV: send several, the pictures on it, and its slideshow. */
+@Composable
+private fun ConnectedLibrary(controller: TvController) {
+    val library by controller.library.state.collectAsState()
+    val slideshow by controller.slideshow.state.collectAsState()
+    val batch by controller.batch.state.collectAsState()
+    var overlay by remember { mutableStateOf(LibraryOverlay()) }
+    BatchSendSection(batch, controller.batch)
+    LibrarySection(library, controller.library, overlay) { overlay = it }
+    SlideshowSection(slideshow, controller.slideshow)
 }
 
 @Composable

@@ -19,6 +19,14 @@ can be added later (see `CLAUDE.md`).
   featured set and a search. Each work shows its title, artist, date, the source and a link to its page, and opens in
   the same editor. The credit, with its licence, travels with the export.
 - **Send to TV.** Pair with a Frame on the same Wi-Fi network, upload the exported JPEG to its art mode and show it.
+- **On the TV.** Once connected, the TV screen lists the pictures in the TV's My Photos with their thumbnails. Tap one
+  to show it now, add it to or take it out of the picked slideshow, or delete it. Touch and hold to pick several and
+  delete them together; every delete asks first.
+- **Slideshow.** Turn the TV's slideshow off, or run it through all of My Photos or through your picked pictures,
+  shuffled or in order, at an interval the TV offers. Picked pictures are the TV's Favourites, so pictures marked as
+  favourite on the TV itself are in it too.
+- **Send several.** Tick some of the kept exports and send them in one go, oldest first, optionally straight into the
+  picked slideshow.
 
 The app keeps the newest 10 exports and deletes downloaded pictures after 24 hours.
 
@@ -66,6 +74,27 @@ that the TV issues once you press Allow on the TV. The tests run against an in-p
   network it was tried on, nothing answered SSDP and the TV answered Bonjour, so Bonjour found it. Android's own
   Bonjour resolver never resolved the TV (it names its host `uuid:<id>.local`), so the app reads the address from
   the TV's answer instead. Typing the IP address always works; a fixed address for the TV in your router helps.
+- **Library and slideshow: not tried on a real TV yet.** Listing My Photos, thumbnails, delete, favourites, the
+  slideshow and sending several have only run against the fake TV. The fake's replies copy the ones a 2022 Frame
+  (art API 4.3.4.0) sent, as recorded in the open-source samsungframetv project, and that project's notes on art
+  API 6.0; none were seen on the 2026 Frame. What the app relies on:
+  - `get_content_list` lists every folder, and a picture once per folder it is in. That is read from the recorded
+    counts, not seen item by item: the 2022 Frame listed 204 entries, 71 in My Photos (`MY-C0002`), 65 in Favourites
+    (`MY-C0004`) and 67 in `MY-C0008`, which held one of the owner's own pictures as well as Art Store ones. The app
+    shows My Photos from `MY-C0002` and marks a picture as in the slideshow when it is also under `MY-C0004`; a
+    picture listed only under another folder does not show. Art API 6.0 is reported to send some lists with `&#34;`
+    for quotes, which the app decodes.
+  - `get_thumbnail_list` sends the thumbnails over a separate socket, like an upload in reverse. A picture the TV
+    has no thumbnail for is left out, and the grid shows a placeholder.
+  - `delete_image_list` may get no reply, so the app lists My Photos again and says how many the TV kept.
+  - `change_favorite` adds to or takes out of Favourites; the app checks the list afterwards, also after sending
+    several.
+  - Uploads one after another: a TV may confirm an upload a second time, without the request's id, after the app
+    has moved on. The app ignores such a confirmation for a picture it already has, so the next upload keeps its own
+    id.
+  - The slideshow request is `slideshow` from art API 4 and `auto_rotation` before it. The app asks by the TV's
+    version, falls back to the other name, and reads the setting back to say what the TV reports. Art API 6.0 lists
+    its intervals; for older TVs the app offers 3 and 15 minutes, 1 and 12 hours, 1 day and 1 week.
 - The TV's certificate is self-signed, so the app does not verify it, as every known client does. Use it on a home
   network you trust.
 

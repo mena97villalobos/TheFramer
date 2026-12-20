@@ -74,6 +74,11 @@ class FakeFrameTv(
         val sendImageReply: Boolean = true,
         val apiVersion: String = "5.0.0.0",
         val artMode: String = "on",
+        val securedThumbnails: Boolean = false,
+        val entityEncodedLists: Boolean = false,
+        val answerDelete: Boolean = true,
+        val imageAddedDelayMillis: Long = 0,
+        val applyFavourites: Boolean = true,
     )
 
     /** What the TV does when a client without a valid token opens the remote channel. */
@@ -111,6 +116,10 @@ class FakeFrameTv(
 
     private lateinit var server: EmbeddedServer<*, *>
 
+    /** My Photos, Favourites, thumbnails and the slideshow. Uploads land in [FakeArtLibrary.photos]. */
+    lateinit var library: FakeArtLibrary
+        private set
+
     @Volatile
     private var closed = false
     private lateinit var plainListener: ServerSocket
@@ -131,6 +140,14 @@ class FakeFrameTv(
         securedListener = selfSignedTlsContext()?.serverSocketFactory?.createServerSocket(0, BACKLOG, bindAddress)
         acceptLoop(plainListener)
         securedListener?.let(::acceptLoop)
+        library = FakeArtLibrary(
+            scope = scope,
+            bindAddress = bindAddress,
+            tls = selfSignedTlsContext(),
+            advertisedHost = advertisedHost,
+            uploaded = { id -> uploads.firstOrNull { it.contentId == id }?.bytes },
+            behaviour = { behaviour },
+        )
         server = embeddedServer(CIO, configure = {
             connector {
                 host = bindHost
@@ -166,6 +183,7 @@ class FakeFrameTv(
         if (closed) return
         closed = true
         scope.cancel()
+        library.close()
         plainListener.close()
         securedListener?.close()
         server.stop(0, STOP_MILLIS, TimeUnit.MILLISECONDS)
@@ -292,8 +310,27 @@ class FakeFrameTv(
             }
 
             // 4.x and later stay silent for get_api_version and for requests they do not know.
-            else -> Unit
+            else -> handleLibraryRequest(inner, requestId, dataText)
         }
+    }
+
+    private suspend fun DefaultWebSocketServerSession.handleLibraryRequest(
+        inner: JsonObject,
+        requestId: String,
+        dataText: String,
+    ) {
+        val request = inner["request"]?.jsonPrimitive?.content ?: return
+        val session = this
+        library.handle(
+            request,
+            requestId,
+            inner,
+            object : FakeArtLibrary.Reply {
+                override suspend fun send(inner: JsonObject) = session.sendD2d(inner)
+
+                override suspend fun error(code: String) = session.sendError(requestId, code, dataText)
+            },
+        )
     }
 
     private suspend fun DefaultWebSocketServerSession.startUpload(inner: JsonObject, requestId: String, data: String) {
@@ -388,6 +425,7 @@ class FakeFrameTv(
         }
         val contentId = synchronized(this) { "MY_F%04d".format(nextContent++) }
         uploads += Upload(contentId, bytes, header["fileType"]?.jsonPrimitive?.content.orEmpty())
+        library.photos += contentId
         if (behaviour.sendImageReply) {
             pending.session.sendD2d(
                 buildJsonObject {
@@ -401,17 +439,25 @@ class FakeFrameTv(
                 },
             )
         }
-        pending.session.sendD2d(
-            buildJsonObject {
-                put("event", "image_added")
-                put("content_id", contentId)
-                put("category_id", "MY-C0002")
-                put("matte_id", "none")
-                put("portrait_matte_id", "none")
-                put("width", "3840")
-                put("height", "2160")
-            },
-        )
+        val imageAdded = buildJsonObject {
+            put("event", "image_added")
+            put("content_id", contentId)
+            put("category_id", "MY-C0002")
+            put("matte_id", "none")
+            put("portrait_matte_id", "none")
+            put("width", "3840")
+            put("height", "2160")
+        }
+        val lateBy = behaviour.imageAddedDelayMillis
+        if (lateBy > 0) {
+            // The confirmation arrives after the client has moved on, as reported for some TVs.
+            scope.launch {
+                delay(lateBy)
+                pending.session.sendD2d(imageAdded)
+            }
+        } else {
+            pending.session.sendD2d(imageAdded)
+        }
     }
 
     private fun readExactly(input: DataInputStream, length: Long): ByteArray? {

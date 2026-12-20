@@ -1,8 +1,10 @@
 package com.mena97villalobos.theframer.tv
 
+import com.mena97villalobos.theframer.tv.protocol.D2dReceiver
 import com.mena97villalobos.theframer.tv.protocol.D2dSender
 import com.mena97villalobos.theframer.tv.protocol.FrameTvClient
 import com.mena97villalobos.theframer.tv.protocol.FrameTvTimeouts
+import com.mena97villalobos.theframer.tv.protocol.KtorD2dReceiver
 import com.mena97villalobos.theframer.tv.protocol.KtorD2dSender
 import com.mena97villalobos.theframer.tv.protocol.SocketSecurer
 import io.ktor.client.HttpClient
@@ -62,5 +64,12 @@ internal object TrustAllSocketSecurer : SocketSecurer {
 internal fun createD2dSender(): D2dSender = KtorD2dSender(TrustAllSocketSecurer)
 
 /** The client the app uses against a real TV (or the fake one, in tests and debug builds). */
-internal fun createFrameTvClient(timeouts: FrameTvTimeouts = FrameTvTimeouts()): FrameTvClient =
-    FrameTvClient(http = createTvHttpClient(), d2d = createD2dSender(), timeouts = timeouts)
+internal fun createFrameTvClient(timeouts: FrameTvTimeouts = FrameTvTimeouts()): FrameTvClient = FrameTvClient(
+    http = createTvHttpClient(),
+    d2d = createD2dSender(),
+    timeouts = timeouts,
+    receiver = createD2dReceiver(),
+)
+
+/** The Android thumbnail receiver: ktor-network TCP, TLS through [TrustAllSocketSecurer]. */
+internal fun createD2dReceiver(): D2dReceiver = KtorD2dReceiver(TrustAllSocketSecurer)

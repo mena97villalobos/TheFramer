@@ -1,6 +1,7 @@
 package com.mena97villalobos.theframer.tv.fake
 
 import org.junit.Assume
+import java.io.File
 import kotlin.test.Test
 
 /*
@@ -16,7 +17,9 @@ import kotlin.test.Test
  *
  * Optional: THEFRAMER_FAKE_TV_WS_PORT (default 8002), THEFRAMER_FAKE_TV_HTTP_PORT (default 8001),
  * THEFRAMER_FAKE_TV_UPLOAD_PORT (default 0, any free port), THEFRAMER_FAKE_TV_ADVERTISED_HOST (default 127.0.0.1;
- * the emulator reaches the host as 10.0.2.2), THEFRAMER_FAKE_TV_SECURED=true for a TLS upload socket.
+ * the emulator reaches the host as 10.0.2.2), THEFRAMER_FAKE_TV_SECURED=true for a TLS upload socket,
+ * THEFRAMER_FAKE_TV_API_VERSION (default 5.0.0.0; 6.0.0.0 lists slideshow intervals), and
+ * THEFRAMER_FAKE_TV_SEED_DIR, a folder of .jpg files put in My Photos at start, the first one also in Favourites.
  * It binds 0.0.0.0, so stop it when the demo is over.
  */
 class FakeFrameTvHold {
@@ -34,12 +37,14 @@ class FakeFrameTvHold {
             behaviour = FakeFrameTv.Behaviour(
                 pairingDelayMillis = PAIRING_DELAY_MILLIS,
                 securedUpload = env("THEFRAMER_FAKE_TV_SECURED") == "true",
+                apiVersion = env("THEFRAMER_FAKE_TV_API_VERSION") ?: "5.0.0.0",
             ),
         ).start()
+        env("THEFRAMER_FAKE_TV_SEED_DIR")?.let { seed(tv, File(it)) }
         tv.use {
             println("Fake Frame TV: ws ${it.wsPort}, http ${it.httpPort}, upload ${it.uploadPort}, for $seconds s")
             val end = System.currentTimeMillis() + seconds * MILLIS_PER_SECOND
-            var reported = 0
+            var reported = it.uploads.size
             while (System.currentTimeMillis() < end) {
                 Thread.sleep(POLL_MILLIS)
                 if (it.uploads.size > reported) {
@@ -53,11 +58,23 @@ class FakeFrameTvHold {
 
     private fun env(name: String): String? = System.getenv(name)?.takeIf { it.isNotBlank() }
 
+    private fun seed(tv: FakeFrameTv, folder: File) {
+        val files = folder.listFiles { file -> file.extension == "jpg" }.orEmpty().sortedBy { it.name }
+        files.forEachIndexed { index, file ->
+            val contentId = "MY_F%04d".format(SEED_FIRST_ID + index)
+            tv.uploads += FakeFrameTv.Upload(contentId, file.readBytes(), "jpg")
+            tv.library.photos += contentId
+            if (index == 0) tv.library.favourites += contentId
+        }
+        println("Fake Frame TV: seeded ${files.size} pictures from $folder")
+    }
+
     private companion object {
         const val DEFAULT_WS_PORT = 8002
         const val DEFAULT_HTTP_PORT = 8001
         const val PAIRING_DELAY_MILLIS = 3_000L
         const val MILLIS_PER_SECOND = 1_000L
         const val POLL_MILLIS = 500L
+        const val SEED_FIRST_ID = 9000
     }
 }

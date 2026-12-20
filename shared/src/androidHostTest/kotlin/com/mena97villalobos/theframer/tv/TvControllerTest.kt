@@ -2,8 +2,6 @@ package com.mena97villalobos.theframer.tv
 
 import com.mena97villalobos.theframer.core.ExportedImage
 import com.mena97villalobos.theframer.tv.fake.FakeFrameTv
-import com.mena97villalobos.theframer.tv.protocol.FrameTvClient
-import com.mena97villalobos.theframer.tv.protocol.FrameTvTimeouts
 import com.mena97villalobos.theframer.tv.protocol.TvEndpoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,51 +20,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-// Longest wait for a state: the fake TV answers in milliseconds, a loaded CI runner can take seconds.
-private const val AWAIT_MILLIS = 30_000L
-
 /** The screen's state machine against the fake TV, with in-memory storage and no discovery. */
 class TvControllerTest {
-    private class MemoryTokens : TvTokenStore {
-        val tokens = mutableMapOf<String, String>()
-        var last: RememberedTv? = null
-
-        override fun token(tvKey: String) = tokens[tvKey]
-
-        override fun saveToken(tvKey: String, token: String) {
-            tokens[tvKey] = token
-        }
-
-        override fun forget(tvKey: String, host: String) {
-            tokens.remove(tvKey)
-            if (last?.host == host) last = null
-        }
-
-        override fun lastTv() = last
-
-        override fun rememberTv(tv: RememberedTv) {
-            last = tv
-        }
-    }
-
-    private class TestPlatform(val image: ByteArray, override val isDebugBuild: Boolean = true) : TvPlatform {
-        override val tokens = MemoryTokens()
-
-        override fun newClient() = FrameTvClient(
-            createTvHttpClient(),
-            createD2dSender(),
-            // Opening and requests get room for a cold JVM on the shared CI runner (one connect timed out there on
-            // 2026-12-20); pairing stays short because pairingTimeoutIsAReadableFailure waits it out.
-            FrameTvTimeouts(pairingMillis = 3_000, openMillis = 10_000, requestMillis = 10_000, selectMillis = 1_000),
-        )
-
-        override suspend fun discoverHosts(): List<String> = emptyList()
-
-        override suspend fun readImage(path: String) = image
-
-        override fun imageDateNow() = "2026:12:19 12:00:00"
-    }
-
     private val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1, 2, 3, 4, 5, 0xFF.toByte(), 0xD9.toByte())
     private val image = ExportedImage(path = "/unused.jpg", width = 3840, height = 2160, sizeBytes = 9)
     private lateinit var tv: FakeFrameTv
@@ -188,6 +143,11 @@ class TvControllerTest {
         val controller = controller()
         controller.connect("127.0.0.1")
         controller.awaitConnected()
+        // Connecting also lists the library and reads the slideshow; whichever request runs first sees the drop.
+        withTimeout(AWAIT_MILLIS) {
+            controller.library.state.first { (it.listing as? LibraryListing.Loaded)?.thumbnailsDone == true }
+            controller.slideshow.state.first { !it.loading }
+        }
         tv.close()
         controller.send(image)
         val state = controller.awaitState { it.connection is ConnectionState.Failed }

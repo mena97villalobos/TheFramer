@@ -26,6 +26,7 @@ internal data class FrameTvTimeouts(
     val imageAddedMillis: Long = 30_000,
     val preSocketDelayMillis: Long = 1_000,
     val selectMillis: Long = 4_000,
+    val listMillis: Long = 10_000,
 )
 
 @OptIn(ExperimentalUuidApi::class)
@@ -43,6 +44,7 @@ internal class FrameTvClient(
     private val timeouts: FrameTvTimeouts = FrameTvTimeouts(),
     private val newId: () -> String = ::randomUuid,
     private val newConnectionId: () -> Long = { Random.nextLong(0, CONNECTION_ID_BOUND) },
+    private val receiver: D2dReceiver = NoD2dReceiver,
 ) {
     /** GET `/api/v2/` on the TV. */
     suspend fun deviceInfo(endpoint: TvEndpoint): TvDeviceInfo {
@@ -95,7 +97,7 @@ internal class FrameTvClient(
         }
         // A TV that connects but never says ready is used anyway; older firmware may skip it.
         if (outcome == TvFrame.Ready || (outcome == null && connected)) {
-            return ArtSession(session, d2d, timeouts, newId, newConnectionId)
+            return ArtSession(session, d2d, timeouts, newId, newConnectionId, receiver)
         }
         session.closeQuietly()
         throw if (outcome == null) FrameTvException.NotReady() else FrameTvException.TokenRejected()

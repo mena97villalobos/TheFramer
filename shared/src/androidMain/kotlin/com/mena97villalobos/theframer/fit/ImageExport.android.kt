@@ -23,7 +23,7 @@ import java.io.File
 
 private const val JPEG_QUALITY = 92
 private const val JPEG_MIME = "image/jpeg"
-private const val EXPORT_DIR = "exports"
+internal const val EXPORT_DIR = "exports"
 private const val PHOTOS_ALBUM = "TheFramer"
 private const val EXPORT_PREVIEW_SAMPLE = 2
 
