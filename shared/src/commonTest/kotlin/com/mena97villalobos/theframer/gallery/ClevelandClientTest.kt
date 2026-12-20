@@ -83,7 +83,11 @@ class ClevelandClientTest {
     @Test
     fun dropsRecordsThatAreNotCc0OrHaveNoPrintImage() = runTest {
         val fixture = ClevelandFixture(
-            page(clevelandJson("a"), clevelandJson("b", license = "Copyrighted"), clevelandJson("c", withPrint = false)),
+            page(
+                clevelandJson("a"),
+                clevelandJson("b", license = "Copyrighted"),
+                clevelandJson("c", withPrint = false),
+            ),
         )
 
         val found = assertIs<GalleryResult.Success<List<Artwork>>>(fixture.client.search("x")).value
@@ -94,7 +98,10 @@ class ClevelandClientTest {
     @Test
     fun featuredIsTheHighlightsWithLandscapeFirstAndIsCached() = runTest {
         val fixture = ClevelandFixture(
-            page(clevelandJson("tall", width = 2000, height = 3400), clevelandJson("wide", width = 3400, height = 2000)),
+            page(
+                clevelandJson("tall", width = 2000, height = 3400),
+                clevelandJson("wide", width = 3400, height = 2000),
+            ),
         )
 
         val first = assertIs<GalleryResult.Success<List<Artwork>>>(fixture.client.featured()).value
@@ -106,21 +113,20 @@ class ClevelandClientTest {
 
     @Test
     fun failuresAreClassified() = runTest {
-        assertEquals(
-            GalleryError.Server,
-            assertIs<GalleryResult.Failure>(ClevelandFixture("", HttpStatusCode.BadGateway).client.search("x")).error,
-        )
-        assertEquals(
-            GalleryError.Malformed,
-            assertIs<GalleryResult.Failure>(ClevelandFixture("{\"data\":7}").client.search("x")).error,
-        )
+        val down = ClevelandFixture("", HttpStatusCode.BadGateway).client.search("x")
+        val garbled = ClevelandFixture("""{"data":7}""").client.search("x")
+
+        assertEquals(GalleryError.Server, assertIs<GalleryResult.Failure>(down).error)
+        assertEquals(GalleryError.Malformed, assertIs<GalleryResult.Failure>(garbled).error)
     }
 
     @Test
     fun blankSearchAsksNothing() = runTest {
         val fixture = ClevelandFixture(page())
 
-        assertEquals(emptyList(), assertIs<GalleryResult.Success<List<Artwork>>>(fixture.client.search(" ")).value)
+        val result = fixture.client.search(" ")
+
+        assertEquals(emptyList(), assertIs<GalleryResult.Success<List<Artwork>>>(result).value)
         assertTrue(fixture.requests.isEmpty())
     }
 }

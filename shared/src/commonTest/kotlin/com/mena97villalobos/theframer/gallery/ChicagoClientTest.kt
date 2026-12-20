@@ -29,7 +29,8 @@ private fun chicagoJson(
     """.trimIndent()
 }
 
-private fun chicagoPage(vararg items: String) = """{"pagination":{"total":${items.size}},"data":[${items.joinToString(",")}]}"""
+private fun chicagoPage(vararg items: String) =
+    """{"pagination":{"total":${items.size}},"data":[${items.joinToString(",")}]}"""
 
 private class ChicagoFixture(body: String, status: HttpStatusCode = HttpStatusCode.OK) {
     val requests = mutableListOf<HttpRequestData>()
@@ -103,7 +104,7 @@ class ChicagoClientTest {
         )
         assertEquals(
             GalleryError.Malformed,
-            assertIs<GalleryResult.Failure>(ChicagoFixture("{\"data\":\"no\"}").client.search("x")).error,
+            assertIs<GalleryResult.Failure>(ChicagoFixture("""{"data":"no"}""").client.search("x")).error,
         )
     }
 
@@ -111,7 +112,9 @@ class ChicagoClientTest {
     fun blankSearchAsksNothing() = runTest {
         val fixture = ChicagoFixture(chicagoPage())
 
-        assertEquals(emptyList(), assertIs<GalleryResult.Success<List<Artwork>>>(fixture.client.search("")).value)
+        val result = fixture.client.search("")
+
+        assertEquals(emptyList(), assertIs<GalleryResult.Success<List<Artwork>>>(result).value)
         assertTrue(fixture.requests.isEmpty())
     }
 }

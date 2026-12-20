@@ -96,14 +96,15 @@ internal data class ClevelandImagesDto(val web: ClevelandImageDto? = null, val p
 internal data class ClevelandImageDto(val url: String = "", val width: String? = null, val height: String? = null)
 
 private fun ClevelandArtworkDto.toFoundOrNull(): Found? {
-    val print = images?.print?.takeIf { it.url.isNotBlank() } ?: return null
-    if (license != "CC0") return null
+    val print = images?.print?.takeIf { it.url.isNotBlank() && license == "CC0" } ?: return null
     val artwork = Artwork(
         source = ArtSource.Cleveland,
         id = accessionNumber.ifBlank { id.toString() },
         title = title.ifBlank { "Untitled" },
         // "Claude Monet (French, 1840–1926)": the name alone, as the other museums give it.
-        artist = creators.firstOrNull()?.description?.substringBefore(" (")?.trim().orEmpty().ifBlank { "Unknown artist" },
+        artist = creators.firstOrNull()?.description?.substringBefore(" (")?.trim()
+            .orEmpty()
+            .ifBlank { "Unknown artist" },
         date = creationDate.orEmpty(),
         medium = technique.orEmpty(),
         dimensions = measurements.orEmpty(),
