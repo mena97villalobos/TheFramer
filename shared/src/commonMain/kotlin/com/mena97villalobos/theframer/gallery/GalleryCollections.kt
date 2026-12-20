@@ -20,6 +20,7 @@ private val collections: Map<ArtSource, ArtCollection> by lazy {
     listOf<ArtCollection>(
         MetClient(sharedHttp),
         ClevelandClient(sharedHttp),
+        RijksmuseumClient(sharedHttp),
         ChicagoClient(sharedHttp),
         SmkClient(sharedHttp),
     ).plus(
