@@ -7,7 +7,8 @@ name: Release
 #
 # Setup it depends on (all made on 2026-12-19):
 #   klave:   theframer/android-keystore (file), theframer/keystore-password, theframer/key-password,
-#            theframer/key-alias; shared/gpr-token. Grants: theframer-release (refs/tags/v*, this file) → theframer/*;
+#            theframer/key-alias; shared/gpr-token; theframer/smithsonian-api-key (the owner's api.data.gov key,
+#            compiled into the app). Grants: theframer-release (refs/tags/v*, this file) → theframer/*;
 #            theframer-packages (this file and ci.yml; main, refs/pull/*, refs/tags/v*) → shared/gpr-user, gpr-token.
 #   appdist: app `theframer` (com.mena97villalobos.theframer), connected to this repository for release.yml on
 #            refs/tags/v*, listed in the group `personal`.
@@ -132,7 +133,7 @@ jobs:
         timeout-minutes: 10
         run: .github/scripts/android-sdk.sh
 
-      # The signing key reaches only the build step: klave-fetch writes the keystore under RUNNER_TEMP (mode
+      # The signing key and the Smithsonian API key reach only the build step: klave-fetch writes the keystore under RUNNER_TEMP (mode
       # 0600) and exports nothing (export: false); the step after the build deletes the file.
       - name: Fetch the signing key from klave
         id: signing
@@ -146,6 +147,7 @@ jobs:
             ANDROID_KEY_PASSWORD=theframer/key-password
             ANDROID_KEY_ALIAS=theframer/key-alias
             file:ANDROID_KEYSTORE_PATH=theframer/android-keystore
+            SMITHSONIAN_API_KEY=theframer/smithsonian-api-key
 
       # One worker and a 1.5 GB heap: release builds were killed for memory on the shared NAS (nfc-routines, 2026-12-15).
       - name: Build the signed release APK
@@ -160,6 +162,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ fromJSON(steps.signing.outputs.values).ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_PASSWORD: ${{ fromJSON(steps.signing.outputs.values).ANDROID_KEY_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ fromJSON(steps.signing.outputs.values).ANDROID_KEY_ALIAS }}
+          SMITHSONIAN_API_KEY: ${{ fromJSON(steps.signing.outputs.values).SMITHSONIAN_API_KEY }}
         run: |
           set -euo pipefail
           ./gradlew --console=plain --no-daemon --max-workers=1 \

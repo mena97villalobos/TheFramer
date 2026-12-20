@@ -6,9 +6,21 @@ package com.mena97villalobos.theframer.gallery
  */
 private val sharedHttp by lazy { createGalleryHttpClient() }
 
+private var smithsonianApiKey: String = ""
+
+/**
+ * Sets what the gallery needs from the app before its first use: the Smithsonian Open Access key (api.data.gov).
+ * Blank leaves the Smithsonian out of the picker.
+ */
+fun configureGallery(smithsonianApiKey: String) {
+    com.mena97villalobos.theframer.gallery.smithsonianApiKey = smithsonianApiKey
+}
+
 private val collections: Map<ArtSource, ArtCollection> by lazy {
     listOf<ArtCollection>(
         MetClient(sharedHttp),
+        ClevelandClient(sharedHttp),
+        ChicagoClient(sharedHttp),
     ).associateBy { it.source }
 }
 

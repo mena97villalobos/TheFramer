@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.mena97villalobos.theframer.core.AndroidAppContext
+import com.mena97villalobos.theframer.gallery.configureGallery
 import com.mena97villalobos.theframer.ui.App
 
 class MainActivity : ComponentActivity() {
@@ -13,6 +14,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         AndroidAppContext.init(applicationContext)
+        configureGallery(smithsonianApiKey = BuildConfig.SMITHSONIAN_API_KEY)
         setContent { App() }
     }
 

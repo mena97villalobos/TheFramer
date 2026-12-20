@@ -40,6 +40,16 @@ val releaseSigningProblem: String? = run {
     }
 }
 
+// The Smithsonian Open Access API key (api.data.gov), compiled into the app: a release reads it from the
+// SMITHSONIAN_API_KEY environment variable (klave, theframer/smithsonian-api-key) or -PsmithsonianApiKey=…, and FAILS
+// without it (verifyReleaseKeys below). Debug builds fall back to api.data.gov's public, rate-limited DEMO_KEY.
+val smithsonianApiKey: String? = (
+    providers.gradleProperty("smithsonianApiKey").orNull ?: providers.environmentVariable("SMITHSONIAN_API_KEY").orNull
+    )?.takeIf { it.isNotBlank() }
+check(smithsonianApiKey == null || smithsonianApiKey.all { it.isLetterOrDigit() }) {
+    "The Smithsonian API key must be letters and digits only."
+}
+
 android {
     namespace = "com.mena97villalobos.theframer"
     // compileSdk, targetSdk, minSdk (platform.android.minSdk) and the Java level come from the platform.
@@ -49,6 +59,10 @@ android {
         // A release passes both: -PappVersionCode=… -PappVersionName=….
         versionCode = providers.gradleProperty("appVersionCode").orNull?.toIntOrNull() ?: 1
         versionName = providers.gradleProperty("appVersionName").orNull ?: "0.0.0-dev"
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     signingConfigs {
@@ -63,7 +77,11 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            buildConfigField("String", "SMITHSONIAN_API_KEY", "\"${smithsonianApiKey ?: "DEMO_KEY"}\"")
+        }
         getByName("release") {
+            buildConfigField("String", "SMITHSONIAN_API_KEY", "\"${smithsonianApiKey.orEmpty()}\"")
             signingConfig = signingConfigs.findByName("release")
                 ?: if (allowDebugSignedRelease) signingConfigs.getByName("debug") else null
         }
@@ -89,7 +107,19 @@ val verifyReleaseSigning = tasks.register("verifyReleaseSigning") {
         }
     }
 }
-tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(verifyReleaseSigning) }
+val verifyReleaseKeys = tasks.register("verifyReleaseKeys") {
+    description = "Fails unless the Smithsonian API key is set (or -PallowDebugSignedRelease=true, for local checks)."
+    val missing = smithsonianApiKey == null && !allowDebugSignedRelease
+    doLast {
+        if (missing) {
+            throw GradleException(
+                "The Smithsonian API key is not set. Set SMITHSONIAN_API_KEY (the release workflow fetches it from " +
+                    "klave as theframer/smithsonian-api-key) or -PsmithsonianApiKey=….",
+            )
+        }
+    }
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(verifyReleaseSigning, verifyReleaseKeys) }
 
 dependencies {
     implementation(project(":shared"))
