@@ -311,6 +311,23 @@ class TvLibraryFlowTest {
     }
 
     @Test
+    fun aBatchSendsAPictureAgainUnlessTheListNamesIt() = runBlocking {
+        platform.exports = listOf(KeptExport("/one.jpg", savedAtMillis = 1_000))
+        connect()
+        controller.batch.loadExports()
+        controller.batch.state.await { it.exports.size == 1 }
+        // Nobody shows it afterwards, so nobody would notice that "Sent" was not true.
+        listOf(null, "", "no list").forEachIndexed { before, list ->
+            tv.library.photos.clear()
+            tv.behaviour = tv.behaviour.copy(contentListText = list)
+            controller.batch.toggle("/one.jpg")
+            controller.batch.sendSelected()
+            controller.batch.state.await { state -> state.progress == null && state.notice != null }
+            assertEquals(before + 1, tv.uploads.size, "list: $list")
+        }
+    }
+
+    @Test
     fun sendSeveralSaysWhenTheTvKeptOneOutOfTheSlideshow() = runBlocking {
         tv.behaviour = tv.behaviour.copy(applyFavourites = false)
         platform.exports = listOf(KeptExport("/one.jpg", savedAtMillis = 1_000))

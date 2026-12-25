@@ -27,7 +27,13 @@ internal sealed class FrameTvException(message: String) : Exception(message) {
     class NoReply(val request: String) : FrameTvException("The TV did not answer $request")
 
     /** An `error` event for one of our requests, with the TV's string `error_code`. */
-    class TvError(val request: String, val code: String) : FrameTvException("The TV refused $request (code $code)")
+    class TvError(val request: String, val code: String) : FrameTvException("The TV refused $request (code $code)") {
+        /** The TV does not have the picture that was asked for. */
+        val meansMissing: Boolean get() = code.trim() == "-4"
+
+        /** The TV has no time for the request just now. */
+        val meansBusy: Boolean get() = code.trim() == "-10"
+    }
 
     /** Every byte of the picture was sent, but the TV neither confirmed it nor lists it. */
     class UploadNotConfirmed : FrameTvException("The TV did not confirm the picture")

@@ -174,6 +174,49 @@ class TvLinkTest {
     }
 
     @Test
+    fun aPictureTheTvListsButWillNotShowIsNeverSentTwice() = runBlocking {
+        // Busy, a general failure, no permission: none of them says that the picture is gone.
+        for (code in listOf("-10", "-1", "-2")) {
+            tv.behaviour = tv.behaviour.copy(refuseSelectOf = setOf("MY_F0049"), refuseSelectWith = code)
+            repeat(3) { assertTrue(assertIs<TvOutcome.Failed>(deliver()).onTv, code) }
+            assertEquals(1, tv.uploads.size, code)
+        }
+        // This one does, whatever the list says.
+        tv.behaviour = tv.behaviour.copy(refuseSelectWith = "-4")
+        assertEquals(TvOutcome.Shown, deliver())
+        assertEquals(2, tv.uploads.size)
+    }
+
+    @Test
+    fun withoutAReadableListOnlyABusyTvIsSentNothing() = runBlocking {
+        deliver()
+        tv.behaviour = tv.behaviour.copy(
+            contentListText = "no list",
+            refuseSelectOf = setOf("MY_F0049"),
+            refuseSelectWith = "-10",
+        )
+        assertTrue(assertIs<TvOutcome.Failed>(deliver()).onTv)
+        assertEquals(1, tv.uploads.size)
+        // The code this TV has for a missing picture was never seen, so any other one may mean that.
+        tv.behaviour = tv.behaviour.copy(refuseSelectWith = "-1")
+        assertEquals(TvOutcome.Shown, deliver())
+        assertEquals(2, tv.uploads.size)
+    }
+
+    @Test
+    fun aBlankListDoesNotSayThatAPictureIsGone() = runBlocking {
+        deliver()
+        tv.behaviour = tv.behaviour.copy(contentListText = "")
+        assertEquals(TvOutcome.Shown, deliver())
+        assertEquals(1, tv.uploads.size)
+        assertEquals(listOf("MY_F0049", "MY_F0049"), tv.selected)
+        // An empty list does.
+        tv.behaviour = tv.behaviour.copy(contentListText = "[]")
+        assertEquals(TvOutcome.Shown, deliver())
+        assertEquals(2, tv.uploads.size)
+    }
+
+    @Test
     fun aConnectionThatDroppedWhileIdleIsOpenedAgain() = runBlocking {
         deliver()
         tv.dropArtChannels()

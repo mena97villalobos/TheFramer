@@ -89,7 +89,7 @@ internal class TvBatchSendController(
         report(null)
         return access.withSession(ConnectMode.Quiet) { connection ->
             val picture = OutgoingPicture(export.path, export.title, export.artist)
-            val placed = sender.place(connection, picture, report)
+            val placed = sender.place(connection, picture, toShow = false, report)
             // A refused or silent favourite must not undo the upload, so its failure is not passed on.
             if (addToSlideshow) runCatchingTv { connection.session.setFavourite(placed.contentId, favourite = true) }
             placed.contentId

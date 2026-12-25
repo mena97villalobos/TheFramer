@@ -96,6 +96,7 @@ class FakeFrameTv(
         val contentListText: String? = null,
         val answerThumbnails: Boolean = true,
         val refuseSelectOf: Set<String> = emptySet(),
+        val refuseSelectWith: String = "-4",
         /** Refuses to show an upload before its `image_added` went out: the TV does not know the id until then. */
         val refuseEarlySelect: Boolean = false,
         /** Whether the TV has brightness and colour tone for art, and whether it does what it is told with them. */
@@ -381,7 +382,7 @@ class FakeFrameTv(
                 selected += contentId
                 val early = behaviour.refuseEarlySelect && contentId !in announced
                 if (early || contentId in behaviour.refuseSelectOf) {
-                    sendError(requestId, "-4", dataText)
+                    sendError(requestId, behaviour.refuseSelectWith, dataText)
                 } else if (behaviour.answerSelect) {
                     sendD2d(
                         buildJsonObject {
