@@ -111,6 +111,13 @@ class TvLinkTest {
     }
 
     @Test
+    fun theTvIsAskedToShowThePictureOnlyOnceItKnowsIt() = runBlocking {
+        tv.behaviour = tv.behaviour.copy(refuseEarlySelect = true, imageAddedDelayMillis = 400)
+        assertEquals(TvOutcome.Shown, deliver())
+        assertEquals(1, tv.uploads.size)
+    }
+
+    @Test
     fun aSecondPictureUsesTheOpenConnection() = runBlocking {
         deliver()
         val steps = CopyOnWriteArrayList<TvStep>()
