@@ -24,8 +24,9 @@ can be added later (see `CLAUDE.md`).
   TheFramer from any app. A picture the app made can be shared, saved to Photos (in the album TheFramer) or deleted.
 - **Gallery.** Paintings, drawings and prints, photographs, space, and maps. It asks every collection of a kind at once
   and shows works as they arrive. One search asks them all; a sheet picks a single collection. An artwork opens as the
-  TV will show it, with a switch to the whole picture, a star to save it, and the museum's facts under Details. The
-  credit, with its licence, travels with the picture the app makes.
+  TV will show it, with a switch to the whole picture, a star to save it, more by the same artist, a menu that saves a
+  copy to Photos or shares it, and the museum's facts under Details. The credit, with its licence, travels with the
+  picture the app makes.
 - **On the TV.** The TV's screen connects by itself to the TV you used last and lists the pictures in its My Photos.
   Tap one to show it, add it to My picks or delete it; touch and hold, or Select, to choose several. Every delete asks
   first. Add pictures takes a photo, something from the gallery, or several of the kept pictures in one go.
