@@ -1,12 +1,10 @@
 package com.mena97villalobos.theframer.fit
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -23,18 +21,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import com.mena97villalobos.designsystem.component.EmptyState
-import com.mena97villalobos.designsystem.component.LoadingSpinner
 import com.mena97villalobos.designsystem.component.ScreenScaffold
-import com.mena97villalobos.designsystem.component.SectionBlurb
 import com.mena97villalobos.designsystem.component.TopBar
 import com.mena97villalobos.designsystem.component.TopBarNavigation
 import com.mena97villalobos.designsystem.icons.DesignIcons
-import com.mena97villalobos.designsystem.tokens.DesignIconSize
-import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.theframer.core.ArtworkCredit
 import com.mena97villalobos.theframer.core.ExportedImage
 import com.mena97villalobos.theframer.core.ImageSource
-import com.mena97villalobos.theframer.tv.TvLink
+import com.mena97villalobos.theframer.kit.BusyMessage
 import kotlinx.coroutines.launch
 
 /** The largest share of the screen height the crop frame may take, so the buttons stay reachable in landscape. */
@@ -56,7 +50,6 @@ private sealed interface LoadPhase {
 fun FitEditorScreen(
     source: ImageSource,
     exports: ExportLibrary,
-    tv: TvLink,
     onBack: () -> Unit,
     onSendToTv: (ExportedImage) -> Unit,
     modifier: Modifier = Modifier,
@@ -196,21 +189,6 @@ private fun FitWorkspace(
                     },
                 )
             }
-        }
-    }
-}
-
-/** A spinner with a short line under it, centred in the space it is given. */
-@Composable
-internal fun BusyMessage(text: String, modifier: Modifier = Modifier) {
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        Column(
-            modifier = Modifier.padding(DesignSpace.s16),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(DesignSpace.s12),
-        ) {
-            LoadingSpinner(contentDescription = null, size = DesignIconSize.bar)
-            SectionBlurb(text = text, modifier = Modifier.fillMaxWidth())
         }
     }
 }

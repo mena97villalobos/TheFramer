@@ -39,11 +39,10 @@ import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.designsystem.tokens.DesignTypeScale
 import com.mena97villalobos.theframer.core.ArtworkCredit
 import com.mena97villalobos.theframer.core.FramePanel
+import com.mena97villalobos.theframer.kit.BusyMessage
+import com.mena97villalobos.theframer.kit.PANEL_ASPECT
 import kotlin.math.ceil
 import kotlin.math.floor
-
-/** The panel's width over its height, for aspect-locked frames. */
-internal const val PANEL_ASPECT = FramePanel.WIDTH.toFloat() / FramePanel.HEIGHT
 
 /** "3840 × 2160", the panel size as the UI writes it. */
 internal val PANEL_SIZE_LABEL = sizeLabel(FramePanel.WIDTH, FramePanel.HEIGHT)

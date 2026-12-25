@@ -10,11 +10,13 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -46,39 +48,47 @@ class TvLinkTest {
         tv.close()
     }
 
-    private suspend fun awaitEnd(): TvDelivery = withTimeout(AWAIT_MILLIS) {
-        link.delivery.first { it is TvDelivery.Done || it is TvDelivery.Failed }
-    }
+    private suspend fun deliver(steps: MutableList<TvStep> = mutableListOf()): TvOutcome =
+        withTimeout(AWAIT_MILLIS) { link.deliver(image) { steps += it } }
 
     @Test
     fun connectsToTheKnownTvUploadsAndShows() = runBlocking {
         platform.tokens.last = RememberedTv("127.0.0.1", plain = true)
-        link.sendAndShow(image)
-        assertIs<TvDelivery.Done>(awaitEnd())
+        val steps = CopyOnWriteArrayList<TvStep>()
+        // The fake never answers select_image, as some TVs do not.
+        assertEquals(TvOutcome.Unconfirmed, deliver(steps))
         assertContentEquals(jpeg, tv.uploads.single().bytes)
         assertEquals(listOf("MY_F0049"), tv.selected)
+        assertIs<TvStep.Connecting>(steps.first())
+        assertEquals(TvStep.Showing, steps.last())
         val status = withTimeout(AWAIT_MILLIS) { link.status.first { it is TvLinkStatus.Ready } }
         assertEquals(TvLinkStatus.Ready("Fake Frame"), status)
     }
 
     @Test
-    fun withoutAKnownTvItSaysToConnectFirst() = runBlocking {
+    fun aSecondPictureUsesTheOpenConnection() = runBlocking {
+        platform.tokens.last = RememberedTv("127.0.0.1", plain = true)
+        deliver()
+        val steps = CopyOnWriteArrayList<TvStep>()
+        deliver(steps)
+        assertEquals(2, tv.uploads.size)
+        assertTrue(steps.none { it is TvStep.Connecting }, "$steps")
+    }
+
+    @Test
+    fun withoutAKnownTvItSaysSo() = runBlocking {
         assertEquals(TvLinkStatus.None, link.status.value)
-        link.sendAndShow(image)
-        val failed = assertIs<TvDelivery.Failed>(awaitEnd())
-        assertTrue("Connect" in failed.message, failed.message)
+        assertEquals(TvOutcome.NoTv, deliver())
         assertTrue(tv.uploads.isEmpty())
     }
 
     @Test
-    fun aRefusedPairingIsTheDeliverysFailure() = runBlocking {
+    fun aPairingNobodyAllowedIsAReadableFailure() = runBlocking<Unit> {
         tv.behaviour = tv.behaviour.copy(pairing = FakeFrameTv.Pairing.TimeOut)
         platform.tokens.last = RememberedTv("127.0.0.1", plain = true)
-        link.sendAndShow(image)
-        val failed = assertIs<TvDelivery.Failed>(awaitEnd())
+        val failed = assertIs<TvOutcome.Failed>(deliver())
         assertTrue("Allow" in failed.message, failed.message)
+        assertFalse(failed.onTv)
         assertIs<TvLinkStatus.Away>(link.status.value)
-        link.dismissDelivery()
-        assertEquals(TvDelivery.Idle, link.delivery.value)
     }
 }

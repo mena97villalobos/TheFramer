@@ -9,6 +9,8 @@ import com.mena97villalobos.theframer.core.createTextStore
 import com.mena97villalobos.theframer.fit.ExportLibrary
 import com.mena97villalobos.theframer.fit.createExportFiles
 import com.mena97villalobos.theframer.gallery.SavedArtworks
+import com.mena97villalobos.theframer.kit.Toasts
+import com.mena97villalobos.theframer.send.SendController
 import com.mena97villalobos.theframer.tv.ControllerTvLink
 import com.mena97villalobos.theframer.tv.TvController
 import com.mena97villalobos.theframer.tv.TvLink
@@ -24,8 +26,12 @@ internal class AppServices(
     val tvController: TvController,
     /** The same connection, for the screens that only send to it or say how it stands. */
     val tv: TvLink,
+    /** Puts a picture on the TV in one step; its sheet is drawn over every screen. */
+    val send: SendController,
     val saved: SavedArtworks,
     val exports: ExportLibrary,
+    /** Short messages that outlive the screen that sent them. */
+    val toasts: Toasts,
 )
 
 @Composable
@@ -34,11 +40,14 @@ internal fun rememberAppServices(): AppServices {
     val services = remember {
         val platform = createTvPlatform()
         val controller = TvController(platform, scope)
+        val link = ControllerTvLink(controller, platform, scope)
         AppServices(
             tvController = controller,
-            tv = ControllerTvLink(controller, platform, scope),
+            tv = link,
+            send = SendController(link, scope),
             saved = SavedArtworks(createTextStore("saved-artworks"), scope),
             exports = ExportLibrary(createExportFiles(), scope),
+            toasts = Toasts(scope),
         )
     }
     DisposableEffect(services) {

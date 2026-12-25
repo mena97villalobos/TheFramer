@@ -1,7 +1,6 @@
 package com.mena97villalobos.theframer.tv
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,7 +10,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -37,10 +35,6 @@ import com.mena97villalobos.designsystem.component.TopBarNavigation
 import com.mena97villalobos.designsystem.icons.DesignIcons
 import com.mena97villalobos.designsystem.input.DesignTextField
 import com.mena97villalobos.designsystem.input.FormField
-import com.mena97villalobos.designsystem.overlay.LocalOverlayHost
-import com.mena97villalobos.designsystem.overlay.OverlayHost
-import com.mena97villalobos.designsystem.overlay.OverlayHostContent
-import com.mena97villalobos.designsystem.overlay.inertBehindOverlays
 import com.mena97villalobos.designsystem.settings.SettingsGroup
 import com.mena97villalobos.designsystem.settings.SettingsSwitchRow
 import com.mena97villalobos.designsystem.theme.LocalDesignColors
@@ -48,7 +42,6 @@ import com.mena97villalobos.designsystem.theme.StatusTone
 import com.mena97villalobos.designsystem.theme.sansStyle
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.designsystem.tokens.DesignTypeScale
-import com.mena97villalobos.theframer.core.ExportedImage
 
 private const val DISCLAIMER =
     "Sending art uses Samsung's undocumented local API. It works on a 2026 Frame (art API 6.0.0.0) and, by the " +
@@ -61,46 +54,31 @@ private const val DEVELOPER_TOGGLE_HELP =
 
 private const val PAIRING_HINT = "Press Allow on your TV now. It waits about 30 seconds."
 
-/** Find and pair the Frame, then upload [image] to art mode and show it. [controller] is the app's one connection. */
+/** Find and pair the Frame, and look after the pictures on it. [controller] is the app's one connection. */
 @Composable
-internal fun TvScreen(
-    controller: TvController,
-    image: ExportedImage?,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+internal fun TvScreen(controller: TvController, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val state by controller.state.collectAsState()
     val access = rememberLocalNetworkAccess()
     // Debug builds never search on their own: on an emulator the search could leave through the host's network.
     // Release builds search on open only when local network access is already granted, so no prompt pops up unasked.
     LaunchedEffect(controller) { if (!state.developerOptionsAvailable && access.granted) controller.search() }
     val actions = remember(controller, access) { TvActions(controller, access) }
-    val overlays = remember { OverlayHost() }
-    CompositionLocalProvider(LocalOverlayHost provides overlays) {
-        ScreenScaffold(
-            modifier = modifier,
-            keyboardAware = true,
-            topBar = { TopBar(title = "Send to TV", navigation = TopBarNavigation(DesignIcons.Back, "Back", onBack)) },
+    ScreenScaffold(
+        modifier = modifier,
+        keyboardAware = true,
+        topBar = { TopBar(title = "Your TV", navigation = TopBarNavigation(DesignIcons.Back, "Back", onBack)) },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(DesignSpace.s16),
+            verticalArrangement = Arrangement.spacedBy(DesignSpace.s16),
         ) {
-            Box(Modifier.fillMaxSize()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .inertBehindOverlays(overlays)
-                        .verticalScroll(rememberScrollState())
-                        .padding(DesignSpace.s16),
-                    verticalArrangement = Arrangement.spacedBy(DesignSpace.s16),
-                ) {
-                    TvScreenContent(image, state, controller, actions)
-                }
-                OverlayHostContent(overlays)
-            }
+            TvScreenContent(state, controller, actions)
         }
     }
 }
 
 @Composable
-private fun TvScreenContent(image: ExportedImage?, state: TvUiState, controller: TvController, actions: TvActions) {
+private fun TvScreenContent(state: TvUiState, controller: TvController, actions: TvActions) {
     InfoBanner(tone = StatusTone.Info, icon = DesignIcons.Info, text = DISCLAIMER)
     val connected = state.connection as? ConnectionState.Connected
     if (connected == null) {
@@ -109,8 +87,6 @@ private fun TvScreenContent(image: ExportedImage?, state: TvUiState, controller:
         ConnectedSection(connected)
     }
     ConnectionStatus(state.connection)
-    if (image != null && connected != null) SendSection(image, state.send, controller)
-    if (image != null && connected == null) ImagePreview(image)
     if (connected != null) ConnectedLibrary(controller)
     ForgetButton(state, controller)
 }

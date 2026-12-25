@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -23,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
+import com.mena97villalobos.designsystem.button.GhostIconButton
 import com.mena97villalobos.designsystem.chip.FilterRail
 import com.mena97villalobos.designsystem.chip.FilterRailItem
 import com.mena97villalobos.designsystem.component.EmptyState
@@ -35,15 +35,10 @@ import com.mena97villalobos.designsystem.component.TopBar
 import com.mena97villalobos.designsystem.component.TopBarNavigation
 import com.mena97villalobos.designsystem.icons.DesignIcons
 import com.mena97villalobos.designsystem.input.SearchField
-import com.mena97villalobos.designsystem.overlay.LocalOverlayHost
-import com.mena97villalobos.designsystem.overlay.OverlayHost
-import com.mena97villalobos.designsystem.overlay.OverlayHostContent
-import com.mena97villalobos.designsystem.overlay.inertBehindOverlays
 import com.mena97villalobos.designsystem.settings.Segment
 import com.mena97villalobos.designsystem.settings.SegmentedPicker
 import com.mena97villalobos.designsystem.theme.StatusTone
 import com.mena97villalobos.designsystem.tokens.DesignSpace
-import com.mena97villalobos.theframer.core.ImageSource
 
 private val GalleryRequestSaver = listSaver<GalleryRequest, Any>(
     save = { listOf(it.source.name, it.query, it.attempt) },
@@ -55,90 +50,82 @@ private val GalleryRequestSaver = listSaver<GalleryRequest, Any>(
 private const val GRID_TILE_FACTOR = 4
 private val GridMinTileWidth = DesignSpace.s40 * GRID_TILE_FACTOR
 
-/** Browse free-to-use paintings, photographs and illustrations; [onPick] opens the chosen one in the fit editor. */
+/** Browse free-to-use paintings, photographs and illustrations; [onOpen] opens the chosen one. */
 @Composable
 fun GalleryScreen(
-    saved: SavedArtworks,
+    onOpen: (Artwork) -> Unit,
+    onOpenSavedList: () -> Unit,
     onBack: () -> Unit,
-    onPick: (ImageSource) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val sources = remember { availableSources() }
     val kinds = remember { availableKinds().map { Segment(it, it.label) } }
-    val overlays = remember { OverlayHost() }
     var field by rememberSaveable { mutableStateOf("") }
     var request by rememberSaveable(stateSaver = GalleryRequestSaver) { mutableStateOf(GalleryRequest()) }
-    var selected by remember { mutableStateOf<Artwork?>(null) }
     val kind = request.source.kind
     val content by produceState<GalleryContent>(GalleryContent.Loading, request) {
         value = GalleryContent.Loading
         value = collectionFor(request.source).load(request)
     }
 
-    CompositionLocalProvider(LocalOverlayHost provides overlays) {
-        ScreenScaffold(
-            modifier = modifier,
-            topBar = {
-                TopBar(title = kind.title, navigation = TopBarNavigation(DesignIcons.Back, "Back", onBack))
-            },
-        ) {
-            Box(Modifier.fillMaxSize()) {
+    ScreenScaffold(
+        modifier = modifier,
+        topBar = {
+            TopBar(
+                title = kind.title,
+                navigation = TopBarNavigation(DesignIcons.Back, "Back", onBack),
+                actions = { GhostIconButton(DesignIcons.Star, "Saved pictures", onOpenSavedList) },
+            )
+        },
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(DesignSpace.s8),
+            ) {
                 Column(
-                    modifier = Modifier.fillMaxSize().inertBehindOverlays(overlays),
+                    modifier = Modifier.padding(horizontal = DesignSpace.s16),
                     verticalArrangement = Arrangement.spacedBy(DesignSpace.s8),
                 ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = DesignSpace.s16),
-                        verticalArrangement = Arrangement.spacedBy(DesignSpace.s8),
-                    ) {
-                        SegmentedPicker(
-                            segments = kinds,
-                            selected = kind,
-                            // A new kind opens at its first source and keeps the search term.
-                            onSelect = { picked ->
-                                if (picked != kind) {
-                                    request = GalleryRequest(sources.first { it.kind == picked }, request.query)
-                                }
-                            },
-                        )
-                        FilterRail(
-                            items = sources.filter { it.kind == kind }
-                                .map { FilterRailItem(key = it.name, label = it.label) },
-                            selectedKey = request.source.name,
-                            // Switching museum keeps the search term, so the same search runs in the next one.
-                            onSelect = { key -> request = GalleryRequest(ArtSource.valueOf(key), request.query) },
-                        )
-                        SectionBlurb(text = "${kind.label} from ${request.source.creditName}", subdued = true)
-                        SearchField(
-                            value = field,
-                            onValueChange = {
-                                field = it
-                                if (it.isBlank() && request.query.isNotBlank()) request = GalleryRequest(request.source)
-                            },
-                            fieldName = "Search ${kind.label.lowercase()}",
-                            clearLabel = "Clear search",
-                            placeholder = "Search ${request.source.label}",
-                            onSearch = {
-                                request = request.copy(query = field.trim(), attempt = request.attempt + 1)
-                            },
-                        )
-                    }
-                    GalleryBody(
-                        content = content,
-                        source = request.source,
-                        searching = request.query.isNotBlank(),
-                        onOpen = { selected = it },
-                        onRetry = { request = request.copy(attempt = request.attempt + 1) },
+                    SegmentedPicker(
+                        segments = kinds,
+                        selected = kind,
+                        // A new kind opens at its first source and keeps the search term.
+                        onSelect = { picked ->
+                            if (picked != kind) {
+                                request = GalleryRequest(sources.first { it.kind == picked }, request.query)
+                            }
+                        },
+                    )
+                    FilterRail(
+                        items = sources.filter { it.kind == kind }
+                            .map { FilterRailItem(key = it.name, label = it.label) },
+                        selectedKey = request.source.name,
+                        // Switching museum keeps the search term, so the same search runs in the next one.
+                        onSelect = { key -> request = GalleryRequest(ArtSource.valueOf(key), request.query) },
+                    )
+                    SectionBlurb(text = "${kind.label} from ${request.source.creditName}", subdued = true)
+                    SearchField(
+                        value = field,
+                        onValueChange = {
+                            field = it
+                            if (it.isBlank() && request.query.isNotBlank()) request = GalleryRequest(request.source)
+                        },
+                        fieldName = "Search ${kind.label.lowercase()}",
+                        clearLabel = "Clear search",
+                        placeholder = "Search ${request.source.label}",
+                        onSearch = {
+                            request = request.copy(query = field.trim(), attempt = request.attempt + 1)
+                        },
                     )
                 }
-                selected?.let { artwork ->
-                    ArtworkSheet(
-                        artwork = artwork,
-                        onDismiss = { selected = null },
-                        onFit = { onPick(artwork.toImageSource()) },
-                    )
-                }
-                OverlayHostContent(overlays)
+                GalleryBody(
+                    content = content,
+                    source = request.source,
+                    searching = request.query.isNotBlank(),
+                    onOpen = onOpen,
+                    onRetry = { request = request.copy(attempt = request.attempt + 1) },
+                )
             }
         }
     }

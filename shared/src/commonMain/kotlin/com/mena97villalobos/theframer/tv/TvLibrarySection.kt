@@ -38,7 +38,7 @@ import com.mena97villalobos.designsystem.theme.StatusTone
 import com.mena97villalobos.designsystem.tokens.DesignIconSize
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.theframer.core.FramePanel
-import com.mena97villalobos.theframer.gallery.SheetHeader
+import com.mena97villalobos.theframer.kit.SheetHeader
 
 private const val TILES_PER_ROW = 2
 private const val PANEL_RATIO = FramePanel.WIDTH.toFloat() / FramePanel.HEIGHT

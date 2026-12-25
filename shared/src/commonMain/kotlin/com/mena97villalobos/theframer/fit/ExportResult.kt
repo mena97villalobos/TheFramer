@@ -25,6 +25,8 @@ import com.mena97villalobos.designsystem.icons.DesignIcons
 import com.mena97villalobos.designsystem.theme.StatusTone
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.theframer.core.ExportedImage
+import com.mena97villalobos.theframer.kit.BusyMessage
+import com.mena97villalobos.theframer.kit.PANEL_ASPECT
 
 /** The exported JPEG, its size, and what to do with it next. */
 @Composable
