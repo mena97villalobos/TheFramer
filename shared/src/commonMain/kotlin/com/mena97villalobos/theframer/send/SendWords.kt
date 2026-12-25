@@ -5,6 +5,7 @@ import com.mena97villalobos.theframer.tv.TvLinkStatus
 import com.mena97villalobos.theframer.tv.TvOutcome
 import com.mena97villalobos.theframer.tv.TvPresence
 import com.mena97villalobos.theframer.tv.TvStep
+import com.mena97villalobos.theframer.tv.UNNAMED_TV
 
 private const val PERCENT = 100
 
@@ -53,7 +54,8 @@ internal val TvLinkStatus.tvName: String?
 
 /** What the sheet says about [progress]. [reachable] is false when the phone keeps the app off the local network. */
 internal fun sendMoment(progress: SendProgress, tv: TvLinkStatus, reachable: Boolean = true): SendMoment {
-    val name = tv.tvName ?: "the TV"
+    // The stand-in for a TV without a name of its own is no name in the middle of a sentence.
+    val name = tv.tvName?.takeIf { it != UNNAMED_TV } ?: "your TV"
     return when (val stage = progress.stage) {
         SendStage.Preparing -> SendMoment("Sending to $name", "Getting the picture", STEP_PREPARE)
 

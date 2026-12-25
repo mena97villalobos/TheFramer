@@ -4,6 +4,7 @@ import com.mena97villalobos.theframer.tv.TvLinkStatus
 import com.mena97villalobos.theframer.tv.TvOutcome
 import com.mena97villalobos.theframer.tv.TvPresence
 import com.mena97villalobos.theframer.tv.TvStep
+import com.mena97villalobos.theframer.tv.UNNAMED_TV
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -22,7 +23,8 @@ class SendWordsTest {
     @Test
     fun theTitleNamesTheTvAsSoonAsThereIsOne() {
         assertEquals("Sending to Living room Frame", moment(SendStage.Preparing).title)
-        assertEquals("Sending to the TV", moment(SendStage.Preparing, TvLinkStatus.None).title)
+        assertEquals("Sending to your TV", moment(SendStage.Preparing, TvLinkStatus.None).title)
+        assertEquals("Sending to your TV", moment(SendStage.Preparing, TvLinkStatus.Away(UNNAMED_TV)).title)
         val away = TvLinkStatus.Away("Living room Frame")
         assertEquals("Sending to Living room Frame", moment(SendStage.OnTheWay(TvStep.Connecting(false)), away).title)
     }
