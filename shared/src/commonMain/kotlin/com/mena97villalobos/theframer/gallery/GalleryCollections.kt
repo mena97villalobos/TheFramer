@@ -41,6 +41,7 @@ private fun moreCollections(): List<ArtCollection> = listOf(
         bundledWorks(ESA_LIST, ::esaPicture),
         AstronomyArchive.webb(galleryHttp)::search,
     ),
+    BundledCollection(ArtSource.NasaEarth, bundledWorks(EARTH_LIST, ::earthPicture), NasaEarth(galleryHttp)::search),
     BundledCollection(ArtSource.LocPhotographs, bundledWorks(CONGRESS_PHOTOGRAPHS_LIST, ::congressPhotograph)),
     BundledCollection(ArtSource.LocMaps, bundledWorks(CONGRESS_MAPS_LIST, ::congressMap)),
 )

@@ -22,6 +22,7 @@ class BundledListsTest {
         FINNISH_PAINTINGS_LIST to ::finnishPainting,
         ESO_LIST to ::esoPicture,
         ESA_LIST to ::esaPicture,
+        EARTH_LIST to ::earthPicture,
         CONGRESS_PHOTOGRAPHS_LIST to ::congressPhotograph,
         CONGRESS_MAPS_LIST to ::congressMap,
     )
