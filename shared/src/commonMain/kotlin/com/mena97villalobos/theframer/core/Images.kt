@@ -46,12 +46,13 @@ data class ExportedImage(
 internal const val OWN_PHOTO_TITLE = "Your photo"
 
 /**
- * [title] as the app shows it: museums put a title they gave themselves in square brackets ("[Landscape]"). The credit
- * keeps the museum's exact words.
+ * [title] as the app shows it: museums put a title they gave themselves in square brackets ("[Landscape]"), and NASA
+ * writes two hyphens for a pause ("Seagull Nebula -- Running Chicken"). The credit keeps the source's exact words.
  */
 internal fun shownTitle(title: String): String {
     val inner = title.trim().removeSurrounding("[", "]")
-    return if (inner.isBlank() || '[' in inner || ']' in inner) title else inner
+    val clean = if (inner.isBlank() || '[' in inner || ']' in inner) title else inner
+    return clean.replace(" -- ", ": ")
 }
 
 /** [title] in the middle of a sentence, where the stand-in for an untitled photo is not a name. */
