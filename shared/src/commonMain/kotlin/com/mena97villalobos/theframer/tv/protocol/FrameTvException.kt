@@ -38,6 +38,9 @@ internal sealed class FrameTvException(message: String) : Exception(message) {
     /** Every byte of the picture was sent, but the TV neither confirmed it nor lists it. */
     class UploadNotConfirmed : FrameTvException("The TV did not confirm the picture")
 
+    /** Somebody stopped connecting, or forgot the TV, before there was a connection. */
+    class CalledOff : FrameTvException("Connecting to the TV was stopped")
+
     /** The connection dropped in the middle of a request. */
     class ConnectionLost : FrameTvException("The connection to the TV dropped")
 

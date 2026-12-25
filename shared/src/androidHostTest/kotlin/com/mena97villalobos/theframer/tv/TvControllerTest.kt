@@ -2,6 +2,7 @@ package com.mena97villalobos.theframer.tv
 
 import com.mena97villalobos.theframer.tv.fake.FakeFrameTv
 import com.mena97villalobos.theframer.tv.protocol.TvEndpoint
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -351,6 +352,48 @@ class TvControllerTest {
         controller.awaitState { it.connection is ConnectionState.Connected }
         assertEquals(HOST, release.tokens.last?.host)
         assertEquals(1, release.searches.get())
+        controller.close()
+    }
+
+    /** A phone whose TV is not at its address any more; the search for it lasts until [searchEnds]. */
+    private suspend fun phoneWithoutItsTv(searchEnds: CompletableDeferred<Unit>): TestPlatform {
+        val release = TestPlatform(jpeg, isDebugBuild = false)
+        release.tokens.tokens["uuid:moved"] = "555"
+        release.tokens.last = RememberedTv("192.168.1.20", plain = false, tvKey = "uuid:moved", name = "Living room")
+        release.searchEnds = searchEnds
+        return release
+    }
+
+    private fun lostController(release: TestPlatform) = TvController(release, scope) { _, _ ->
+        TvEndpoint(HOST, tls = false, wsPort = tv.wsPort, restPort = 1)
+    }
+
+    @Test
+    fun theSearchForAMissingTvIsStillConnecting() = runBlocking {
+        val searchEnds = CompletableDeferred<Unit>()
+        val release = phoneWithoutItsTv(searchEnds)
+        val controller = lostController(release)
+        controller.connectToLast(ConnectMode.Asked)
+        eventually { release.searches.get() == 1 }
+        // With "did not answer, try again" on screen, a tap on it would be lost: the app is still at it.
+        assertEquals(ConnectionState.Connecting("192.168.1.20", needsAllow = false), controller.state.value.connection)
+        searchEnds.complete(Unit)
+        assertEquals(ConnectProblem.NotFound, controller.awaitFailed().problem)
+        controller.close()
+    }
+
+    @Test
+    fun cancelEndsTheSearchForAMissingTv() = runBlocking {
+        val release = phoneWithoutItsTv(CompletableDeferred())
+        val controller = lostController(release)
+        controller.connectToLast(ConnectMode.Asked)
+        eventually { release.searches.get() == 1 }
+        controller.cancelConnect()
+        controller.awaitState { it.connection == ConnectionState.Disconnected }
+        // And the next tap is heard.
+        controller.connectToLast(ConnectMode.Asked)
+        eventually { release.searches.get() == 2 }
+        controller.cancelConnect()
         controller.close()
     }
 

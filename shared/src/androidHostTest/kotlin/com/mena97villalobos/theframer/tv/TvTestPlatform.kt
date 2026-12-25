@@ -7,6 +7,8 @@ import com.mena97villalobos.theframer.tv.protocol.FrameTvClient
 import com.mena97villalobos.theframer.tv.protocol.FrameTvTimeouts
 import com.mena97villalobos.theframer.tv.protocol.KtorD2dReceiver
 import com.mena97villalobos.theframer.tv.protocol.KtorD2dSender
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.serialization.json.jsonPrimitive
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -74,6 +76,9 @@ internal class TestPlatform(
     var exports: List<KeptExport> = emptyList()
     var found: List<String> = emptyList()
     val searches = AtomicInteger()
+
+    /** How long a search takes: until this is completed. */
+    var searchEnds: Deferred<Unit> = CompletableDeferred(Unit)
     private val seconds = AtomicInteger()
 
     override fun newClient() = FrameTvClient(
@@ -85,6 +90,7 @@ internal class TestPlatform(
 
     override suspend fun discoverHosts(): List<String> {
         searches.incrementAndGet()
+        searchEnds.await()
         return found
     }
 

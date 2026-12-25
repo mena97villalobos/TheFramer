@@ -9,6 +9,7 @@ import com.mena97villalobos.theframer.tv.protocol.FrameTvTimeouts
 import com.mena97villalobos.theframer.tv.protocol.TvEndpoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -346,6 +347,58 @@ class TvLinkTest {
         assertEquals(2, runs, "it is tried once more on a new connection")
         keeper.disconnect()
         connector.close()
+    }
+
+    /** Sends while the TV waits for somebody to press Allow, which takes longer than any test. */
+    private suspend fun sendingBehindAPrompt(): Deferred<TvOutcome> {
+        platform.tokens.tokens.clear()
+        tv.behaviour = tv.behaviour.copy(pairingDelayMillis = 60_000)
+        val sending = scope.async { link.deliver(image) {} }
+        eventually { (controller.state.value.connection as? ConnectionState.Connecting)?.needsAllow == true }
+        return sending
+    }
+
+    @Test
+    fun cancelOnTheTvsScreenEndsTheConnectOfASend() = runBlocking {
+        start(timeouts = TEST_TIMEOUTS.copy(pairingMillis = 60_000))
+        val sending = sendingBehindAPrompt()
+        // The TV's screen opens behind the closed sheet, waits its turn, and somebody taps Cancel there.
+        controller.connectToLast(ConnectMode.Quiet)
+        controller.cancelConnect()
+        val outcome = withTimeout(5_000) { sending.await() }
+        assertEquals(ConnectionState.Disconnected, controller.state.value.connection)
+        val message = assertIs<TvOutcome.Failed>(outcome).message
+        assertTrue("stopped" in message, message)
+
+        tv.behaviour = tv.behaviour.copy(pairingDelayMillis = 0)
+        assertEquals(TvOutcome.Shown, deliver())
+    }
+
+    @Test
+    fun forgettingTheTvWhileASendWaitsForAllowSendsNothing() = runBlocking {
+        start(timeouts = TEST_TIMEOUTS.copy(pairingMillis = 60_000))
+        val sending = sendingBehindAPrompt()
+        controller.forget()
+        assertIs<TvOutcome.Failed>(withTimeout(5_000) { sending.await() })
+        withTimeout(5_000) { controller.state.first { it.last == null } }
+        assertTrue(tv.uploads.isEmpty())
+        assertTrue(platform.tokens.tokens.isEmpty())
+        assertEquals(ConnectionState.Disconnected, controller.state.value.connection)
+    }
+
+    @Test
+    fun aSendThatWaitsItsTurnIsForgottenWithTheTv() = runBlocking {
+        tv.behaviour = tv.behaviour.copy(deviceInfoDelayMillis = 1_000)
+        controller.onPlainConnection(true)
+        controller.connectToLast(ConnectMode.Quiet)
+        eventually { tv.deviceInfoRequests.get() == 1 }
+        val sending = scope.async { link.deliver(image) {} }
+        delay(200)
+        controller.forget()
+        assertIs<TvOutcome.Failed>(withTimeout(AWAIT_MILLIS) { sending.await() })
+        withTimeout(AWAIT_MILLIS) { controller.state.first { it.last == null } }
+        assertEquals(1, tv.deviceInfoRequests.get(), "the send must not connect after the TV was forgotten")
+        assertTrue(tv.uploads.isEmpty())
     }
 
     @Test

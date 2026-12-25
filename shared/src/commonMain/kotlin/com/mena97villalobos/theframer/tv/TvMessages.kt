@@ -56,6 +56,8 @@ private fun FrameTvException.tvMessage(): String = when (this) {
 
     is FrameTvException.TvError -> "The TV refused: ${describeTvErrorCode(code)}."
 
+    is FrameTvException.CalledOff -> "Connecting to the TV was stopped. Try again when you are ready."
+
     is FrameTvException.ConnectionLost -> "The connection to the TV dropped. Try again."
 
     is FrameTvException.TransferFailed -> "The transfer to the TV was cut off. Try again."
