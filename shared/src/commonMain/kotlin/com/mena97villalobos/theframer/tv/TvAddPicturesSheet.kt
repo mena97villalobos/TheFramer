@@ -142,10 +142,13 @@ private fun ExportGrid(
 ) {
     val sending = state.progress != null
     val exports = remember(state.exports, onTv) { state.exports.sortedBy { it.path in onTv } }
-    val help = if (exports.all { it.path in onTv }) {
-        "These are all on the TV already."
-    } else {
-        "Select the pictures to send."
+    val help = when {
+        exports.all { it.path in onTv } -> "These are all on the TV already."
+
+        // On a phone on its side the room goes to the pictures, whose empty circles say as much.
+        wideWindow -> null
+
+        else -> "Select the pictures to send."
     }
     LazyVerticalGrid(
         columns = pictureColumns(),
@@ -158,7 +161,7 @@ private fun ExportGrid(
         wideItem("recent") {
             Column(verticalArrangement = Arrangement.spacedBy(DesignSpace.s4)) {
                 SectionLabel("Recent")
-                SectionBlurb(help, subdued = true)
+                help?.let { SectionBlurb(it, subdued = true) }
             }
         }
         items(exports, key = { it.path }) { export ->
