@@ -11,13 +11,23 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+/** What the last look at a TV that is not connected found. */
+enum class TvPresence { Unknown, Checking, Awake, Asleep, NotFound }
+
 /** Where the app stands with the TV, for the screens that only need a line about it. */
 sealed interface TvLinkStatus {
     /** No TV was ever connected, or it was forgotten. */
     data object None : TvLinkStatus
 
-    /** [name] was connected before but is not now; [problem] says why the last try failed, when there was one. */
-    data class Away(val name: String, val problem: String? = null) : TvLinkStatus
+    /**
+     * [name] was connected before but is not now: [presence] is what [TvLink.check] last found, and [problem] says why
+     * the last try to connect failed, when there was one.
+     */
+    data class Away(
+        val name: String,
+        val problem: String? = null,
+        val presence: TvPresence = TvPresence.Unknown,
+    ) : TvLinkStatus
 
     /** Reaching [name]; [needsAllow] when the TV is showing its Allow prompt. */
     data class Connecting(val name: String, val needsAllow: Boolean) : TvLinkStatus
@@ -59,12 +69,19 @@ interface TvLink {
     /** Where the connection stands. */
     val status: StateFlow<TvLinkStatus>
 
+    /**
+     * Asks the TV used last whether it is there, over its plain device-info page: no pairing, no prompt, no search.
+     * The answer comes through [status].
+     */
+    fun check() = Unit
+
     /** Connects to the TV used last, when there is one and nothing is going on already. */
     fun connectToLastTv()
 
     /**
      * Connects if needed, uploads [image] to My Photos and shows it, reporting each step to [onStep]. Cancelling the
-     * caller stops the work. Never throws for a TV problem: that is a [TvOutcome].
+     * caller stops the work. Never throws for a TV problem: that is a [TvOutcome]. Calling it again with the same
+     * [ExportedImage.path] goes on where it stopped: a picture the TV already has is shown, not uploaded twice.
      */
     suspend fun deliver(image: ExportedImage, onStep: (TvStep) -> Unit): TvOutcome
 }

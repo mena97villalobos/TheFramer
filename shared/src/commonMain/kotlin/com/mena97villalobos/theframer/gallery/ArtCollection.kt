@@ -19,6 +19,9 @@ import kotlinx.serialization.SerializationException
 interface ArtCollection {
     val source: ArtSource
 
+    /** Whether a page costs one request. The others (one request per work) are asked last and never in a burst. */
+    val quick: Boolean get() = true
+
     /** The paintings shown before any search: a curated or highlighted set, mostly landscape for the 16:9 Frame. */
     suspend fun featured(): GalleryResult<List<Artwork>>
 
