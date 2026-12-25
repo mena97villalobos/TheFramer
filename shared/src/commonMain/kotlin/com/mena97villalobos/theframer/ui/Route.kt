@@ -38,4 +38,8 @@ sealed interface Route {
 
     @Serializable
     data object Settings : Route
+
+    /** Where the pictures come from and their licences. */
+    @Serializable
+    data object Sources : Route
 }

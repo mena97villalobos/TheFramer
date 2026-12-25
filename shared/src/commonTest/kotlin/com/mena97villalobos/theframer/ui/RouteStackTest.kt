@@ -46,6 +46,7 @@ class RouteStackTest {
             Route.Kept(ExportedImage("/data/exports/a.jpg", 3840, 2160, 1_234_567L, credit, savedAtMillis = 5)),
             Route.Tv,
             Route.Settings,
+            Route.Sources,
         )
         assertEquals(stack, decodeRoutes(encodeRoutes(stack)))
     }

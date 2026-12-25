@@ -146,11 +146,18 @@ private fun RouteContent(
             onBack = navigator.pop,
         )
 
-        is Route.Kept -> KeptScreen(image = route.image, services = services, onBack = navigator.pop)
+        is Route.Kept -> KeptScreen(image = route.image, services = services, navigator = navigator)
 
         Route.Tv -> TvScreen(services.tvController, toasts = services.toasts, onBack = navigator.pop)
 
-        Route.Settings -> SettingsScreen(themeMode = themeMode, onThemeMode = onThemeMode, onBack = navigator.pop)
+        Route.Settings -> SettingsScreen(
+            tv = services.tv,
+            themeMode = themeMode,
+            onThemeMode = onThemeMode,
+            navigator = navigator,
+        )
+
+        Route.Sources -> SourcesScreen(onBack = navigator.pop)
     }
 }
 

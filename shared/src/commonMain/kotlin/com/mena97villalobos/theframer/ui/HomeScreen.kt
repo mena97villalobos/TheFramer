@@ -1,67 +1,195 @@
 package com.mena97villalobos.theframer.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import com.mena97villalobos.designsystem.button.CircleIconButton
+import com.mena97villalobos.designsystem.component.InfoBanner
+import com.mena97villalobos.designsystem.component.LoadingSpinner
 import com.mena97villalobos.designsystem.component.RowDivider
 import com.mena97villalobos.designsystem.component.ScreenScaffold
 import com.mena97villalobos.designsystem.component.TopBar
 import com.mena97villalobos.designsystem.icons.DesignIcons
 import com.mena97villalobos.designsystem.settings.SettingsGroup
 import com.mena97villalobos.designsystem.settings.SettingsRow
+import com.mena97villalobos.designsystem.theme.LocalDesignMetrics
+import com.mena97villalobos.designsystem.theme.StatusTone
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.theframer.fit.rememberPhotoPicker
 import com.mena97villalobos.theframer.gallery.Artwork
+import com.mena97villalobos.theframer.gallery.NgaCuratedArtworks
+import com.mena97villalobos.theframer.gallery.galleryThemes
+import com.mena97villalobos.theframer.kit.FramerIcons
+import com.mena97villalobos.theframer.kit.landscape
 import com.mena97villalobos.theframer.kit.screenGutter
+import com.mena97villalobos.theframer.kit.sideInsets
+import com.mena97villalobos.theframer.send.SendController
+import com.mena97villalobos.theframer.send.closedSendLine
 
+/** How much of a landscape window the picture may take from the top, so its buttons fit under it. */
+private const val LANDSCAPE_PICTURE_HEIGHT = 0.5f
+private const val LANDSCAPE_PICTURE_PANE = 0.46f
+
+/** The rail shows the newest of the saved ones; the others are behind "See all". */
+private const val SAVED_ON_HOME = 12
+
+/**
+ * A picture worth hanging, one tap from the TV, and the ways to another one. [pictures] is what the picture of the day
+ * is chosen from.
+ */
 @Composable
 internal fun HomeScreen(
     services: AppServices,
     navigator: Navigator,
     onSend: (Artwork) -> Unit,
     modifier: Modifier = Modifier,
+    pictures: List<Artwork> = NgaCuratedArtworks.artworks,
 ) {
-    val pickPhoto = rememberPhotoPicker { navigator.push(Route.Fit(it)) }
-    ScreenScaffold(
+    val today = rememberDayPicture(pictures)
+    val onSettings = { navigator.push(Route.Settings) }
+    if (landscape) {
+        ScreenScaffold(modifier = modifier) {
+            Row(Modifier.fillMaxSize().windowInsetsPadding(sideInsets).windowInsetsPadding(WindowInsets.statusBars)) {
+                BoxWithConstraints(Modifier.weight(LANDSCAPE_PICTURE_PANE).fillMaxHeight()) {
+                    ScrollingPane {
+                        SendingBanner(services.send, Modifier.padding(start = screenGutter))
+                        today.artwork?.let { artwork ->
+                            DayPictureCard(
+                                artwork = artwork,
+                                actions = artwork.actions(navigator, onSend),
+                                onShowAnother = today.onShowAnother,
+                                modifier = Modifier.padding(start = screenGutter),
+                                pictureModifier = Modifier
+                                    .heightIn(max = this@BoxWithConstraints.maxHeight * LANDSCAPE_PICTURE_HEIGHT)
+                                    .clip(RoundedCornerShape(LocalDesignMetrics.current.radiusCard)),
+                            )
+                        }
+                    }
+                }
+                Column(Modifier.weight(1f - LANDSCAPE_PICTURE_PANE).fillMaxHeight()) {
+                    HomeBar(onSettings)
+                    ScrollingPane { HomeWays(services, navigator) }
+                }
+            }
+        }
+    } else {
+        ScreenScaffold(modifier = modifier, topBar = { HomeBar(onSettings) }) {
+            ScrollingPane {
+                SendingBanner(services.send, Modifier.padding(horizontal = screenGutter))
+                today.artwork?.let { artwork ->
+                    DayPictureCard(
+                        artwork = artwork,
+                        actions = artwork.actions(navigator, onSend),
+                        onShowAnother = today.onShowAnother,
+                        textModifier = Modifier.padding(horizontal = screenGutter),
+                    )
+                }
+                HomeWays(services, navigator)
+            }
+        }
+    }
+}
+
+private fun Artwork.actions(navigator: Navigator, onSend: (Artwork) -> Unit) = DayPictureActions(
+    onOpen = { navigator.push(Route.Detail(this)) },
+    onSend = { onSend(this) },
+    onAdjust = { navigator.push(Route.Fit(toImageSource())) },
+)
+
+@Composable
+private fun HomeBar(onSettings: () -> Unit) {
+    TopBar(title = "TheFramer", actions = { CircleIconButton(DesignIcons.Settings, "Settings", onSettings) })
+}
+
+@Composable
+private fun ScrollingPane(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            // Inside the scroll: the list runs under the gesture bar while scrolling and ends above it.
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(bottom = DesignSpace.s24),
+        verticalArrangement = Arrangement.spacedBy(DesignSpace.s20),
+    ) { content() }
+}
+
+/** A send that goes on behind its closed sheet; tapping opens the sheet again. */
+@Composable
+private fun SendingBanner(send: SendController, modifier: Modifier = Modifier) {
+    val progress by send.progress.collectAsState()
+    val line = closedSendLine(progress) ?: return
+    InfoBanner(
+        tone = StatusTone.Info,
+        icon = FramerIcons.Tv,
+        text = line,
         modifier = modifier,
-        topBar = {
-            TopBar(
-                title = "TheFramer",
-                actions = {
-                    CircleIconButton(DesignIcons.Settings, "Settings", { navigator.push(Route.Settings) })
-                },
-            )
-        },
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                // Inside the scroll: the list runs under the gesture bar while scrolling and ends above it.
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(horizontal = screenGutter, vertical = DesignSpace.s16),
-            verticalArrangement = Arrangement.spacedBy(DesignSpace.s24),
-        ) {
-            SettingsGroup {
-                SettingsRow(title = "Choose a photo", support = "From this phone", onClick = pickPhoto)
+        actionLabel = "Open",
+        onAction = send::open,
+        leading = if (progress?.running == true) ({ LoadingSpinner(contentDescription = null) }) else null,
+    )
+}
+
+/** Everything under the picture of the day: the TV, the ways to another picture, and the ones already here. */
+@Composable
+private fun HomeWays(services: AppServices, navigator: Navigator) {
+    val recent by services.exports.exports.collectAsState()
+    val saved by services.saved.saved.collectAsState()
+    val pickPhoto = rememberPhotoPicker { navigator.push(Route.Fit(it)) }
+    Column(verticalArrangement = Arrangement.spacedBy(DesignSpace.s20)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DesignSpace.s12)) {
+            SettingsGroup(Modifier.padding(horizontal = screenGutter)) {
+                TvRow(services.tv, onOpen = { navigator.push(Route.Tv) })
+                RowDivider()
+                SettingsRow("Choose a photo", support = "From this phone", onClick = pickPhoto, onClickLabel = "Open")
                 RowDivider()
                 SettingsRow(
                     title = "Browse the gallery",
                     support = "Free-to-use art from museums and NASA",
                     onClick = { navigator.push(Route.Gallery()) },
+                    onClickLabel = "Open",
                 )
-                RowDivider()
-                SettingsRow(title = "TV", support = "Find and pair your Frame", onClick = { navigator.push(Route.Tv) })
             }
+            SubjectRow(galleryThemes, onOpen = { navigator.push(Route.Gallery(it.start)) })
+        }
+        if (recent.isNotEmpty()) {
+            val items = remember(recent) {
+                recent.map { export ->
+                    RailItem(export.path, export.displayTitle(), export.support(), export.fileUrl()) {
+                        navigator.push(Route.Kept(export))
+                    }
+                }
+            }
+            PictureRail("Recent", items)
+        }
+        if (saved.isNotEmpty()) {
+            val items = remember(saved) {
+                saved.take(SAVED_ON_HOME).map { artwork ->
+                    RailItem(artwork.key, artwork.title, artwork.artist, artwork.thumbnailUrl) {
+                        navigator.push(Route.Detail(artwork))
+                    }
+                }
+            }
+            PictureRail("Saved", items, onSeeAll = { navigator.push(Route.Saved) })
         }
     }
 }
