@@ -133,6 +133,18 @@ class TvLibraryFlowTest {
     }
 
     @Test
+    fun aPictureWithoutAThumbnailIsNotWaitedForAgainAfterAChange() = runBlocking {
+        start(TEST_TIMEOUTS.copy(listMillis = 300))
+        tv.behaviour = tv.behaviour.copy(answerThumbnails = false)
+        connect()
+        assertTrue(loadedLibrary().thumbnailsDone)
+        noticeAfter { controller.library.setInSlideshow(setOf("MY_F0001"), inSlideshow = true) }
+        assertTrue(controller.library.state.value.loaded!!.thumbnailsDone, "the tiles would pulse for ever")
+        noticeAfter { controller.library.delete(setOf("MY_F0001")) }
+        assertTrue(controller.library.state.value.loaded!!.thumbnailsDone, "the tiles would pulse for ever")
+    }
+
+    @Test
     fun aDroppedConnectionLeavesTheGridAndNoOldMessage() = runBlocking {
         connect()
         loadedLibrary()
