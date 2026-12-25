@@ -12,22 +12,29 @@ internal fun commonsCaption(file: String, about: (String) -> String, kind: Galle
     val title = title(file, about("ObjectName"))
     val artist = artist(about("Artist"))
     val made = plainHtml(about("DateTimeOriginal"))
-    val isPhotograph = kind == GalleryKind.Photographs
-    val signed = SIGNED.matchEntire(title)
-    if (!isPhotograph && signed != null && UPLOADED.containsMatchIn(made)) {
-        // A day of our time is the upload's, and then the name beside it is the uploader's. The painter's is here.
-        return CommonsCaption(signed.groupValues[1], signed.groupValues[2], date = "")
+    if (kind == GalleryKind.Photographs) {
+        return CommonsCaption(title.without(artist), artist, date = YEAR.find(made)?.value.orEmpty())
     }
-    return CommonsCaption(
-        title = title.without(artist),
-        artist = artist,
-        date = if (isPhotograph) YEAR.find(made)?.value.orEmpty() else dateOfWork(made),
-    )
+    // A day of our time is the photograph's or the upload's, and then the name beside it is not the painter's.
+    val signed = SIGNED.matchEntire(title)?.takeIf { UPLOADED.containsMatchIn(made) }
+    // Google's files name the painter all the same, and the records of maps whoever drew them.
+    val namesThePhotographer = kind == GalleryKind.Paintings && GOOGLE_NAME !in file &&
+        (made.startsWith(TAKEN) || UPLOADED.containsMatchIn(made))
+    return when {
+        signed != null -> CommonsCaption(signed.groupValues[1], signed.groupValues[2], date = "")
+        namesThePhotographer -> CommonsCaption(title, NOBODY_KNOWN, date = "")
+        else -> CommonsCaption(title.without(artist), artist, dateOfWork(made))
+    }
 }
+
+private const val NOBODY_KNOWN = "Unknown artist"
 
 /** "The Potato Eaters - Vincent Van Gogh": a title with two to four words that are written like a name. */
 private val SIGNED = Regex("""(.+?) - (\p{Lu}[\p{L}.'-]+(?: (?:\p{Lu}[\p{L}.'-]*|van|von|de|der|den|di|la|le)){1,3})""")
+
+/** At the start only: "1490; 2016-09-13" is the painting's year and then the scan's day. */
 private val UPLOADED = Regex("""^(?:199\d|20\d\d)-\d\d-\d\d""")
+private const val TAKEN = "Taken on"
 private val YEAR = Regex("""\b(?:18|19|20)\d\d\b""")
 
 /** HTML that nobody is meant to read, with what is inside it. */
@@ -65,24 +72,34 @@ internal fun plainHtml(html: String): String =
 private val ENGLISH = Regex("""<(div|span|bdi)\b[^>]*\blang="en"[^>]*>([\s\S]*?)</\1>""", RegexOption.IGNORE_CASE)
 private val GOOGLE_NAME = Regex(""" - Google Art Project.*$""")
 
-/** The English title when there is one. Google's files have theirs in the file's name, after the painter's. */
+/**
+ * The English title when there is one. Google's files have theirs in the file's name, after the painter's, and The
+ * Met's have it there where the record gives the Chinese or Japanese one only: "山水 冊頁-Landscape MET DP161194".
+ */
 private fun title(file: String, name: String): String {
     val english = ENGLISH.find(name.replace(HIDDEN, ""))?.groupValues?.get(2)?.let(::plainHtml).orEmpty()
     val fileName = file.removePrefix("File:").replace(EXTENSION, "").replace('_', ' ')
+    val written = plainHtml(name).ifEmpty { fileName }
     val title = when {
         english.isNotEmpty() -> english
         GOOGLE_NAME.containsMatchIn(fileName) -> fileName.replace(GOOGLE_NAME, "").substringAfter(" - ")
-        else -> plainHtml(name).ifEmpty { fileName }
+        written.any { it.isLetter() } && written.none(::isLatin) -> fileName.dropWhile { !isLatin(it) }
+        else -> written
     }
     return title.tidied()
 }
+
+/** The last code of the Latin letters with their accents. */
+private const val LATIN_END = 0x24F
+
+private fun isLatin(char: Char): Boolean = char.isLetter() && char.code <= LATIN_END
 
 private val EXTENSION = Regex("""\.(?:jpe?g|png|tiff?)$""", RegexOption.IGNORE_CASE)
 
 /** What files are called that is no part of a title: where they come from, which copy they are, a number. */
 private val FILE_NOTES = Regex(
     """^\d{14}!|\s*\(Unsplash[^)]*\)|\s+unsplash$|\s+(?:with(?:out)? labels|courtesy copy|LOC \d+)\b""" +
-        """|\s+0\d$|\s*\(\d{5,}\)$""",
+        """|\s+0\d$|\s*\(\d{5,}\)$|\s+(?-i:MET) (?:[A-Z]+-?)?\d[\w .-]*$""",
     RegexOption.IGNORE_CASE,
 )
 private val LANGUAGE = Regex("""^(?:English|French|German|Dutch|Italian|Spanish|Polish|Danish|Swedish|Norwegian): """)
@@ -112,26 +129,23 @@ private val AFTER_NAME = Regex(
     """\s*(?:\([^)]*\d[^)]*\)|\s[–—]\s|;| # |\bBorn in\b|\bDetails on\b|, (?:active|c\.|circa)? ?\d).*$""",
     RegexOption.IGNORE_CASE,
 )
-private val LAST_NAME_FIRST = Regex("""([\p{L}' .-]+), ([\p{L}' .-]+)""")
 private val NOBODY = Regex(
     """(?:unknown|anonym|unidentified|unbekannt|inconnu|desconocid|sconosciut|onbekend|not known|n/a|\?).*""",
     RegexOption.IGNORE_CASE,
 )
 private const val LONGEST_NAME = 80
 
-/** The one at the end of a name, unless it belongs to an initial. */
-private val FULL_STOP = Regex("""(?<=\p{L}{2})\.$""")
-
 private fun artist(html: String): String {
     // Unsplash writes a photographer as "Johannes Groll" and then a link with the account's name.
     val name = plainHtml(if ("unsplash.com/" in html) html.substringBefore("<a ").ifBlank { html } else html)
-        .replace(AFTER_NAME, "").trim(' ', ',', '-').replace(FULL_STOP, "")
-    val inOrder = LAST_NAME_FIRST.matchEntire(name)?.let { "${it.groupValues[2]} ${it.groupValues[1]}" } ?: name
-    return if (inOrder.isEmpty() || NOBODY.matches(inOrder)) "Unknown artist" else inOrder.shortened(LONGEST_NAME)
+        .removePrefix("Creator:").replace(AFTER_NAME, "").trim(' ', ',', '-').withoutFullStop()
+    val inOrder = name.lastNameLast()
+    return if (inOrder.isEmpty() || NOBODY.matches(inOrder)) NOBODY_KNOWN else inOrder.shortened(LONGEST_NAME)
 }
 
 private val DAY = Regex("""^(\d{4})-\d\d(?:-\d\d)?(?:[ T].*)?$""")
 private val NO_DATE = Regex("""(?:unknown|undated|n\.?d\.?|no date).*""", RegexOption.IGNORE_CASE)
+private val AND_THE_SCANS = Regex(""";\s*(?:199\d|20\d\d)-\d\d-\d\d.*$""")
 private val YEARS_APART = Regex("""(\d) [-–] (\d)""")
 
 /** The first year of which a day in a painting's or a map's record is the day somebody scanned it. */
@@ -143,7 +157,7 @@ private fun dateOfWork(text: String): String {
     val date = when {
         year != null -> year.takeIf { it.toInt() < SCANNED_SINCE }.orEmpty()
         NO_DATE.matches(text) -> ""
-        else -> text.replace(YEARS_APART, "$1-$2").removeSurrounding("(", ")")
+        else -> text.replace(AND_THE_SCANS, "").replace(YEARS_APART, "$1-$2").removeSurrounding("(", ")")
     }
     return date.takeIf { it.length <= LONGEST_DATE }.orEmpty()
 }

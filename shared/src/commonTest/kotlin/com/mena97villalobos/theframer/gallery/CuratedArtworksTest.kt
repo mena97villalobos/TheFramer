@@ -16,7 +16,7 @@ class CuratedArtworksTest {
 
     @Test
     fun everyListIsCompleteAndNamesNoWorkTwice() {
-        assertEquals(listOf(42, 20, 29, 42, 21), lists.values.map { it.size })
+        assertEquals(listOf(39, 20, 29, 42, 21), lists.values.map { it.size })
         lists.values.forEach { list -> assertEquals(list.size, list.map { it.key }.toSet().size) }
     }
 
@@ -71,10 +71,6 @@ class CuratedArtworksTest {
             ),
             RijksmuseumCuratedArtworks.paintings.single { it.id == "200108369" },
         )
-        val kanbara = RijksmuseumCuratedArtworks.prints.single { it.title == "Kanbara: Evening Snow" }
-        assertEquals(ArtSource.RijksmuseumPrints, kanbara.source)
-        // Without the sheet's margins, which the scan shows on every side.
-        assertEquals("https://iiif.micr.io/Vdkkm/pct:8.2,10.5,82.4,79.8/!3840,3840/0/default.jpg", kanbara.imageUrl)
         val footbridge = "https://api.nga.gov/iiif/0b9cefb5-1ee4-401a-8154-8d4039191a28/full"
         assertEquals(
             Artwork(
@@ -93,6 +89,28 @@ class CuratedArtworksTest {
                 height = 3096,
             ),
             NgaCuratedArtworks.artworks.first(),
+        )
+    }
+
+    @Test
+    fun aFrameAColourChartOrAPaperMarginIsNoPartOfAPicture() {
+        // The Met's files of these show the frame, or the canvas on a stand beside a colour chart.
+        assertTrue(MetCuratedArtworks.artworks.none { it.id in setOf("435702", "438102", "438117") })
+
+        fun image(list: List<Artwork>, title: String) = list.single { title in it.title }.imageUrl.substringAfter("io/")
+        val banquet = RijksmuseumCuratedArtworks.paintings.single { it.id == "200109366" }
+        assertEquals(3840 to 1588, banquet.width to banquet.height)
+        assertEquals(
+            listOf(
+                "stWFo/pct:4.2,9.2,91.6,81.6/!3840,3840/0/default.jpg",
+                "ZfDYa/pct:4,6.8,92.2,86.8/!3840,3840/0/default.jpg",
+                "Vdkkm/pct:8.2,10.5,82.4,79.8/!3840,3840/0/default.jpg",
+            ),
+            listOf(
+                image(RijksmuseumCuratedArtworks.paintings, "Banquet at the Crossbowmen"),
+                image(RijksmuseumCuratedArtworks.paintings, "Militia Company of District XI "),
+                image(RijksmuseumCuratedArtworks.prints, "Kanbara: Evening Snow"),
+            ),
         )
     }
 }
