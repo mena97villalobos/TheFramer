@@ -20,13 +20,17 @@ import com.mena97villalobos.designsystem.core.shimmer
 import com.mena97villalobos.designsystem.icons.DesignIcons
 import com.mena97villalobos.designsystem.theme.LocalDesignColors
 
+/** The width over the height of the tallest well: a taller one would push the text under it off the screen. */
+private const val TALLEST = 1f
+
 /**
  * A picture from [model], a copy about as wide as the phone, as the TV shows it when it is sent without adjusting it:
  * the same part of it, without the black border some museums photograph a canvas on. [standIn] is a smaller copy that
  * is there sooner, such as the one a tile has shown. The well pulses until either has come and shows a plain glyph
  * when neither does; [state] says so, and can show the whole picture instead.
  *
- * It takes the width it is given, or less where the height is short, always in the TV's shape.
+ * It takes the width it is given, or less where the height is short, in the TV's shape. Only the whole picture has its
+ * own, so that it is not shown smaller than the part; one that is taller than it is wide stands in a square.
  */
 @Composable
 internal fun TvView(
@@ -38,7 +42,8 @@ internal fun TvView(
 ) {
     val colors = LocalDesignColors.current
     LaunchedEffect(state, state.loaded) { state.measure() }
-    Box(modifier.aspectRatio(PANEL_ASPECT), contentAlignment = Alignment.Center) {
+    val aspect = if (state.showsWhole) maxOf(state.shape ?: PANEL_ASPECT, TALLEST) else PANEL_ASPECT
+    Box(modifier.aspectRatio(aspect), contentAlignment = Alignment.Center) {
         val pulse = if (state.isShown || state.hasFailed) Modifier else Modifier.shimmer()
         Box(pulse.matchParentSize().background(colors.NeutralFill))
         if (state.hasFailed) Glyph(DesignIcons.Image, contentDescription = null, tint = colors.TextSubtler)

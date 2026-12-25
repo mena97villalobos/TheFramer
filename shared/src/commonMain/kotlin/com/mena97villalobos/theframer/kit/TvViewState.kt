@@ -16,6 +16,10 @@ internal class TvViewState {
     /** Shows all of the picture instead of the part that fills the TV. */
     var showsWhole by mutableStateOf(false)
 
+    /** Width over height of the picture; null until a copy of it has come. */
+    var shape by mutableStateOf<Float?>(null)
+        private set
+
     /** The part that fills the TV; null until a copy of the picture has come. */
     var crop by mutableStateOf<TvCrop?>(null)
         private set
@@ -49,7 +53,10 @@ internal class TvViewState {
     /** The copy that stands in is small, and there only for a moment: its shape is enough. */
     internal fun onStandIn(phase: AsyncImagePainter.State) {
         val image = (phase as? AsyncImagePainter.State.Success)?.result?.image ?: return
-        if (crop == null && image.width > 0 && image.height > 0) crop = tvCrop(image.width, image.height)
+        if (crop == null && image.width > 0 && image.height > 0) {
+            shape = image.width.toFloat() / image.height
+            crop = tvCrop(image.width, image.height)
+        }
         isShown = true
     }
 
@@ -61,6 +68,7 @@ internal class TvViewState {
     /** Works out the crop of the [loaded] picture, off the main thread, and only then shows it. */
     internal suspend fun measure() {
         val image = loaded ?: return
+        if (image.height > 0) shape = image.width.toFloat() / image.height
         crop = withContext(Dispatchers.Default) {
             pixelsOf(image)?.let(::tvCrop) ?: tvCrop(image.width, image.height)
         }
