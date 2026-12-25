@@ -10,6 +10,7 @@ import com.mena97villalobos.theframer.fit.ExportLibrary
 import com.mena97villalobos.theframer.fit.createExportFiles
 import com.mena97villalobos.theframer.gallery.SavedArtworks
 import com.mena97villalobos.theframer.kit.Toasts
+import com.mena97villalobos.theframer.send.OneTapExports
 import com.mena97villalobos.theframer.send.SendController
 import com.mena97villalobos.theframer.tv.ControllerTvLink
 import com.mena97villalobos.theframer.tv.TvController
@@ -30,6 +31,8 @@ internal class AppServices(
     val send: SendController,
     val saved: SavedArtworks,
     val exports: ExportLibrary,
+    /** The files "Send to TV" makes out of an artwork nobody adjusted. */
+    val oneTap: OneTapExports,
     /** Short messages that outlive the screen that sent them. */
     val toasts: Toasts,
 )
@@ -42,12 +45,14 @@ internal fun rememberAppServices(): AppServices {
         val controller = TvController(platform, scope)
         val link = ControllerTvLink(controller, platform, scope)
         val toasts = Toasts(scope)
+        val exports = ExportLibrary(createExportFiles(), scope)
         AppServices(
             tvController = controller,
             tv = link,
             send = SendController(link, scope) { toasts.show(it) },
             saved = SavedArtworks(createTextStore("saved-artworks"), scope),
-            exports = ExportLibrary(createExportFiles(), scope),
+            exports = exports,
+            oneTap = OneTapExports(exports),
             toasts = toasts,
         )
     }

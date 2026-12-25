@@ -1,5 +1,11 @@
 package com.mena97villalobos.theframer.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -11,7 +17,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Modifier
 import coil3.compose.setSingletonImageLoaderFactory
 import com.mena97villalobos.designsystem.overlay.LocalOverlayHost
@@ -22,16 +27,16 @@ import com.mena97villalobos.designsystem.overlay.inertBehindOverlays
 import com.mena97villalobos.designsystem.theme.LocalDesignColors
 import com.mena97villalobos.designsystem.theme.ProvideDesignTheme
 import com.mena97villalobos.designsystem.theme.ThemePresets
+import com.mena97villalobos.designsystem.tokens.DesignMotion
 import com.mena97villalobos.theframer.core.PlatformBackHandler
-import com.mena97villalobos.theframer.fit.ExportLibrary
 import com.mena97villalobos.theframer.fit.FitEditorScreen
-import com.mena97villalobos.theframer.fit.exportDefault
 import com.mena97villalobos.theframer.gallery.Artwork
 import com.mena97villalobos.theframer.gallery.ArtworkScreen
 import com.mena97villalobos.theframer.gallery.GalleryScreen
 import com.mena97villalobos.theframer.gallery.SavedScreen
 import com.mena97villalobos.theframer.gallery.galleryImageLoader
 import com.mena97villalobos.theframer.kit.InkPress
+import com.mena97villalobos.theframer.send.OneTapExports
 import com.mena97villalobos.theframer.send.SendRequest
 import com.mena97villalobos.theframer.send.SendSheet
 import com.mena97villalobos.theframer.tv.TvScreen
@@ -48,11 +53,11 @@ fun App() {
     }
     val services = rememberAppServices()
     // Saved, so a rotation or a process restart comes back to the same screen and not to Home.
-    val stack = rememberSaveable(saver = RouteStackSaver) { newRouteStack() }
+    val stack = rememberSaveable(saver = RouteStackSaver) { RouteStack() }
     ProvideDesignTheme(preset = ThemePresets.Classic, dark = mode.isDark(systemDark = isSystemInDarkTheme())) {
-        AppFrame(services, onFindTv = { if (stack.last() != Route.Tv) stack.add(Route.Tv) }) {
-            SharedPictures(onOpen = { stack.add(Route.Fit(it)) }, onRefuse = { services.toasts.show(it) })
-            RouteStack(stack) { route, navigator ->
+        AppFrame(services, onFindTv = { if (stack.top.route != Route.Tv) stack.push(Route.Tv) }) {
+            SharedPictures(onOpen = { stack.push(Route.Fit(it)) }, onRefuse = { services.toasts.show(it) })
+            RouteHost(stack) { route, navigator ->
                 RouteContent(route, services, navigator, themeMode = mode, onThemeMode = setMode)
             }
         }
@@ -84,25 +89,35 @@ internal class Navigator(val push: (Route) -> Unit, val pop: () -> Unit)
 
 /** Draws the top of [stack]; system back pops it. */
 @Composable
-private fun RouteStack(stack: SnapshotStateList<Route>, content: @Composable (Route, Navigator) -> Unit) {
+private fun RouteHost(stack: RouteStack, content: @Composable (Route, Navigator) -> Unit) {
     // Each screen's saveable state (the editor's crop, for one) outlives a trip to the next screen and back, and is
-    // dropped when the screen is popped so a new screen at the same depth starts clean.
+    // dropped when the screen is popped.
     val saveable = rememberSaveableStateHolder()
-    val keyOf: (Int) -> String = { index -> "$index:${stack[index]::class.simpleName}" }
     val navigator = remember(stack) {
-        Navigator(
-            push = { stack.add(it) },
-            pop = {
-                if (stack.size > 1) {
-                    saveable.removeState(keyOf(stack.lastIndex))
-                    stack.removeAt(stack.lastIndex)
-                }
-            },
-        )
+        Navigator(push = stack::push, pop = { stack.pop()?.let { saveable.removeState(it.id) } })
     }
-    PlatformBackHandler(enabled = stack.size > 1, onBack = navigator.pop)
-    saveable.SaveableStateProvider(key = keyOf(stack.lastIndex)) { content(stack.last(), navigator) }
+    PlatformBackHandler(enabled = stack.canPop, onBack = navigator.pop)
+    AnimatedContent(
+        targetState = stack.top,
+        contentKey = { it.id },
+        transitionSpec = { overOneAnother(opening = targetState.id > initialState.id, depth = targetState.id) },
+        label = "screen",
+    ) { open ->
+        saveable.SaveableStateProvider(key = open.id) { content(open.route, navigator) }
+    }
 }
+
+/**
+ * A screen that opens fades in over the one before, which stays whole under it until then, and one that closes fades
+ * out over it: the ground never shows through two half-drawn screens. When the phone asks for less motion,
+ * DesignMotion makes both a plain cut.
+ */
+private fun overOneAnother(opening: Boolean, depth: Int): ContentTransform = ContentTransform(
+    targetContentEnter = if (opening) fadeIn(DesignMotion.enter()) else EnterTransition.None,
+    initialContentExit = fadeOut(if (opening) snap(delayMillis = DesignMotion.medium) else DesignMotion.exit()),
+    targetContentZIndex = depth.toFloat(),
+    sizeTransform = null,
+)
 
 @Composable
 private fun RouteContent(
@@ -112,7 +127,7 @@ private fun RouteContent(
     themeMode: ThemeMode,
     onThemeMode: (ThemeMode) -> Unit,
 ) {
-    val sendArtwork: (Artwork) -> Unit = { services.send.send(it.toSendRequest(services.exports)) }
+    val sendArtwork: (Artwork) -> Unit = { services.send.send(it.toSendRequest(services.oneTap)) }
     val openArtwork: (Artwork) -> Unit = { navigator.push(Route.Detail(it)) }
     when (route) {
         Route.Home -> HomeScreen(services = services, navigator = navigator, onSend = sendArtwork)
@@ -162,6 +177,6 @@ private fun RouteContent(
     }
 }
 
-/** Sends this artwork as it comes: its default crop, which fills the TV. The file it makes joins [exports]. */
-private fun Artwork.toSendRequest(exports: ExportLibrary): SendRequest =
-    SendRequest(title = title, preview = previewUrl) { exportDefault(toImageSource()).also { exports.refresh() } }
+/** Sends this artwork as it comes: its default crop, which fills the TV. */
+private fun Artwork.toSendRequest(files: OneTapExports): SendRequest =
+    SendRequest(title = title, preview = previewUrl) { files.fileFor(toImageSource()) }
