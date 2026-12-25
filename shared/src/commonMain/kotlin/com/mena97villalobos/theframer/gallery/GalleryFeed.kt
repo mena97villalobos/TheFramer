@@ -57,6 +57,8 @@ internal data class FeedState(
     val missing: Int = 0,
     /** Whether [GalleryFeed.more] has something to add now. */
     val hasMore: Boolean = false,
+    /** Whether everything there is has come, except from the sources that failed. */
+    val isComplete: Boolean = false,
 )
 
 /**
@@ -187,7 +189,8 @@ internal class GalleryFeed(
             failed = lanes.mapNotNull { lane -> lane.error?.let { lane.source to it } }.toMap(),
             allFailed = lanes.isNotEmpty() && lanes.all { it.error != null && it.nextPage == 0 },
             missing = free.sumOf { it.gaps.values.sum() },
-            hasMore = !holdBack && free.any { it.error == null && (it.waiting.isNotEmpty() || it.hasNextPage) },
+            hasMore = !holdBack && free.any { it.error == null && !it.isDone },
+            isComplete = asked.isEmpty() && free.all { it.error != null || it.isDone },
         )
     }
 }
@@ -228,6 +231,9 @@ private class Lane(val collection: ArtCollection) {
 
     /** Whether nothing is waiting and there is another page to ask for. */
     val isOut: Boolean get() = waiting.isEmpty() && hasNextPage
+
+    /** Whether all it has was shown. */
+    val isDone: Boolean get() = waiting.isEmpty() && !hasNextPage
 
     fun take(page: Int, found: ArtPage, fresh: List<Artwork>) {
         waiting += fresh

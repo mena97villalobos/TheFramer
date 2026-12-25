@@ -1,7 +1,5 @@
 package com.mena97villalobos.theframer.gallery
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -19,16 +17,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import coil3.annotation.ExperimentalCoilApi
 import coil3.compose.LocalPlatformContext
 import coil3.network.ConnectivityChecker
-import com.mena97villalobos.designsystem.component.SectionBlurb
-import com.mena97villalobos.designsystem.tokens.DesignSpace
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
 private const val LOADING_TILES = 6
@@ -36,15 +28,20 @@ private const val LOADING_TILES = 6
 /** The next works are added when no more than this many of the last ones are still below the screen. */
 private const val LOAD_AHEAD = 6
 
+/** How long the count has to stand still before it is spoken, so that it is the one that stays... */
+private const val SETTLE_MS = 600L
+
+/** ...and how long it stays a live region after that. */
+private const val SPEAK_MS = 1_000L
+
 /**
- * Everything under the gallery's top bar, as one scrolling grid: the search field, which a low window has in the bar,
- * what to choose from, and the pictures. [onAsk] runs a change of [search] and shows its answer from the start.
+ * Everything under the gallery's top bar, as one scrolling grid: the search field, where the window has the height for
+ * it, what to choose from, and the pictures. [onAsk] runs a change of [search] and shows its answer from the start.
  */
 @Composable
 internal fun GalleryGrid(
     search: GallerySearch,
     grid: LazyGridState,
-    searchFocus: FocusRequester,
     onAsk: (GallerySearch.() -> Unit) -> Unit,
     onOpen: (Artwork) -> Unit,
 ) {
@@ -54,6 +51,7 @@ internal fun GalleryGrid(
     val state by key(feed) { feed.state.collectAsState() }
     LaunchedEffect(feed) { galleryFeeds.show(feed) }
     LoadAhead(feed, state, grid)
+    val speaks = speaksOnce(request, isAsking = state.asking.isNotEmpty())
 
     val isLow = lowWindow
     var choosing by rememberSaveable { mutableStateOf(false) }
@@ -69,27 +67,20 @@ internal fun GalleryGrid(
     ArtGrid(state = grid) {
         if (!isLow) {
             wide("search") {
-                val field = Modifier.fillMaxWidth().focusRequester(searchFocus)
-                GallerySearchField(search.field, search::type, onSubmit = { onAsk { submit() } }, field)
+                val submit = { onAsk { searchFor(field) } }
+                GallerySearchField(search.field, search::type, submit, Modifier.fillMaxWidth())
             }
         }
         wide("choices") {
-            Column(verticalArrangement = Arrangement.spacedBy(DesignSpace.s4)) {
-                GalleryChoices(
-                    request = request,
-                    onAsk = onAsk,
-                    onChooseCollection = { choosing = true },
-                    onSurprise = if (state.artworks.isEmpty()) null else ({ onOpen(state.artworks.random()) }),
-                )
-                if (phase == FeedPhase.Loading || phase == FeedPhase.Pictures) {
-                    SectionBlurb(
-                        // Without the field over it, the line is where the search can be read.
-                        text = state.resultsLine(request.kind, query = if (isLow) request.query else ""),
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        subdued = true,
-                    )
-                }
-            }
+            GalleryChoices(
+                request = request,
+                onAsk = onAsk,
+                onChooseCollection = { choosing = true },
+                onSurprise = if (state.artworks.isEmpty()) null else ({ onOpen(state.artworks.random()) }),
+                count = state.resultsLine(request.kind)
+                    .takeIf { phase == FeedPhase.Loading || phase == FeedPhase.Pictures },
+                speaks = speaks,
+            )
         }
         if (phase == FeedPhase.Pictures && !online) wide("offline") { OfflineBanner(retry) }
         when (phase) {
@@ -154,6 +145,25 @@ private fun LoadAhead(feed: GalleryFeed, state: FeedState, grid: LazyGridState) 
         snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.first { it >= count - LOAD_AHEAD }
         feed.more()
     }
+}
+
+/**
+ * Whether the line over the pictures speaks now: once for each list, for a moment, when nobody is being asked any
+ * more. What joins the list after that is news only to somebody who scrolls there.
+ */
+@Composable
+private fun speaksOnce(request: FeedRequest, isAsking: Boolean): Boolean {
+    var hasSpoken by rememberSaveable(request) { mutableStateOf(false) }
+    var speaks by remember(request) { mutableStateOf(false) }
+    LaunchedEffect(request, isAsking) {
+        if (isAsking || hasSpoken) return@LaunchedEffect
+        delay(SETTLE_MS)
+        hasSpoken = true
+        speaks = true
+        delay(SPEAK_MS)
+        speaks = false
+    }
+    return speaks
 }
 
 /** Whether the phone has a connection, looked up when an answer fails and at each [attempt] to come back online. */

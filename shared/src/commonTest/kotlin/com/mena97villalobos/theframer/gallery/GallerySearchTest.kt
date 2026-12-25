@@ -25,7 +25,7 @@ class GallerySearchTest {
     fun changingTheKindSearchesForWhatTheFieldSaysNow() {
         val search = open()
         search.type("monet")
-        search.submit()
+        search.searchFor(search.field)
         search.type("hiroshige ")
         search.showKind(GalleryKind.Drawings)
         assertEquals(FeedRequest(GalleryKind.Drawings, query = "hiroshige"), search.request)
@@ -53,21 +53,21 @@ class GallerySearchTest {
         val search = open()
         search.type("monet")
         assertEquals("", search.request.query)
-        search.submit()
+        search.searchFor(search.field)
         assertEquals("monet", search.request.query)
         search.type("")
         assertEquals("", search.request.query)
     }
 
     @Test
-    fun leavingTheSearchBarForgetsWhatWasOnlyTyped() {
+    fun searchingInTheBarShowsInTheFieldAndKeepsTheCollection() {
         val search = open()
-        search.type("monet")
-        search.submit()
-        search.type("hiroshi")
-        search.leaveUnsent()
-        search.showKind(GalleryKind.Drawings)
-        assertEquals("monet", search.request.query)
+        search.showCollection(ArtSource.Chicago)
+        search.searchFor(" monet ")
+        assertEquals(FeedRequest(GalleryKind.Paintings, ArtSource.Chicago, "monet"), search.request)
+        assertEquals("monet", search.field)
+        search.searchFor(" ")
+        assertEquals("", search.request.query)
     }
 
     @Test

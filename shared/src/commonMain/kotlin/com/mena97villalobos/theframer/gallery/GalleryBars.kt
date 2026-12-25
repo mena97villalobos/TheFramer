@@ -6,25 +6,28 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import com.mena97villalobos.designsystem.button.CircleIconButton
 import com.mena97villalobos.designsystem.button.GhostIconButton
+import com.mena97villalobos.designsystem.button.TextActionButton
 import com.mena97villalobos.designsystem.component.TopBar
 import com.mena97villalobos.designsystem.component.TopBarNavigation
 import com.mena97villalobos.designsystem.icons.DesignIcons
 import com.mena97villalobos.designsystem.input.SearchField
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.theframer.core.PlatformBackHandler
-import com.mena97villalobos.theframer.kit.largeText
 import com.mena97villalobos.theframer.kit.screenGutter
 
-/** How much wider than the title the kinds next to it are. The title has to stay whole. */
+/** How much wider than the title the kinds next to it are. The title has to stay whole, also in large text. */
 private const val KINDS_SHARE = 3.4f
-private const val KINDS_SHARE_LARGE_TEXT = 2.3f
 
 /**
  * The gallery's bar, which stays while everything under it scrolls. [onSearch] is null while the search field itself is
@@ -37,21 +40,25 @@ internal fun GalleryTopBar(
     onBack: () -> Unit,
     kinds: (@Composable (Modifier) -> Unit)?,
 ) {
-    val kindsShare = if (largeText) KINDS_SHARE_LARGE_TEXT else KINDS_SHARE
     TopBar(
         title = "Gallery",
         navigation = TopBarNavigation(DesignIcons.Back, "Back", onBack),
         actions = {
-            kinds?.invoke(Modifier.weight(kindsShare))
+            kinds?.invoke(Modifier.weight(KINDS_SHARE))
             if (onSearch != null) GhostIconButton(DesignIcons.Search, "Search", onSearch)
-            GhostIconButton(DesignIcons.Star, "Saved pictures", onOpenSavedList)
+            // In words: a star is what saves a picture, on its own screen.
+            TextActionButton("Saved", onOpenSavedList)
         },
     )
 }
 
-/** The bar of a low window while the user searches: in the list, the field would lie under the keyboard. */
+/**
+ * The bar while the user searches from a place where the list's own field is not in view. It opens empty, for a new
+ * search: with the last one in it, the cursor would stand in front of that. The list stays as it is until [onSearch].
+ */
 @Composable
-internal fun GallerySearchBar(text: String, onType: (String) -> Unit, onSubmit: () -> Unit, onClose: () -> Unit) {
+internal fun GallerySearchBar(onSearch: (String) -> Unit, onClose: () -> Unit) {
+    var text by rememberSaveable { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     LaunchedEffect(focus) { focus.requestFocus() }
     PlatformBackHandler(enabled = true, onBack = onClose)
@@ -62,16 +69,21 @@ internal fun GallerySearchBar(text: String, onType: (String) -> Unit, onSubmit: 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CircleIconButton(DesignIcons.Back, "Close search", onClose)
-        GallerySearchField(text, onType, onSubmit, Modifier.weight(1f).focusRequester(focus))
+        GallerySearchField(
+            text = text,
+            onType = { text = it },
+            onSearch = { onSearch(text) },
+            modifier = Modifier.weight(1f).focusRequester(focus),
+        )
     }
 }
 
-/** Where the user types what to look for; [onSubmit] runs on the keyboard's search key. */
+/** Where the user types what to look for; [onSearch] runs on the keyboard's search key. */
 @Composable
 internal fun GallerySearchField(
     text: String,
     onType: (String) -> Unit,
-    onSubmit: () -> Unit,
+    onSearch: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     SearchField(
@@ -81,6 +93,6 @@ internal fun GallerySearchField(
         clearLabel = "Clear search",
         modifier = modifier,
         placeholder = "Search artists, titles, places",
-        onSearch = onSubmit,
+        onSearch = onSearch,
     )
 }

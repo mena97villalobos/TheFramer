@@ -33,14 +33,10 @@ internal class GallerySearch(first: FeedRequest, typed: String = first.query) {
         if (text.isEmpty()) request = request.copy(query = "")
     }
 
-    fun submit() = ask(request.copy(query = field.trim()))
+    /** Searches for [text]; blank text shows the featured works. */
+    fun searchFor(text: String) = ask(request.copy(query = text.trim()))
 
     fun clear() = ask(request.copy(query = ""))
-
-    /** Drops text that was typed but not searched for. */
-    fun leaveUnsent() {
-        field = request.query
-    }
 
     /** Goes to all collections of [kind] with the same search; the kind on the screen stays as it is. */
     fun showKind(kind: GalleryKind) {

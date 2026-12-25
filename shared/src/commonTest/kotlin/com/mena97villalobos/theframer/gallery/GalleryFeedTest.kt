@@ -115,6 +115,7 @@ class GalleryFeedTest {
         feed.start()
         advanceUntilIdle()
         assertEquals(mapOf(Cleveland to GalleryError.Server), feed.state.value.failed)
+        assertTrue(feed.state.value.isComplete, "What failed is said on its own line.")
 
         bad.answer = { pageOf(Cleveland, 1..2) }
         feed.retry()
@@ -180,13 +181,16 @@ class GalleryFeedTest {
         advanceUntilIdle()
         assertEquals(20, feed.ids.size)
         assertTrue(feed.state.value.hasMore)
+        assertFalse(feed.state.value.isComplete)
         feed.more()
         runCurrent()
         assertTrue(feed.state.value.loadingMore)
         assertTrue(feed.state.value.asking.isEmpty())
+        assertFalse(feed.state.value.isComplete)
         advanceUntilIdle()
         assertEquals(ids(Chicago, 1..30), feed.ids)
         assertFalse(feed.state.value.hasMore)
+        assertTrue(feed.state.value.isComplete)
     }
 
     @Test

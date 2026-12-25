@@ -12,24 +12,18 @@ import kotlin.test.assertNull
 class GalleryTextTest {
     private val one = works(Chicago, 1..1)
     private val many = works(Chicago, 1..48)
+    private val complete = FeedState(many, isComplete = true)
 
     @Test
     fun theLineOverThePicturesCountsThemAndWhoIsStillAsked() {
-        assertEquals("48 pictures", FeedState(many).resultsLine(Paintings))
-        assertEquals("1 picture", FeedState(one).resultsLine(Paintings))
+        assertEquals("48 pictures", complete.resultsLine(Paintings))
+        assertEquals("48 pictures so far", FeedState(many).resultsLine(Paintings))
+        assertEquals("1 picture", FeedState(one, isComplete = true).resultsLine(Paintings))
         assertEquals("Asking 2 museums", FeedState(asking = setOf(Met, Chicago)).resultsLine(Paintings))
-        assertEquals("48 pictures, asking 1 more museum", FeedState(many, asking = setOf(Met)).resultsLine(Paintings))
+        val waiting = FeedState(many, asking = setOf(Met))
+        assertEquals("48 pictures so far, asking 1 more museum", waiting.resultsLine(Paintings))
         val space = FeedState(many, asking = setOf(ArtSource.Eso, ArtSource.Nasa))
-        assertEquals("48 pictures, asking 2 more archives", space.resultsLine(Space))
-    }
-
-    @Test
-    fun theLineNamesTheSearchWhereNoFieldShowsIt() {
-        assertEquals("48 pictures for \"monet\"", FeedState(many).resultsLine(Paintings, "monet"))
-        val waiting = FeedState(asking = setOf(Met, Chicago))
-        assertEquals("Asking 2 museums for \"monet\"", waiting.resultsLine(Paintings, "monet"))
-        val both = FeedState(many, asking = setOf(Met))
-        assertEquals("48 pictures for \"monet\", asking 1 more museum", both.resultsLine(Paintings, "monet"))
+        assertEquals("48 pictures so far, asking 2 more archives", space.resultsLine(Space))
     }
 
     @Test

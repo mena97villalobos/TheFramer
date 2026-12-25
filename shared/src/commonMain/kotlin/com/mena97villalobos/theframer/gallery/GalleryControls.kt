@@ -18,17 +18,21 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.mena97villalobos.designsystem.button.GhostIconButton
+import com.mena97villalobos.designsystem.button.TextActionButton
 import com.mena97villalobos.designsystem.chip.Pill
 import com.mena97villalobos.designsystem.chip.SelectChip
 import com.mena97villalobos.designsystem.component.ListRow
+import com.mena97villalobos.designsystem.component.SectionBlurb
 import com.mena97villalobos.designsystem.icons.DesignIcons
 import com.mena97villalobos.designsystem.theme.LocalDesignColors
 import com.mena97villalobos.designsystem.tokens.DesignIconSize
 import com.mena97villalobos.designsystem.tokens.DesignSpace
-import com.mena97villalobos.theframer.kit.FramerIcons
 import com.mena97villalobos.theframer.kit.Glyph
 import com.mena97villalobos.theframer.kit.screenGutter
 
@@ -37,8 +41,10 @@ private const val THEMES_SHARE = 1.6f
 private val NoMargin = 0.dp
 
 /**
- * What to choose from, over the pictures: the kind, a subject and the collection, each in a row of its own. In a low
- * window they share one row, and the kinds stand in the top bar.
+ * What to choose from, over the pictures: the kind, a subject and the collection, each in a row of its own, and under
+ * them [count], the line about the pictures, if there is anything to count. In a low window the choices share one row,
+ * and the kinds stand in the top bar. [onSurprise] is null while there is no picture. The count is spoken while it
+ * [speaks].
  */
 @Composable
 internal fun GalleryChoices(
@@ -46,25 +52,42 @@ internal fun GalleryChoices(
     onAsk: (GallerySearch.() -> Unit) -> Unit,
     onChooseCollection: () -> Unit,
     onSurprise: (() -> Unit)?,
+    count: String?,
+    speaks: Boolean,
 ) {
-    val themes: @Composable (Modifier, Boolean) -> Unit = { place, isEdgeToEdge ->
-        ThemeRow(request, onSelect = { theme -> onAsk { toggle(theme) } }, place, isEdgeToEdge)
-    }
-    if (lowWindow) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(DesignSpace.s16),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            themes(Modifier.weight(THEMES_SHARE), false)
-            CollectionRow(request.source, onChooseCollection, onSurprise, Modifier.weight(1f))
-        }
-    } else {
-        Column(verticalArrangement = Arrangement.spacedBy(DesignSpace.s4)) {
+    val isLow = lowWindow
+    Column(verticalArrangement = Arrangement.spacedBy(DesignSpace.s4)) {
+        if (isLow) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(DesignSpace.s16),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ThemeRow(request, onAsk, Modifier.weight(THEMES_SHARE), isLow = true)
+                CollectionRow(request.source, onChooseCollection, Modifier.weight(1f))
+                SurpriseButton(onSurprise)
+            }
+        } else {
             KindRow(request.kind, onSelect = { kind -> onAsk { showKind(kind) } })
-            themes(Modifier, true)
-            CollectionRow(request.source, onChooseCollection, onSurprise)
+            ThemeRow(request, onAsk)
+            CollectionRow(request.source, onChooseCollection)
+        }
+        if (count != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionBlurb(
+                    text = count,
+                    modifier = Modifier.weight(1f).semantics { if (speaks) liveRegion = LiveRegionMode.Polite },
+                    subdued = true,
+                )
+                if (!isLow) SurpriseButton(onSurprise)
+            }
         }
     }
+}
+
+/** Opens one of the pictures at random. Written out: crossed arrows would promise to shuffle the list. */
+@Composable
+private fun SurpriseButton(onSurprise: (() -> Unit)?) {
+    TextActionButton("Surprise me", onClick = { onSurprise?.invoke() }, enabled = onSurprise != null)
 }
 
 /** The kinds that have a source, as a row to choose from. */
@@ -85,24 +108,34 @@ internal fun KindRow(
     }
 }
 
-/** Subjects to start from, those of the kind on the screen first; any other takes the gallery to its own kind. */
+/**
+ * Subjects to start from, those of the kind on the screen first; any other takes the gallery to its own kind. In a low
+ * window, where no field shows what was searched for, that comes before them, and a tap clears it as it does a subject.
+ */
 @Composable
 private fun ThemeRow(
     request: FeedRequest,
-    onSelect: (GalleryTheme) -> Unit,
+    onAsk: (GallerySearch.() -> Unit) -> Unit,
     modifier: Modifier = Modifier,
-    isEdgeToEdge: Boolean = true,
+    isLow: Boolean = false,
 ) {
     val themes = remember(request.kind) { themesFor(request.kind, availableSources()) }
-    // The order changes with the kind, so the row starts again from its beginning.
-    key(request.kind) {
-        ChipRow(rememberLazyListState(), modifier, isEdgeToEdge) {
+    val ownSearch = request.query.takeIf { isLow && it.isNotBlank() && themes.none { it.isShownBy(request) } }
+    // What comes first changes with these, so the row starts again from its beginning.
+    key(request.kind, ownSearch) {
+        ChipRow(rememberLazyListState(), modifier, isEdgeToEdge = !isLow) {
+            if (ownSearch != null) {
+                item(key = "own search") {
+                    val clears = Modifier.semantics { onClick(label = "Clear search", action = null) }
+                    Pill(ownSearch, selected = true, onClick = { onAsk { clear() } }, clears, Role.Button)
+                }
+            }
             items(themes, key = { it.label }) { theme ->
                 // Squarer than the kinds above, to read as another sort of choice.
                 Pill(
                     text = theme.label,
                     selected = theme.isShownBy(request),
-                    onClick = { onSelect(theme) },
+                    onClick = { onAsk { toggle(theme) } },
                     role = Role.Button,
                 )
             }
@@ -110,36 +143,23 @@ private fun ThemeRow(
     }
 }
 
-/** Which collection the pictures come from, and one of them at random; [onSurprise] is null while there is none. */
+/** Which collection the pictures come from. */
 @Composable
-private fun CollectionRow(
-    source: ArtSource?,
-    onChoose: () -> Unit,
-    onSurprise: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        ListRow(
-            title = "From: ${source?.fullName ?: ALL_COLLECTIONS}",
-            modifier = Modifier.weight(1f).bleed(RowInset),
-            onClick = onChoose,
-            onClickLabel = "Change",
-            trailing = {
-                Glyph(
-                    icon = DesignIcons.ChevronDown,
-                    contentDescription = null,
-                    size = DesignIconSize.inline,
-                    tint = LocalDesignColors.current.TextMuted,
-                )
-            },
-        )
-        GhostIconButton(
-            icon = FramerIcons.Shuffle,
-            contentDescription = "Surprise me",
-            onClick = { onSurprise?.invoke() },
-            enabled = onSurprise != null,
-        )
-    }
+private fun CollectionRow(source: ArtSource?, onChoose: () -> Unit, modifier: Modifier = Modifier) {
+    ListRow(
+        title = "From: ${source?.fullName ?: ALL_COLLECTIONS}",
+        modifier = modifier.bleed(RowInset),
+        onClick = onChoose,
+        onClickLabel = "Change",
+        trailing = {
+            Glyph(
+                icon = DesignIcons.ChevronDown,
+                contentDescription = null,
+                size = DesignIconSize.inline,
+                tint = LocalDesignColors.current.TextMuted,
+            )
+        },
+    )
 }
 
 /** A row of chips that scrolls sideways: from one edge of the screen to the other, or in the space it is given. */
