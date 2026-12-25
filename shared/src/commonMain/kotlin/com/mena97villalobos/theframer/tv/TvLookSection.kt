@@ -11,11 +11,11 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import com.mena97villalobos.designsystem.component.SectionBlurb
 import com.mena97villalobos.designsystem.component.SectionLabel
-import com.mena97villalobos.designsystem.input.DesignSlider
 import com.mena97villalobos.designsystem.theme.monoStyle
 import com.mena97villalobos.designsystem.theme.sansStyle
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.designsystem.tokens.DesignTypeScale
+import com.mena97villalobos.theframer.kit.ValueSlider
 import com.mena97villalobos.theframer.tv.protocol.ArtLookSetting
 import com.mena97villalobos.theframer.tv.protocol.ArtLookValue
 import kotlin.math.roundToInt
@@ -57,7 +57,7 @@ private fun LookSlider(
             BasicText(name, Modifier.weight(1f), style = sansStyle(DesignTypeScale.body, FontWeight.Medium))
             BasicText("${current.value}", style = monoStyle(DesignTypeScale.body))
         }
-        DesignSlider(
+        ValueSlider(
             value = current.value.toFloat(),
             onValueChange = { onMove(it.roundToInt()) },
             valueRange = current.range.first.toFloat()..current.range.last.toFloat(),
