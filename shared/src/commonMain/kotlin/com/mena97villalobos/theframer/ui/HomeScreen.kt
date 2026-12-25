@@ -69,6 +69,9 @@ internal fun HomeScreen(
     pictures: List<Artwork> = paintingsInTheApp,
 ) {
     val today = rememberDayPicture(pictures)
+    // Above the two layouts: turning the phone inside the picker swaps them, and a picker that went with its layout
+    // would hand the chosen photo to nobody.
+    val pickPhoto = rememberPhotoPicker { navigator.push(Route.Fit(it)) }
     val onSettings = { navigator.push(Route.Settings) }
     if (landscape) {
         ScreenScaffold(modifier = modifier) {
@@ -92,7 +95,7 @@ internal fun HomeScreen(
                 }
                 Column(Modifier.weight(1f - LANDSCAPE_PICTURE_PANE).fillMaxHeight()) {
                     HomeBar(onSettings)
-                    ScrollingPane { HomeWays(services, navigator) }
+                    ScrollingPane { HomeWays(services, navigator, pickPhoto) }
                 }
             }
         }
@@ -108,7 +111,7 @@ internal fun HomeScreen(
                         textModifier = Modifier.padding(horizontal = screenGutter),
                     )
                 }
-                HomeWays(services, navigator)
+                HomeWays(services, navigator, pickPhoto)
             }
         }
     }
@@ -156,16 +159,15 @@ private fun SendingBanner(send: SendController, modifier: Modifier = Modifier) {
 
 /** Everything under the picture of the day: the TV, the ways to another picture, and the ones already here. */
 @Composable
-private fun HomeWays(services: AppServices, navigator: Navigator) {
+private fun HomeWays(services: AppServices, navigator: Navigator, onPickPhoto: () -> Unit) {
     val recent by services.exports.exports.collectAsState()
     val saved by services.saved.saved.collectAsState()
-    val pickPhoto = rememberPhotoPicker { navigator.push(Route.Fit(it)) }
     Column(verticalArrangement = Arrangement.spacedBy(DesignSpace.s20)) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DesignSpace.s12)) {
             SettingsGroup(Modifier.padding(horizontal = screenGutter)) {
                 TvRow(services.tv, onOpen = { navigator.push(Route.Tv) })
                 RowDivider()
-                SettingsRow("Choose a photo", support = "From this phone", onClick = pickPhoto, onClickLabel = "Open")
+                SettingsRow("Choose a photo", support = "From this phone", onClick = onPickPhoto, onClickLabel = "Open")
                 RowDivider()
                 SettingsRow(
                     title = "Browse the gallery",
