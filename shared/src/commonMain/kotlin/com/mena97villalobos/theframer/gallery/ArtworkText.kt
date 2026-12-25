@@ -16,6 +16,15 @@ internal val Artwork.byline: String get() = listOf(artist, date).filter { it.isN
 internal val Artwork.spokenName: String get() = if (artist.isBlank()) shownTitle else "$shownTitle by $artist"
 
 /**
+ * What to search for to find more by the same artist. Null when nobody knows one, and for a picture from space, where
+ * the line names everybody who asks for credit.
+ */
+internal val Artwork.artistQuery: String?
+    get() = artist.substringBefore(" (").substringBefore(",").trim().takeIf { name ->
+        name.isNotEmpty() && source.kind != GalleryKind.Space && !name.startsWith("Unknown", ignoreCase = true)
+    }
+
+/**
  * How much of a picture the TV shows, given in [percent]: said when it cuts a lot, and [always] while the whole picture
  * is on the screen and there is something to compare. Null when there is nothing to say.
  */

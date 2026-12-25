@@ -54,6 +54,7 @@ internal fun ArtworkScreen(
     saved: SavedArtworks,
     onSend: () -> Unit,
     onAdjust: () -> Unit,
+    onSearch: (GalleryStart) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     toasts: Toasts? = null,
@@ -94,15 +95,20 @@ internal fun ArtworkScreen(
         },
     ) {
         if (sideBySide) {
-            ArtworkBeside(artwork, view, openPage, actions)
+            ArtworkBeside(artwork, view, onSearch, openPage, actions)
         } else {
-            ArtworkUpright(artwork, view, openPage)
+            ArtworkUpright(artwork, view, onSearch, openPage)
         }
     }
 }
 
 @Composable
-private fun ArtworkUpright(artwork: Artwork, view: TvViewState, onOpenPage: () -> Unit) {
+private fun ArtworkUpright(
+    artwork: Artwork,
+    view: TvViewState,
+    onSearch: (GalleryStart) -> Unit,
+    onOpenPage: () -> Unit,
+) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ArtworkPicture(artwork, view)
         Column(
@@ -112,7 +118,10 @@ private fun ArtworkUpright(artwork: Artwork, view: TvViewState, onOpenPage: () -
             PictureSwitch(view)
             CropNote(view)
             ArtworkCaption(artwork)
-            ArtworkDetails(artwork, onOpenPage)
+            Column {
+                MoreByArtist(artwork, onSearch)
+                ArtworkDetails(artwork, onOpenPage)
+            }
         }
     }
 }
@@ -127,6 +136,7 @@ private fun CropNote(view: TvViewState) {
 private fun ArtworkBeside(
     artwork: Artwork,
     view: TvViewState,
+    onSearch: (GalleryStart) -> Unit,
     onOpenPage: () -> Unit,
     actions: @Composable (Modifier) -> Unit,
 ) {
@@ -143,7 +153,10 @@ private fun ArtworkBeside(
             ArtworkCaption(artwork)
             actions(Modifier)
             CropNote(view)
-            ArtworkDetails(artwork, onOpenPage)
+            Column {
+                MoreByArtist(artwork, onSearch)
+                ArtworkDetails(artwork, onOpenPage)
+            }
         }
     }
 }

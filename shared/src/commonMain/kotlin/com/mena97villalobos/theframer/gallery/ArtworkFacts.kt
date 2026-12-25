@@ -49,6 +49,18 @@ internal fun ArtworkCaption(artwork: Artwork, modifier: Modifier = Modifier) {
     }
 }
 
+/** The way from a picture somebody likes to the next one: the gallery on this artist, in the same kind. */
+@Composable
+internal fun MoreByArtist(artwork: Artwork, onSearch: (GalleryStart) -> Unit, modifier: Modifier = Modifier) {
+    val name = artwork.artistQuery ?: return
+    ListRow(
+        title = "More by $name",
+        modifier = modifier.bleed(RowInset),
+        onClick = { onSearch(GalleryStart(artwork.source.kind, query = name)) },
+        onClickLabel = "Search",
+    )
+}
+
 /** The museum's own facts, closed until asked for. [onOpenPage] opens the page they come from. */
 @Composable
 internal fun ArtworkDetails(artwork: Artwork, onOpenPage: () -> Unit, modifier: Modifier = Modifier) {

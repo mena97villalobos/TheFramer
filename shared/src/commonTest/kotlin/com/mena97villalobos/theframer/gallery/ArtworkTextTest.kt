@@ -33,6 +33,18 @@ class ArtworkTextTest {
     }
 
     @Test
+    fun searchesForTheArtistsNameAlone() {
+        fun by(artist: String, source: ArtSource = ArtSource.Met) =
+            testArtwork("1", source).copy(artist = artist).artistQuery
+        assertEquals("Claude Monet", by("Claude Monet"))
+        assertEquals("Canaletto", by("Canaletto (Giovanni Antonio Canal)"))
+        assertEquals("Paul Signac", by("Paul Signac, French, 1863"))
+        assertNull(by("Unknown artist"))
+        assertNull(by(""))
+        assertNull(by("NASA, ESA, and STScI", ArtSource.EsaSpace))
+    }
+
+    @Test
     fun warnsOnlyWhenTheTvCutsALot() {
         assertNull(cropNote(60))
         assertEquals("The TV shows 45% of this picture. Adjust it to choose which part.", cropNote(45))

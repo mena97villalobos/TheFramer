@@ -174,6 +174,7 @@ private fun RouteContent(
             saved = services.saved,
             onSend = { sendArtwork(route.artwork) },
             onAdjust = { navigator.push(route.artwork.toEditor()) },
+            onSearch = { navigator.push(Route.Gallery(it)) },
             onBack = navigator.pop,
             toasts = services.toasts,
         )
