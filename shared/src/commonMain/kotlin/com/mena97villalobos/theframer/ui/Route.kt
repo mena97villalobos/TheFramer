@@ -4,7 +4,21 @@ import com.mena97villalobos.theframer.core.ExportedImage
 import com.mena97villalobos.theframer.core.ImageSource
 import com.mena97villalobos.theframer.gallery.Artwork
 import com.mena97villalobos.theframer.gallery.GalleryStart
+import com.mena97villalobos.theframer.gallery.shownTitle
 import kotlinx.serialization.Serializable
+
+/** What a screen reader says when this screen opens. [tvName] is null before the first TV. */
+internal fun Route.spokenName(tvName: String?): String = when (this) {
+    Route.Home -> "Home"
+    is Route.Gallery -> "Gallery"
+    Route.Saved -> "Saved"
+    is Route.Detail -> artwork.shownTitle
+    is Route.Fit -> "Adjust"
+    is Route.Kept -> image.displayTitle()
+    Route.Tv -> tvName ?: "Connect your TV"
+    Route.Settings -> "Settings"
+    Route.Sources -> "Picture sources"
+}
 
 /** The app's screens. Each feature package owns its own screen; this file only routes between them. */
 @Serializable
