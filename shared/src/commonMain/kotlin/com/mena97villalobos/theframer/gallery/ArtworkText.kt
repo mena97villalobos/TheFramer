@@ -16,8 +16,8 @@ internal val Artwork.shownTitle: String
 /** Who made it and when. For some sources the first part is the whole credit their licence asks for. */
 internal val Artwork.byline: String get() = listOf(artist, date).filter { it.isNotBlank() }.joinToString(", ")
 
-/** The picture in words, for a screen reader. */
-internal val Artwork.spokenName: String get() = "$shownTitle by $artist"
+/** The picture in words, for a screen reader. Not every source knows the artist. */
+internal val Artwork.spokenName: String get() = if (artist.isBlank()) shownTitle else "$shownTitle by $artist"
 
 /** The warning for a picture the TV cuts a lot from, given the [percent] it shows; null when that is most of it. */
 internal fun cropNote(percent: Int): String? =

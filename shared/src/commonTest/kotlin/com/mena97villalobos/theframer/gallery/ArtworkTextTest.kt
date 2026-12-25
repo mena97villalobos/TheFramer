@@ -17,10 +17,13 @@ class ArtworkTextTest {
     }
 
     @Test
-    fun aMissingDateLeavesNoCommaBehind() {
+    fun whatIsNotKnownLeavesNothingBehind() {
         val work = testArtwork("1")
         assertEquals("Artist, 1889", work.byline)
         assertEquals("Artist", work.copy(date = "").byline)
+        assertEquals("1889", work.copy(artist = "").byline)
+        assertEquals("Work 1 by Artist", work.spokenName)
+        assertEquals("Work 1", work.copy(artist = "").spokenName)
     }
 
     @Test
