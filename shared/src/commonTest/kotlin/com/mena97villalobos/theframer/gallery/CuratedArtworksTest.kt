@@ -71,6 +71,10 @@ class CuratedArtworksTest {
             ),
             RijksmuseumCuratedArtworks.paintings.single { it.id == "200108369" },
         )
+        val kanbara = RijksmuseumCuratedArtworks.prints.single { it.title == "Kanbara: Evening Snow" }
+        assertEquals(ArtSource.RijksmuseumPrints, kanbara.source)
+        // Without the sheet's margins, which the scan shows on every side.
+        assertEquals("https://iiif.micr.io/Vdkkm/pct:8.2,10.5,82.4,79.8/!3840,3840/0/default.jpg", kanbara.imageUrl)
         val footbridge = "https://api.nga.gov/iiif/0b9cefb5-1ee4-401a-8154-8d4039191a28/full"
         assertEquals(
             Artwork(

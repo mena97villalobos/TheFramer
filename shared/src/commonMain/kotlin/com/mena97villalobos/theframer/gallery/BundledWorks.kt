@@ -1,5 +1,6 @@
 package com.mena97villalobos.theframer.gallery
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -36,12 +37,16 @@ internal class BundledRow(private val columns: Map<String, Int>, private val val
  * The works of a list that ships with the app, for a source without a search the app can call. The list is read once,
  * when it is first needed and off the main thread, and kept. An unreadable one is an exception.
  */
-internal class BundledWorks(private val toArtwork: (BundledRow) -> Artwork, private val read: suspend () -> String) {
+internal class BundledWorks(
+    private val toArtwork: (BundledRow) -> Artwork,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val read: suspend () -> String,
+) {
     private val lock = Mutex()
     private var known: Catalogue? = null
 
     /** The works in which every word of [query] occurs, best matches first, or the featured ones when it is blank. */
-    suspend fun find(query: String): List<Artwork> = withContext(Dispatchers.Default) {
+    suspend fun find(query: String): List<Artwork> = withContext(dispatcher) {
         val rows = if (query.isBlank()) catalogue().featured else catalogue().matching(searchWords(query))
         rows.map(toArtwork)
     }

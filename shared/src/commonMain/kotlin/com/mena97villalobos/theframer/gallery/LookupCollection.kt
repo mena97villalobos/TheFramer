@@ -21,7 +21,7 @@ internal const val LOOKUP_PAGE_LIMIT_MS = 18_000L
  * A source whose search answers with keys only, so that each work of a page costs a request of its own. [quick] says
  * no because of those searches, even where the [featured] set comes with the app and costs nothing.
  *
- * At most [LOOKUPS_AT_ONCE] lookups run at a time and each work is looked up once a session. One that fails is tried
+ * At most [LOOKUPS_AT_ONCE] lookups run at a time, and a work is looked up once a session. One that fails is tried
  * once more, except when the source refuses: then no further one is sent. A page takes at most
  * [LOOKUP_PAGE_LIMIT_MS]; the works that did not arrive are counted in [ArtPage.failed].
  */
@@ -31,13 +31,15 @@ abstract class LookupCollection<K : Any>(source: ArtSource, private val featured
 
     private val turns = Semaphore(LOOKUPS_AT_ONCE)
     private val lock = Mutex()
-    private val known = mutableMapOf<K, Artwork?>()
+
+    /** The works looked up so far, by [Artwork.id]. A featured one needs no lookup, and its record here says more. */
+    private val known: MutableMap<String, Artwork?> = featured.associateBy { it.id }.toMutableMap()
     private val searches = RecentMap<String, KeyList<K>>(REMEMBERED_SEARCHES)
 
     /** Batch [batch] (from 0) of the keys that match [query]; an empty query only comes without a [featured] set. */
     protected abstract suspend fun search(query: String, batch: Int): Keys<K>
 
-    /** The work with [key], or null when it is gone or its image is not free to use. */
+    /** The work with [key], its [Artwork.id], or null when it is gone or its image is not free to use. */
     protected abstract suspend fun fetch(key: K): Artwork?
 
     final override suspend fun load(query: String, batch: Int): ArtPage =
@@ -81,10 +83,11 @@ abstract class LookupCollection<K : Any>(source: ArtSource, private val featured
     }
 
     private suspend fun find(key: K): GalleryResult<Artwork?> {
-        lock.withLock { if (key in known) return GalleryResult.Success(known[key]) }
+        val id = key.toString()
+        lock.withLock { if (id in known) return GalleryResult.Success(known[id]) }
         val first = guardedGallery { fetch(key) }
         val answer = if (first is GalleryResult.Failure && first != Refused) guardedGallery { fetch(key) } else first
-        if (answer is GalleryResult.Success) lock.withLock { known[key] = answer.value }
+        if (answer is GalleryResult.Success) lock.withLock { known[id] = answer.value }
         return answer
     }
 

@@ -20,6 +20,9 @@ class BundledListsTest {
     private val lists: List<Pair<String, (BundledRow) -> Artwork>> = listOf(
         NGA_DRAWINGS_LIST to ::ngaDrawing,
         FINNISH_PAINTINGS_LIST to ::finnishPainting,
+        ESO_LIST to ::esoPicture,
+        ESA_LIST to ::esaPicture,
+        EARTH_LIST to ::earthPicture,
         CONGRESS_PHOTOGRAPHS_LIST to ::congressPhotograph,
         CONGRESS_MAPS_LIST to ::congressMap,
     )
@@ -97,6 +100,13 @@ class BundledListsTest {
         assertTrue(lighthouses.size >= 5, "${lighthouses.map { it.title }}")
         assertTrue(worlds.size >= 5, "${worlds.map { it.title }}")
         assertTrue((lighthouses + worlds).all { it.license.length > 20 && it.license.endsWith(".") })
+    }
+
+    @Test
+    fun everySpacePictureHasTheCreditItAsksFor() = runTest {
+        val pictures = artworks(ESO_LIST, ::esoPicture, "") + artworks(ESA_LIST, ::esaPicture, "")
+
+        assertEquals(emptyList(), pictures.filter { it.artist.isBlank() || it.license != CC_BY_4 })
     }
 
     private companion object {
