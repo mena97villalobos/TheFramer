@@ -26,6 +26,7 @@ fun App() {
         themeMode.value = it
         appearance.save(it)
     }
+    val services = rememberAppServices()
     ProvideDesignTheme(preset = ThemePresets.Classic, dark = mode.isDark(systemDark = isSystemInDarkTheme())) {
         // Saved, so a rotation or a process restart comes back to the same screen and not to Home.
         val stack = rememberSaveable(saver = RouteStackSaver) { newRouteStack() }
@@ -42,7 +43,14 @@ fun App() {
         }
         PlatformBackHandler(enabled = stack.size > 1, onBack = pop)
         saveable.SaveableStateProvider(key = keyOf(stack.lastIndex)) {
-            RouteContent(route = stack.last(), push = push, pop = pop, themeMode = mode, onThemeMode = setMode)
+            RouteContent(
+                route = stack.last(),
+                services = services,
+                push = push,
+                pop = pop,
+                themeMode = mode,
+                onThemeMode = setMode,
+            )
         }
     }
 }
@@ -50,6 +58,7 @@ fun App() {
 @Composable
 private fun RouteContent(
     route: Route,
+    services: AppServices,
     push: (Route) -> Unit,
     pop: () -> Unit,
     themeMode: ThemeMode,
@@ -57,6 +66,9 @@ private fun RouteContent(
 ) {
     when (route) {
         Route.Home -> HomeScreen(
+            exports = services.exports,
+            saved = services.saved,
+            tv = services.tv,
             onPick = { push(Route.Fit(it)) },
             onOpenGallery = { push(Route.Gallery) },
             onOpenTv = { push(Route.Tv(null)) },
@@ -66,15 +78,18 @@ private fun RouteContent(
 
         is Route.Fit -> FitEditorScreen(
             source = route.source,
+            exports = services.exports,
+            tv = services.tv,
             onBack = pop,
             onSendToTv = { push(Route.Tv(it)) },
         )
 
         Route.Gallery -> GalleryScreen(
+            saved = services.saved,
             onBack = pop,
             onPick = { push(Route.Fit(it)) },
         )
 
-        is Route.Tv -> TvScreen(image = route.image, onBack = pop)
+        is Route.Tv -> TvScreen(controller = services.tvController, image = route.image, onBack = pop)
     }
 }

@@ -57,7 +57,12 @@ private val GridMinTileWidth = DesignSpace.s40 * GRID_TILE_FACTOR
 
 /** Browse free-to-use paintings, photographs and illustrations; [onPick] opens the chosen one in the fit editor. */
 @Composable
-fun GalleryScreen(onBack: () -> Unit, onPick: (ImageSource) -> Unit, modifier: Modifier = Modifier) {
+fun GalleryScreen(
+    saved: SavedArtworks,
+    onBack: () -> Unit,
+    onPick: (ImageSource) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val sources = remember { availableSources() }
     val kinds = remember { availableKinds().map { Segment(it, it.label) } }
     val overlays = remember { OverlayHost() }

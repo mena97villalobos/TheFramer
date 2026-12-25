@@ -47,12 +47,16 @@ internal interface TvPlatform {
     suspend fun keptExports(): List<KeptExport>
 }
 
-/** One exported JPEG still on the phone; [savedAtLabel] is its save time for display, in local time. */
+/**
+ * One exported JPEG still on the phone; [savedAtLabel] is its save time for display, in local time, and [title] the
+ * artwork it was made from, null for the user's own photo.
+ */
 internal data class KeptExport(
     val path: String,
     val sizeBytes: Long,
     val savedAtMillis: Long,
     val savedAtLabel: String = "",
+    val title: String? = null,
 )
 
 /** The platform implementation. */

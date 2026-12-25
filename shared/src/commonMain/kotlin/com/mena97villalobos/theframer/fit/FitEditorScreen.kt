@@ -34,6 +34,7 @@ import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.theframer.core.ArtworkCredit
 import com.mena97villalobos.theframer.core.ExportedImage
 import com.mena97villalobos.theframer.core.ImageSource
+import com.mena97villalobos.theframer.tv.TvLink
 import kotlinx.coroutines.launch
 
 /** The largest share of the screen height the crop frame may take, so the buttons stay reachable in landscape. */
@@ -54,6 +55,8 @@ private sealed interface LoadPhase {
 @Composable
 fun FitEditorScreen(
     source: ImageSource,
+    exports: ExportLibrary,
+    tv: TvLink,
     onBack: () -> Unit,
     onSendToTv: (ExportedImage) -> Unit,
     modifier: Modifier = Modifier,
@@ -96,7 +99,10 @@ fun FitEditorScreen(
                 crop = { savedCrop },
                 onCropChange = { savedCrop = it },
                 exported = exported,
-                onExportChange = { exported = it },
+                onExportChange = {
+                    exported = it
+                    exports.refresh()
+                },
                 onSendToTv = onSendToTv,
                 modifier = Modifier.fillMaxSize(),
             )

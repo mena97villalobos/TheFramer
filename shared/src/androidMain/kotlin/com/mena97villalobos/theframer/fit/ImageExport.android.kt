@@ -13,7 +13,6 @@ import android.os.Environment
 import android.provider.MediaStore
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import com.mena97villalobos.theframer.core.AndroidAppContext
 import com.mena97villalobos.theframer.core.ArtworkCredit
 import com.mena97villalobos.theframer.core.ExportedImage
 import com.mena97villalobos.theframer.core.FramePanel
@@ -23,7 +22,6 @@ import java.io.File
 
 private const val JPEG_QUALITY = 92
 private const val JPEG_MIME = "image/jpeg"
-internal const val EXPORT_DIR = "exports"
 private const val PHOTOS_ALBUM = "TheFramer"
 private const val EXPORT_PREVIEW_SAMPLE = 2
 
@@ -36,8 +34,7 @@ internal actual suspend fun exportCrop(image: LoadedImage, crop: PixelRect, cred
         } finally {
             region.recycle()
         }
-        val dir = File(AndroidAppContext.get().filesDir, EXPORT_DIR).apply { mkdirs() }
-        val file = File(dir, "frame-${System.currentTimeMillis()}.jpg")
+        val file = File(exportsDir(), "frame-${System.currentTimeMillis()}.jpg")
         try {
             val written = file.outputStream().use { output.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
             check(written) { "The JPEG could not be written." }
@@ -47,13 +44,15 @@ internal actual suspend fun exportCrop(image: LoadedImage, crop: PixelRect, cred
         } finally {
             output.recycle()
         }
-        filesBeyondNewest(dir.storedFiles(), EXPORTS_KEPT).forEach { File(dir, it.name).delete() }
+        writeCredit(file, credit)
+        pruneExports()
         ExportedImage(
             path = file.absolutePath,
             width = FramePanel.WIDTH,
             height = FramePanel.HEIGHT,
             sizeBytes = file.length(),
             credit = credit,
+            savedAtMillis = file.lastModified(),
         )
     }
 

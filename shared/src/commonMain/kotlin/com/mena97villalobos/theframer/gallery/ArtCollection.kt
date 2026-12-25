@@ -24,6 +24,25 @@ interface ArtCollection {
 
     /** Paintings matching [query]; an empty list for a blank query. */
     suspend fun search(query: String): GalleryResult<List<Artwork>>
+
+    /**
+     * Page [page] (from 0) of what matches [query], or of the featured set when it is blank. A source that does not
+     * page answers everything on page 0.
+     */
+    suspend fun page(query: String, page: Int): GalleryResult<ArtPage> = when {
+        page > 0 -> GalleryResult.Success(ArtPage(emptyList(), hasMore = false))
+        query.isBlank() -> featured().asOnlyPage()
+        else -> search(query).asOnlyPage()
+    }
+}
+
+/** One page of artworks; [hasMore] says whether asking for the next page is worth it. */
+data class ArtPage(val artworks: List<Artwork>, val hasMore: Boolean)
+
+/** This result as a page with nothing after it. */
+internal fun GalleryResult<List<Artwork>>.asOnlyPage(): GalleryResult<ArtPage> = when (this) {
+    is GalleryResult.Success -> GalleryResult.Success(ArtPage(value, hasMore = false))
+    is GalleryResult.Failure -> this
 }
 
 /** How many results a search asks a museum for. */

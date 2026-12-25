@@ -51,7 +51,10 @@ internal class TvController(
     private val mutableState = MutableStateFlow(initialState(platform))
     private val sessionLock = Mutex()
     private var connection: Connection? = null
-    private var work: Job? = null
+
+    /** Connecting, sending or showing: the last one started, for callers that wait until it is over. */
+    var work: Job? = null
+        private set
 
     /** The open channel, shared with the other TV controllers. */
     val access = object : TvSessionAccess {

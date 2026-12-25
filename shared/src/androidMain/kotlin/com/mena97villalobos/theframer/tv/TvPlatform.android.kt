@@ -4,8 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import com.mena97villalobos.theframer.core.AndroidAppContext
-import com.mena97villalobos.theframer.fit.EXPORTS_KEPT
-import com.mena97villalobos.theframer.fit.EXPORT_DIR
+import com.mena97villalobos.theframer.fit.createExportFiles
 import com.mena97villalobos.theframer.tv.protocol.FrameTvClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -73,14 +72,9 @@ private class AndroidTvPlatform(private val context: Context) : TvPlatform {
 
     override fun imageDateNow(): String = LocalDateTime.now().format(EXIF_DATE)
 
-    override suspend fun keptExports(): List<KeptExport> = withContext(Dispatchers.IO) {
-        File(context.filesDir, EXPORT_DIR).listFiles { file -> file.isFile && file.extension == "jpg" }.orEmpty()
-            .sortedWith(compareByDescending<File> { it.lastModified() }.thenByDescending { it.name })
-            .take(EXPORTS_KEPT)
-            .map { file ->
-                val savedAt = Instant.ofEpochMilli(file.lastModified()).atZone(ZoneId.systemDefault())
-                KeptExport(file.absolutePath, file.length(), file.lastModified(), savedAt.format(SAVED_AT))
-            }
+    override suspend fun keptExports(): List<KeptExport> = createExportFiles().list().map { export ->
+        val savedAt = Instant.ofEpochMilli(export.savedAtMillis).atZone(ZoneId.systemDefault())
+        KeptExport(export.path, export.sizeBytes, export.savedAtMillis, savedAt.format(SAVED_AT), export.credit?.title)
     }
 }
 

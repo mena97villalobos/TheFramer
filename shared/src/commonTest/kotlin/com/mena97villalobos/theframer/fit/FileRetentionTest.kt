@@ -17,6 +17,12 @@ class FileRetentionTest {
     }
 
     @Test
+    fun listsTheNewestFirst() {
+        val files = (1..4).map { StoredFile("frame-$it.jpg", modifiedMillis = it * 1000L) }.shuffled()
+        assertEquals(listOf("frame-4.jpg", "frame-3.jpg"), newestFiles(files, 2).map { it.name })
+    }
+
+    @Test
     fun keepsEverythingUnderTheLimit() {
         val files = (1..4).map { StoredFile("frame-$it.jpg", it.toLong()) }
         assertTrue(filesBeyondNewest(files, EXPORTS_KEPT).isEmpty())

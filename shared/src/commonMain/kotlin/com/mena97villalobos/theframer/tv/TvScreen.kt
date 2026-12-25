@@ -12,13 +12,11 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,9 +49,6 @@ import com.mena97villalobos.designsystem.theme.sansStyle
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.designsystem.tokens.DesignTypeScale
 import com.mena97villalobos.theframer.core.ExportedImage
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 private const val DISCLAIMER =
     "Sending art uses Samsung's undocumented local API. It works on a 2026 Frame (art API 6.0.0.0) and, by the " +
@@ -66,14 +61,14 @@ private const val DEVELOPER_TOGGLE_HELP =
 
 private const val PAIRING_HINT = "Press Allow on your TV now. It waits about 30 seconds."
 
-/** Find and pair the Frame, then upload [image] to art mode and show it. */
+/** Find and pair the Frame, then upload [image] to art mode and show it. [controller] is the app's one connection. */
 @Composable
-fun TvScreen(image: ExportedImage?, onBack: () -> Unit, modifier: Modifier = Modifier) {
-    val scope = rememberCoroutineScope()
-    val controller = remember { TvController(createTvPlatform(), scope) }
-    DisposableEffect(controller) {
-        onDispose { CoroutineScope(Dispatchers.Default).launch { controller.close() } }
-    }
+internal fun TvScreen(
+    controller: TvController,
+    image: ExportedImage?,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val state by controller.state.collectAsState()
     val access = rememberLocalNetworkAccess()
     // Debug builds never search on their own: on an emulator the search could leave through the host's network.

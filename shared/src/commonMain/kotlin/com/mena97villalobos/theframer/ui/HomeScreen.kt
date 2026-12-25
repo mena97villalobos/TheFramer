@@ -22,7 +22,10 @@ import com.mena97villalobos.designsystem.settings.SettingsRow
 import com.mena97villalobos.designsystem.settings.SettingsSection
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.theframer.core.ImageSource
+import com.mena97villalobos.theframer.fit.ExportLibrary
 import com.mena97villalobos.theframer.fit.rememberPhotoPicker
+import com.mena97villalobos.theframer.gallery.SavedArtworks
+import com.mena97villalobos.theframer.tv.TvLink
 
 private val THEME_SEGMENTS = listOf(
     Segment(ThemeMode.System, "System"),
@@ -32,6 +35,9 @@ private val THEME_SEGMENTS = listOf(
 
 @Composable
 fun HomeScreen(
+    exports: ExportLibrary,
+    saved: SavedArtworks,
+    tv: TvLink,
     onPick: (ImageSource) -> Unit,
     onOpenGallery: () -> Unit,
     onOpenTv: () -> Unit,

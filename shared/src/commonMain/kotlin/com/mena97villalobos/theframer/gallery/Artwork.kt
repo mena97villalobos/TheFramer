@@ -2,11 +2,13 @@ package com.mena97villalobos.theframer.gallery
 
 import com.mena97villalobos.theframer.core.ArtworkCredit
 import com.mena97villalobos.theframer.core.ImageSource
+import kotlinx.serialization.Serializable
 
 /**
  * A free-to-use painting, photograph or illustration from one of the gallery's sources, with the pieces the gallery
  * shows. [id] is the source's own identifier, unique within [source]; [key] is unique across sources.
  */
+@Serializable
 data class Artwork(
     val source: ArtSource,
     val id: String,
@@ -20,6 +22,9 @@ data class Artwork(
     val objectUrl: String,
     /** This image's own licence, when the source licenses images one by one. */
     val license: String = source.license,
+    /** The full image's size in pixels, 0 when the source does not say. */
+    val width: Int = 0,
+    val height: Int = 0,
 ) {
     val key: String get() = "${source.name}:$id"
 
