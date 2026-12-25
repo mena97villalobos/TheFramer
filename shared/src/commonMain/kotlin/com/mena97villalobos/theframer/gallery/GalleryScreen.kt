@@ -27,7 +27,7 @@ fun GalleryScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val search = rememberSaveable(saver = GallerySearch.Saver) { GallerySearch(start, availableKinds()) }
+    val search = rememberSaveable(saver = GallerySearch.Saver) { GallerySearch(start, availableSources()) }
     val grid = rememberLazyGridState()
     val focus = LocalFocusManager.current
     val searchFocus = remember { FocusRequester() }

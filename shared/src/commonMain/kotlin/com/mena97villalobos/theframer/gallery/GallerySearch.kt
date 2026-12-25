@@ -18,9 +18,14 @@ internal class GallerySearch(first: FeedRequest, typed: String = first.query) {
     var field: String by mutableStateOf(typed)
         private set
 
-    /** Opens where [start] says, in every collection of its kind, or of the first kind when it has no source. */
-    constructor(start: GalleryStart, kinds: List<GalleryKind>) :
-        this(FeedRequest(start.kind.takeIf { it in kinds } ?: kinds.first(), query = start.query.trim()))
+    /** Opens where [start] says, as far as [sources] go: on the first kind when the one it names has none. */
+    constructor(start: GalleryStart, sources: List<ArtSource>) : this(
+        FeedRequest(
+            kind = start.kind.takeIf { kind -> sources.any { it.kind == kind } } ?: sources.first().kind,
+            source = start.source.takeIf { it in sources },
+            query = start.query.trim(),
+        ),
+    )
 
     /** Changes the field. Emptying it goes back to the featured works at once. */
     fun type(text: String) {
@@ -41,9 +46,13 @@ internal class GallerySearch(first: FeedRequest, typed: String = first.query) {
     fun showCollection(source: ArtSource?) = ask(request.copy(source = source, query = field.trim()))
 
     /** Searches for [theme], or clears it when it is the one on the screen. */
-    fun toggle(theme: GalleryTheme) {
-        if (theme.isShownBy(request)) clear() else ask(theme.requestFrom(request))
-    }
+    fun toggle(theme: GalleryTheme) = ask(
+        if (theme.isShownBy(request)) {
+            request.copy(source = request.source.takeIf { theme.start.source == null }, query = "")
+        } else {
+            theme.requestFrom(request)
+        },
+    )
 
     private fun ask(next: FeedRequest) {
         field = next.query

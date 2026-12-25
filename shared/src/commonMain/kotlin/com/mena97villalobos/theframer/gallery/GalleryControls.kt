@@ -43,10 +43,10 @@ internal fun KindRow(selected: GalleryKind, onSelect: (GalleryKind) -> Unit, mod
     }
 }
 
-/** Subjects to start from, those of the kind on the screen first; one of another kind takes the gallery there. */
+/** Subjects to start from, those of the kind on the screen first; any other takes the gallery to its own kind. */
 @Composable
 internal fun ThemeRow(request: FeedRequest, onSelect: (GalleryTheme) -> Unit, modifier: Modifier = Modifier) {
-    val themes = remember(request.kind) { themesFor(request.kind, availableKinds()) }
+    val themes = remember(request.kind) { themesFor(request.kind, availableSources()) }
     // The order changes with the kind, so the row starts again from its beginning.
     key(request.kind) {
         ChipRow(rememberLazyListState(), modifier) {

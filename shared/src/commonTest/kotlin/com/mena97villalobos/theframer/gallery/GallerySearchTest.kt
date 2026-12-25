@@ -6,13 +6,20 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
-private val kinds = listOf(GalleryKind.Paintings, GalleryKind.Drawings, GalleryKind.Space)
+private val sources =
+    listOf(ArtSource.Met, ArtSource.Chicago, ArtSource.ChicagoDrawings, ArtSource.Nasa, ArtSource.NasaEarth)
 
 class GallerySearchTest {
-    private val winter = GalleryTheme("Winter", GalleryStart(GalleryKind.Paintings, "winter"))
+    private val winter = GalleryTheme(
+        label = "Winter",
+        start = GalleryStart(GalleryKind.Paintings, "winter"),
+        kinds = setOf(GalleryKind.Paintings, GalleryKind.Drawings),
+    )
     private val nightSky = GalleryTheme("Night sky", GalleryStart(GalleryKind.Space, "Milky Way"))
 
-    private fun open(start: GalleryStart = GalleryStart()) = GallerySearch(start, kinds)
+    private val earth = GalleryTheme("Earth", GalleryStart(GalleryKind.Space, source = ArtSource.NasaEarth))
+
+    private fun open(start: GalleryStart = GalleryStart()) = GallerySearch(start, sources)
 
     @Test
     fun changingTheKindSearchesForWhatTheFieldSaysNow() {
@@ -70,6 +77,32 @@ class GallerySearchTest {
         search.showCollection(ArtSource.Chicago)
         search.toggle(nightSky)
         assertEquals(FeedRequest(GalleryKind.Space, source = null, query = "Milky Way"), search.request)
+    }
+
+    @Test
+    fun aThemeThatWorksInTheKindOnTheScreenStaysThere() {
+        val search = open()
+        search.showKind(GalleryKind.Drawings)
+        search.toggle(winter)
+        assertEquals(FeedRequest(GalleryKind.Drawings, query = "winter"), search.request)
+        search.showKind(GalleryKind.Space)
+        search.toggle(winter)
+        assertEquals(FeedRequest(GalleryKind.Paintings, query = "winter"), search.request)
+    }
+
+    @Test
+    fun aThemeThatIsACollectionGoesBackToAllOfThem() {
+        val search = open()
+        search.toggle(earth)
+        assertEquals(FeedRequest(GalleryKind.Space, ArtSource.NasaEarth), search.request)
+        search.toggle(earth)
+        assertEquals(FeedRequest(GalleryKind.Space), search.request)
+    }
+
+    @Test
+    fun opensOnTheCollectionItIsSentTo() {
+        assertEquals(ArtSource.NasaEarth, open(earth.start).request.source)
+        assertNull(open(GalleryStart(GalleryKind.Space, source = ArtSource.Eso)).request.source)
     }
 
     @Test
