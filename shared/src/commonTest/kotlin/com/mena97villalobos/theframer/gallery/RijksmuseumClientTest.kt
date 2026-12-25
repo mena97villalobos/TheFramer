@@ -1,25 +1,14 @@
 package com.mena97villalobos.theframer.gallery
 
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.mock.MockEngine
-import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.HttpRequestData
-import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
-
-private val ldJsonHeaders = headersOf(HttpHeaders.ContentType, "application/ld+json")
 
 private const val PDM = "http://creativecommons.org/publicdomain/mark/1.0/"
 private const val IN_COPYRIGHT = "http://rightsstatements.org/vocab/InC/1.0/"
@@ -77,35 +66,39 @@ private fun recordJson(
 
 private fun searchItem(id: Long) = """{"id":"https://id.rijksmuseum.nl/$id","type":"HumanMadeObject"}"""
 
-private fun searchJson(vararg ids: Long) = """
+private fun searchJson(ids: List<Long>) = """
     {"@context":"https://linked.art/ns/v1/search.json","type":"OrderedCollectionPage",
      "partOf":{"type":"OrderedCollection","totalItems":${ids.size}},
      "orderedItems":[${ids.joinToString(",") { searchItem(it) }}]}
 """.trimIndent()
 
-private fun MockRequestHandleScope.ldJson(body: String, status: HttpStatusCode = HttpStatusCode.OK): HttpResponseData =
-    respond(body, status, ldJsonHeaders)
+private val HttpRequestData.isSearch: Boolean get() = url.encodedPath == "/search/collection"
 
-private fun clientFor(
-    handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
-): RijksmuseumClient {
-    val http = HttpClient(MockEngine(handler)) { configureGalleryClient() }
-    return RijksmuseumClient(http)
+private val HttpRequestData.number: Long get() = url.encodedPath.substringAfterLast('/').toLong()
+
+/** The Rijksmuseum, whose searches find [byTitle] and [byCreator] and whose records are what [record] says. */
+private fun rijksmuseum(
+    byTitle: List<Long>,
+    byCreator: List<Long> = emptyList(),
+    record: (Long) -> String = ::recordJson,
+) = FakeSource { request ->
+    val body = when {
+        !request.isSearch -> record(request.number)
+        "title" in request.url.parameters -> searchJson(byTitle)
+        else -> searchJson(byCreator)
+    }
+    respond(body, headers = headersOf(HttpHeaders.ContentType, "application/ld+json"))
 }
 
-private fun HttpRequestData.isSearch(): Boolean = url.encodedPath == "/search/collection"
-
-private fun HttpRequestData.objectId(): Long = url.encodedPath.substringAfterLast('/').toLong()
-
-private fun GalleryResult<List<Artwork>>.ids(): List<String> =
-    assertIs<GalleryResult.Success<List<Artwork>>>(this).value.map { it.id }
+private suspend fun oneWork(record: String): Artwork? =
+    RijksmuseumClient(rijksmuseum(listOf(7)) { record }.http).works("x").singleOrNull()
 
 class RijksmuseumClientTest {
     @Test
     fun mapsTheMilkmaidRecordToAnArtwork() = runTest {
-        val client = clientFor { ldJson(milkmaidJson) }
+        val source = rijksmuseum(listOf(200108369)) { milkmaidJson }
 
-        val artwork = assertIs<GalleryResult.Success<Artwork?>>(client.artwork(200108369)).value!!
+        val artwork = RijksmuseumClient(source.http).works("milkmaid").single()
 
         assertEquals(ArtSource.Rijksmuseum, artwork.source)
         assertEquals("200108369", artwork.id)
@@ -115,43 +108,26 @@ class RijksmuseumClientTest {
         assertEquals("canvas, oil paint (paint)", artwork.medium)
         assertEquals("height 45.5 cm x width 41 cm", artwork.dimensions)
         assertEquals("https://iiif.micr.io/QkOGy/full/!3840,3840/0/default.jpg", artwork.imageUrl)
-        assertEquals("https://iiif.micr.io/QkOGy/full/!400,800/0/default.jpg", artwork.thumbnailUrl)
+        assertEquals("https://iiif.micr.io/QkOGy/full/!600,1200/0/default.jpg", artwork.thumbnailUrl)
+        assertEquals("https://iiif.micr.io/QkOGy/full/!1200,2400/0/default.jpg", artwork.previewUrl)
         assertEquals("https://www.rijksmuseum.nl/en/collection/SK-A-2344", artwork.objectUrl)
+        assertEquals("Rijksmuseum, Amsterdam", artwork.credit().source)
     }
 
     @Test
     fun asksForTheEdmFramedProfileAsLinkedDataJson() = runTest {
-        var request: HttpRequestData? = null
-        val client = clientFor {
-            request = it
-            ldJson(milkmaidJson)
-        }
+        val source = rijksmuseum(listOf(200108369)) { milkmaidJson }
 
-        client.artwork(200108369)
+        RijksmuseumClient(source.http).works("milkmaid")
 
-        val sent = request!!
+        val sent = source.requests.single { !it.isSearch }
         assertEquals("https://data.rijksmuseum.nl/200108369?_profile=edm-framed", sent.url.toString())
         assertTrue("application/ld+json" in sent.headers[HttpHeaders.Accept].orEmpty(), sent.headers.toString())
     }
 
     @Test
-    fun creditNamesTheRijksmuseumAndLinksTheObject() = runTest {
-        val client = clientFor { ldJson(milkmaidJson) }
-        val artwork = assertIs<GalleryResult.Success<Artwork?>>(client.artwork(200108369)).value!!
-        val source = artwork.toImageSource()
-
-        assertEquals("Rijksmuseum, Amsterdam", source.credit.source)
-        assertEquals("https://www.rijksmuseum.nl/en/collection/SK-A-2344", source.credit.sourceUrl)
-        assertEquals("The Milkmaid", source.credit.title)
-    }
-
-    @Test
     fun fallsBackToTheDutchTitleAndTheShownAtPage() = runTest {
-        val client = clientFor {
-            ldJson(recordJson(7, title = """{"nl":"Kinderen  van Lingadjati"}""", identifier = null))
-        }
-
-        val artwork = assertIs<GalleryResult.Success<Artwork?>>(client.artwork(7)).value!!
+        val artwork = oneWork(recordJson(7, title = """{"nl":"Kinderen  van Lingadjati"}""", identifier = null))!!
 
         assertEquals("Kinderen van Lingadjati", artwork.title)
         assertEquals("Artist 7", artwork.artist)
@@ -162,229 +138,84 @@ class RijksmuseumClientTest {
 
     @Test
     fun aNonIiifImageIsUsedAsItIs() = runTest {
-        val client = clientFor { ldJson(recordJson(8, image = "https://example.org/painting.jpg")) }
-
-        val artwork = assertIs<GalleryResult.Success<Artwork?>>(client.artwork(8)).value!!
+        val artwork = oneWork(recordJson(7, image = "https://example.org/painting.jpg"))!!
 
         assertEquals("https://example.org/painting.jpg", artwork.imageUrl)
         assertEquals("https://example.org/painting.jpg", artwork.thumbnailUrl)
     }
 
     @Test
-    fun acceptsCc0Rights() = runTest {
-        val client = clientFor { ldJson(recordJson(9, rights = "https://creativecommons.org/publicdomain/zero/1.0/")) }
-
-        assertEquals("9", assertIs<GalleryResult.Success<Artwork?>>(client.artwork(9)).value?.id)
+    fun onlyPublicDomainWorksWithAnImageAreKept() = runTest {
+        assertEquals("7", oneWork(recordJson(7, rights = "https://creativecommons.org/publicdomain/zero/1.0/"))?.id)
+        assertEquals(null, oneWork(recordJson(7, rights = IN_COPYRIGHT)))
+        assertEquals(null, oneWork(recordJson(7, image = null)))
     }
 
     @Test
-    fun skipsAnObjectWithoutAnImage() = runTest {
-        val client = clientFor { ldJson(recordJson(1, image = null)) }
-
-        assertNull(assertIs<GalleryResult.Success<Artwork?>>(client.artwork(1)).value)
-    }
-
-    @Test
-    fun skipsAnInCopyrightPaintingEvenWithAnImage() = runTest {
-        val client = clientFor { ldJson(recordJson(2, rights = IN_COPYRIGHT)) }
-
-        assertNull(assertIs<GalleryResult.Success<Artwork?>>(client.artwork(2)).value)
-    }
-
-    @Test
-    fun anUnknownObjectIsSkippedNotAnError() = runTest {
-        val client = clientFor { ldJson("""{"error":"not found"}""", HttpStatusCode.NotFound) }
-
-        assertNull(assertIs<GalleryResult.Success<Artwork?>>(client.artwork(999)).value)
-    }
-
-    @Test
-    fun aServerErrorIsAFailureNotACrash() = runTest {
-        val client = clientFor { respond("", HttpStatusCode.InternalServerError) }
-
-        assertEquals(GalleryError.Server, assertIs<GalleryResult.Failure>(client.artwork(5)).error)
-    }
-
-    @Test
-    fun garbageBodyIsMalformed() = runTest {
-        val client = clientFor { ldJson("not json at all") }
-
-        assertEquals(GalleryError.Malformed, assertIs<GalleryResult.Failure>(client.artwork(5)).error)
-    }
-
-    @Test
-    fun aDroppedConnectionIsANetworkFailure() = runTest {
-        val client = clientFor { throw java.io.IOException("offline") }
-
-        assertEquals(GalleryError.Network, assertIs<GalleryResult.Failure>(client.artwork(5)).error)
-    }
-
-    @Test
-    fun cachesSuccessfulLookups() = runTest {
-        var calls = 0
-        val client = clientFor {
-            calls++
-            ldJson(recordJson(it.objectId()))
+    fun aWorkThatIsGoneIsLeftOut() = runTest {
+        val source = FakeSource { request ->
+            when {
+                request.isSearch -> json(searchJson(listOf(1, 2)))
+                request.number == 1L -> json("""{"error":"not found"}""", HttpStatusCode.NotFound)
+                else -> json(recordJson(2))
+            }
         }
 
-        client.artwork(3)
-        client.artwork(3)
-        client.artworks(listOf(3))
+        val page = RijksmuseumClient(source.http).pageOf("x")
 
-        assertEquals(1, calls)
-    }
-
-    @Test
-    fun doesNotCacheFailures() = runTest {
-        var calls = 0
-        val client = clientFor {
-            calls++
-            if (calls == 1) respond("", HttpStatusCode.ServiceUnavailable) else ldJson(recordJson(4))
-        }
-
-        assertIs<GalleryResult.Failure>(client.artwork(4))
-
-        assertEquals("4", assertIs<GalleryResult.Success<Artwork?>>(client.artwork(4)).value?.id)
-    }
-
-    @Test
-    fun featuredKeepsOrderAndDropsSkippedObjects() = runTest {
-        val http = HttpClient(
-            MockEngine {
-                when (val id = it.objectId()) {
-                    20L -> ldJson(recordJson(id, image = null))
-                    30L -> ldJson(recordJson(id, rights = IN_COPYRIGHT))
-                    else -> ldJson(recordJson(id))
-                }
-            },
-        ) { configureGalleryClient() }
-        val client = RijksmuseumClient(http, featuredIds = listOf(10, 20, 30, 40))
-
-        assertEquals(listOf("10", "40"), client.featured().ids())
+        assertEquals(listOf("2"), page.artworks.map { it.id })
+        assertEquals(0, page.failed)
     }
 
     @Test
     fun searchAsksForPaintingsWithImagesByTitleAndByCreator() = runTest {
-        val searches = mutableListOf<String>()
-        val client = clientFor {
-            if (it.isSearch()) {
-                searches += it.url.toString()
-                ldJson(searchJson())
-            } else {
-                ldJson(recordJson(it.objectId()))
-            }
-        }
+        val source = rijksmuseum(emptyList())
 
-        client.search("  night watch  ")
+        RijksmuseumClient(source.http).works("  night watch  ")
 
-        assertEquals(2, searches.size, searches.toString())
-        val searchUrl = "https://data.rijksmuseum.nl/search/collection?"
-        assertTrue(searches.all { it.startsWith(searchUrl) }, searches.toString())
-        assertTrue(searches.all { "type=painting" in it && "imageAvailable=true" in it }, searches.toString())
-        assertTrue(searches.any { "title=night+watch" in it || "title=night%20watch" in it }, searches.toString())
-        assertTrue(searches.any { "creator=night+watch" in it || "creator=night%20watch" in it }, searches.toString())
+        val sent = source.requests.map { it.url.parameters }
+        assertEquals(
+            setOf("night watch" to null, null to "night watch"),
+            sent.map { it["title"] to it["creator"] }.toSet(),
+        )
+        assertTrue(sent.all { it["type"] == "painting" && it["imageAvailable"] == "true" }, sent.toString())
     }
 
     @Test
-    fun searchInterleavesTitleAndCreatorHitsWithoutRepeatsAndDropsUnusableOnes() = runTest {
-        val client = clientFor {
+    fun titleAndCreatorHitsTakeTurnsWithoutRepeats() = runTest {
+        val source = rijksmuseum(byTitle = listOf(1, 2, 3), byCreator = listOf(2, 4, 5))
+
+        assertEquals(listOf("1", "2", "4", "3", "5"), RijksmuseumClient(source.http).works("vermeer").map { it.id })
+    }
+
+    @Test
+    fun oneSearchServesTheNextPagesToo() = runTest {
+        val source = rijksmuseum(byTitle = (1L..30L).toList())
+        val client = RijksmuseumClient(source.http)
+
+        assertEquals((13..24).map { "$it" }, client.works("landscape", page = 1).map { it.id })
+        assertEquals(2, source.requests.count { it.isSearch })
+    }
+
+    @Test
+    fun oneSideOfTheSearchIsEnough() = runTest {
+        val source = FakeSource { request ->
             when {
-                it.isSearch() && it.url.parameters.contains("title") -> ldJson(searchJson(1, 2, 3))
-                it.isSearch() -> ldJson(searchJson(2, 4, 5))
-                it.objectId() == 3L -> ldJson(recordJson(3, image = null))
-                else -> ldJson(recordJson(it.objectId()))
+                !request.isSearch -> json(recordJson(request.number))
+                "title" in request.url.parameters -> json("", HttpStatusCode.BadGateway)
+                else -> json(searchJson(listOf(6)))
             }
         }
 
-        assertEquals(listOf("1", "2", "4", "5"), client.search("vermeer").ids())
+        assertEquals(listOf("6"), RijksmuseumClient(source.http).works("rembrandt").map { it.id })
+        assertEquals(GalleryError.Server, RijksmuseumClient(FakeSource("", HttpStatusCode.Gone).http).failure("monet"))
     }
 
     @Test
-    fun searchLooksAtNoMoreThanTwentyHits() = runTest {
-        val fetched = mutableListOf<Long>()
-        val client = clientFor {
-            if (it.isSearch()) {
-                val offset = if (it.url.parameters.contains("title")) 0L else 100L
-                ldJson(searchJson(*LongArray(50) { index -> offset + index + 1 }))
-            } else {
-                fetched += it.objectId()
-                ldJson(recordJson(it.objectId()))
-            }
-        }
+    fun theFeaturedPaintingsComeWithTheApp() = runTest {
+        val source = rijksmuseum(emptyList())
 
-        assertEquals(20, client.search("landscape").ids().size)
-        assertEquals(20, fetched.size)
-    }
-
-    @Test
-    fun searchKeepsOneSideWhenTheOtherFails() = runTest {
-        val client = clientFor {
-            when {
-                it.isSearch() && it.url.parameters.contains("title") -> respond("", HttpStatusCode.BadGateway)
-                it.isSearch() -> ldJson(searchJson(6))
-                else -> ldJson(recordJson(it.objectId()))
-            }
-        }
-
-        assertEquals(listOf("6"), client.search("rembrandt").ids())
-    }
-
-    @Test
-    fun searchFailsWhenBothSearchesFail() = runTest {
-        val client = clientFor { respond("", HttpStatusCode.Gone) }
-
-        assertEquals(GalleryError.Server, assertIs<GalleryResult.Failure>(client.search("monet")).error)
-    }
-
-    @Test
-    fun malformedSearchIsReported() = runTest {
-        val client = clientFor { ldJson("<html>") }
-
-        assertEquals(GalleryError.Malformed, assertIs<GalleryResult.Failure>(client.search("monet")).error)
-    }
-
-    @Test
-    fun searchWithNoHitsIsEmptyNotAnError() = runTest {
-        val client = clientFor { ldJson(searchJson()) }
-
-        assertEquals(emptyList(), client.search("zzzzqqq").ids())
-    }
-
-    @Test
-    fun blankSearchMakesNoRequest() = runTest {
-        var calls = 0
-        val client = clientFor {
-            calls++
-            ldJson("{}")
-        }
-
-        assertEquals(emptyList(), client.search("   ").ids())
-        assertEquals(0, calls)
-    }
-
-    @Test
-    fun neverMoreThanFourRequestsInFlight() = runTest {
-        val counters = Mutex()
-        var inFlight = 0
-        var peak = 0
-        val client = clientFor {
-            counters.withLock {
-                inFlight++
-                peak = maxOf(peak, inFlight)
-            }
-            delay(20)
-            counters.withLock { inFlight-- }
-            ldJson(recordJson(it.objectId()))
-        }
-
-        assertEquals(16, client.artworks((1L..16L).toList()).ids().size)
-        assertTrue(peak in 2..4, "peak was $peak")
-    }
-
-    @Test
-    fun curatedListHasNoDuplicates() {
-        val ids = RijksmuseumCuratedArtworks.ids
-        assertEquals(ids.size, ids.toSet().size)
-        assertTrue(ids.size >= 20, "only ${ids.size} curated ids")
+        assertEquals(RijksmuseumCuratedArtworks.artworks, RijksmuseumClient(source.http).works())
+        assertTrue(source.requests.isEmpty())
     }
 }

@@ -1,167 +1,156 @@
 package com.mena97villalobos.theframer.gallery
 
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.mock.MockEngine
-import io.ktor.client.engine.mock.respond
-import io.ktor.client.request.HttpRequestData
-import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
-import io.ktor.http.headersOf
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 private const val ASSETS = "https://images-assets.nasa.gov/image"
 
-private fun nasaItem(
+private fun link(id: String, name: String, rel: String, size: Pair<Int, Int>?): String {
+    val pixels = size?.let { (width, height) -> ""","width":$width,"height":$height""" }.orEmpty()
+    return """{"href":"$ASSETS/$id/$id~$name","rel":"$rel","render":"image"$pixels}"""
+}
+
+private fun item(
     id: String,
-    original: String = "$ASSETS/$id/$id~orig.jpg",
-    width: Int? = 2800,
-    height: Int? = 1400,
+    original: Pair<Int, Int>? = 2800 to 1400,
+    originalName: String = "orig.jpg",
+    copies: Map<String, Pair<Int, Int>> = mapOf(
+        "medium.jpg" to (1280 to 640),
+        "small.jpg" to (640 to 320),
+        "thumb.jpg" to (640 to 320),
+        "large.jpg" to (1920 to 960),
+    ),
     description: String = "A nebula.",
-    secondaryCreator: String? = "NASA/JPL-Caltech",
+    credit: String? = "NASA/JPL-Caltech",
 ): String {
-    val size = if (width != null && height != null) ""","width":$width,"height":$height""" else ""
-    val creator = secondaryCreator?.let { ""","secondary_creator":"$it"""" } ?: ""
+    val creator = credit?.let { ""","secondary_creator":"$it"""" }.orEmpty()
+    val links = copies.map { (name, size) -> link(id, name, if (name == "thumb.jpg") "preview" else "alternate", size) }
     return """
-        {"data":[{"nasa_id":"$id","media_type":"image","title":"Item $id","description":"$description",
+        {"data":[{"nasa_id":"$id","media_type":"image","title":" Item $id","description":"$description",
           "center":"JPL","date_created":"2011-08-10T21:00:09Z"$creator}],
-         "links":[{"href":"$ASSETS/$id/$id~thumb.jpg","rel":"preview","render":"image"},
-                  {"href":"$original","rel":"canonical","render":"image"$size}]}
-    """.trimIndent()
+         "links":[${(links + link(id, originalName, "canonical", original)).joinToString(",")}]}"""
 }
 
-private fun nasaPage(vararg items: String) = """{"collection":{"items":[${items.joinToString(",")}]}}"""
+private fun answer(vararg items: String, total: Int = items.size) =
+    """{"collection":{"metadata":{"total_hits":$total},"items":[${items.joinToString(",")}]}}"""
 
-private class NasaFixture(body: String, status: HttpStatusCode = HttpStatusCode.OK) {
-    val requests = mutableListOf<HttpRequestData>()
-    val client = NasaClient(
-        HttpClient(
-            MockEngine { request ->
-                requests += request
-                respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
-            },
-        ) { configureGalleryClient() },
-    )
-}
+private suspend fun found(vararg items: String): List<Artwork> = NasaClient(FakeSource(answer(*items)).http).works("x")
 
 class NasaClientTest {
     @Test
     fun mapsAnItemToAnArtwork() = runTest {
-        val fixture = NasaFixture(nasaPage(nasaItem("PIA14417")))
+        assertEquals(
+            Artwork(
+                source = ArtSource.Nasa,
+                id = "PIA14417",
+                title = "Item PIA14417",
+                artist = "NASA/JPL-Caltech",
+                date = "2011",
+                medium = "",
+                dimensions = "",
+                imageUrl = "$ASSETS/PIA14417/PIA14417~orig.jpg",
+                thumbnailUrl = "$ASSETS/PIA14417/PIA14417~small.jpg",
+                objectUrl = "https://images.nasa.gov/details/PIA14417",
+                previewUrl = "$ASSETS/PIA14417/PIA14417~medium.jpg",
+                width = 2800,
+                height = 1400,
+            ),
+            found(item("PIA14417")).single(),
+        )
+    }
 
-        val artwork = assertIs<GalleryResult.Success<List<Artwork>>>(fixture.client.search("dumbbell")).value.single()
+    @Test
+    fun aPortraitTakesTheCopyThatIsWideEnough() = runTest {
+        val copies = mapOf("small.jpg" to (426 to 640), "medium.jpg" to (853 to 1280), "large.jpg" to (1280 to 1920))
 
-        assertEquals(ArtSource.Nasa, artwork.source)
-        assertEquals("PIA14417", artwork.id)
-        assertEquals("Item PIA14417", artwork.title)
-        assertEquals("NASA/JPL-Caltech", artwork.artist)
-        assertEquals("2011", artwork.date)
-        assertEquals("2800 x 1400 px", artwork.dimensions)
-        assertEquals("$ASSETS/PIA14417/PIA14417~orig.jpg", artwork.imageUrl)
-        assertEquals("$ASSETS/PIA14417/PIA14417~thumb.jpg", artwork.thumbnailUrl)
-        assertEquals("https://images.nasa.gov/details/PIA14417", artwork.objectUrl)
+        val artwork = found(item("a", original = 4160 to 6240, copies = copies)).single()
+
+        assertEquals("$ASSETS/a/a~medium.jpg", artwork.thumbnailUrl)
+        assertEquals("$ASSETS/a/a~large.jpg", artwork.previewUrl)
     }
 
     @Test
     fun searchAsksForImagesOnly() = runTest {
-        val fixture = NasaFixture(nasaPage())
+        val source = FakeSource(answer())
 
-        fixture.client.search(" saturn rings ")
+        NasaClient(source.http).works(" saturn rings ")
 
-        val parameters = fixture.requests.single().url.parameters
-        assertEquals("saturn rings", parameters["q"])
-        assertEquals("image", parameters["media_type"])
+        val sent = source.request.url.parameters
+        assertEquals("saturn rings", sent["q"])
+        assertEquals("image", sent["media_type"])
+        assertEquals("1", sent["page"])
     }
 
     @Test
-    fun dropsTiffsSmallOriginalsAndCopyrightClaims() = runTest {
-        val fixture = NasaFixture(
-            nasaPage(
-                nasaItem("keep"),
-                nasaItem("tiff", original = "$ASSETS/tiff/tiff~orig.tif"),
-                nasaItem("small", width = 1280, height = 720),
-                nasaItem("owned", description = "Copyright Some Photographer"),
-                nasaItem("symbol", secondaryCreator = "© Agency"),
-            ),
-        )
-
-        val ids = assertIs<GalleryResult.Success<List<Artwork>>>(fixture.client.search("x")).value.map { it.id }
+    fun itemsThatCannotBeUsedAreDropped() = runTest {
+        val ids = found(
+            item("keep"),
+            item("tiff", originalName = "orig.tif"),
+            item("small", original = 1280 to 720),
+            item("owned", description = "Copyright Some Photographer"),
+            item("symbol", credit = "© Agency"),
+            item("stamp", copies = mapOf("thumb.jpg" to (75 to 53))),
+            item("lone", copies = emptyMap()),
+        ).map { it.id }
 
         assertEquals(listOf("keep"), ids)
     }
 
     @Test
-    fun keepsAnOriginalOfUnknownSizeAfterKnownLandscapeOnes() = runTest {
-        val fixture = NasaFixture(
-            nasaPage(
-                nasaItem("unknown", width = null, height = null),
-                nasaItem("portrait", width = 2000, height = 3000),
-                nasaItem("landscape"),
-            ),
-        )
+    fun anOriginalOfUnknownSizeCountsAsLargeWhenItHasALargeCopy() = runTest {
+        val small = mapOf("small.jpg" to (640 to 360), "medium.jpg" to (1280 to 720))
 
-        val ids = assertIs<GalleryResult.Success<List<Artwork>>>(fixture.client.search("x")).value.map { it.id }
+        val artworks = found(item("large", original = null), item("unknown", original = null, copies = small))
 
-        assertEquals(listOf("landscape", "unknown", "portrait"), ids)
+        assertEquals(listOf("large"), artworks.map { it.id })
+        assertEquals(0 to 0, artworks.single().let { it.width to it.height })
+    }
+
+    @Test
+    fun widePicturesLeadAlsoWhenOnlyTheirCopiesSaySo() = runTest {
+        val ids = found(
+            item("tall", original = 2000 to 3000),
+            item("wide"),
+            item("alsoWide", original = null),
+        ).map { it.id }
+
+        assertEquals(listOf("wide", "alsoWide", "tall"), ids)
     }
 
     @Test
     fun plainHttpLinksAreMadeHttps() = runTest {
-        val plain = "http://images-assets.nasa.gov/image/a/a~orig.png"
-        val fixture = NasaFixture(nasaPage(nasaItem("a", original = plain)))
+        val artwork = found(item("a").replace("https://", "http://")).single()
 
-        val artwork = assertIs<GalleryResult.Success<List<Artwork>>>(fixture.client.search("x")).value.single()
-
-        assertEquals("https://images-assets.nasa.gov/image/a/a~orig.png", artwork.imageUrl)
+        assertTrue(listOf(artwork.imageUrl, artwork.thumbnailUrl, artwork.previewUrl).all { it.startsWith("https://") })
     }
 
     @Test
-    fun withNoCreditTheCentreIsTheArtist() = runTest {
-        val fixture = NasaFixture(nasaPage(nasaItem("a", secondaryCreator = null)))
+    fun theCreditIsPlainTextAndTheCentreWhereThereIsNone() = runTest {
+        val html = found(item("a", credit = "NASA/JPL-Caltech<br /> Animation: NOAO")).single()
 
-        val artwork = assertIs<GalleryResult.Success<List<Artwork>>>(fixture.client.search("x")).value.single()
-
-        assertEquals("NASA JPL", artwork.artist)
+        assertEquals("NASA/JPL-Caltech Animation: NOAO", html.artist)
+        assertEquals("NASA JPL", found(item("a", credit = null)).single().artist)
+        assertTrue(html.credit().license.startsWith("NASA media usage guidelines"))
     }
 
     @Test
-    fun htmlInACreditBecomesPlainText() = runTest {
-        val fixture = NasaFixture(nasaPage(nasaItem("a", secondaryCreator = "NASA/JPL-Caltech<br /> Animation: NOAO")))
+    fun theFeaturedSetIsNebulaePageAfterPage() = runTest {
+        val source = FakeSource { request ->
+            json(answer(*Array(20) { item("p${request.url.parameters["page"]}-$it") }, total = 150))
+        }
+        val client = NasaClient(source.http)
 
-        val artwork = assertIs<GalleryResult.Success<List<Artwork>>>(fixture.client.search("x")).value.single()
-
-        assertEquals("NASA/JPL-Caltech Animation: NOAO", artwork.artist)
-    }
-
-    @Test
-    fun featuredIsCachedAndSearchesNebulae() = runTest {
-        val fixture = NasaFixture(nasaPage(nasaItem("a")))
-
-        fixture.client.featured()
-        fixture.client.featured()
-
-        assertEquals(NasaClient.FEATURED_TERM, fixture.requests.single().url.parameters["q"])
-    }
-
-    @Test
-    fun blankSearchMakesNoRequest() = runTest {
-        val fixture = NasaFixture(nasaPage())
-
-        assertEquals(emptyList(), assertIs<GalleryResult.Success<List<Artwork>>>(fixture.client.search("  ")).value)
-        assertEquals(0, fixture.requests.size)
+        assertEquals(true, client.pageOf().hasMore)
+        assertEquals("p2-0", client.pageOf(page = 1).artworks.first().id)
+        assertEquals(false, client.pageOf(page = 1).hasMore)
+        assertEquals(setOf<String?>("nebula"), source.requests.map { it.url.parameters["q"] }.toSet())
     }
 
     @Test
     fun aServerErrorIsAFailure() = runTest {
-        val fixture = NasaFixture("{}", HttpStatusCode.InternalServerError)
-
-        assertEquals(GalleryResult.Failure(GalleryError.Server), fixture.client.search("x"))
-    }
-
-    @Test
-    fun theCreditCarriesNasasGuidelinesNotCc0() {
-        assertEquals(true, ArtSource.Nasa.license.startsWith("NASA media usage guidelines"))
+        assertEquals(GalleryError.Server, NasaClient(FakeSource("{}", HttpStatusCode.BadGateway).http).failure("x"))
     }
 }

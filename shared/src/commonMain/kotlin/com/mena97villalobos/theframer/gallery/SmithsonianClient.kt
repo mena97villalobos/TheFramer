@@ -1,11 +1,7 @@
 package com.mena97villalobos.theframer.gallery
 
 import io.ktor.client.HttpClient
-import io.ktor.client.call.body
-import io.ktor.client.request.get
 import io.ktor.client.request.parameter
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -18,46 +14,26 @@ import kotlinx.serialization.Serializable
  * `object_type:"Paintings" AND online_media_type:Images AND unit_code:(...)` returns painting records, and the
  * `ids.si.edu` delivery URL honours `&max=N` (it never upscales past the scan's own size, about 3000 px for SAAM).
  * The search term is reduced to letters and digits and ANDed word by word, so it cannot change the query's shape.
- * At most [maxConcurrent] requests are in flight.
  */
-class SmithsonianClient(
-    private val http: HttpClient,
-    private val apiKey: String,
-    private val baseUrl: String = BASE_URL,
-    maxConcurrent: Int = MAX_CONCURRENT,
-) : ArtCollection {
-    override val source: ArtSource = ArtSource.Smithsonian
-
-    private val permits = Semaphore(maxConcurrent)
-
-    override suspend fun featured(): GalleryResult<List<Artwork>> =
-        fetch("landscape AND unit_code:SAAM AND $RESTRICTIONS")
-
-    override suspend fun search(query: String): GalleryResult<List<Artwork>> {
+class SmithsonianClient(private val http: HttpClient, private val apiKey: String) :
+    PagedCollection(ArtSource.Smithsonian) {
+    override suspend fun load(query: String, batch: Int): ArtPage {
         val words = sanitizeSmithsonianTerm(query)
-        if (words.isEmpty()) return GalleryResult.Success(emptyList())
-        return fetch("(${words.joinToString(" AND ")}) AND unit_code:($UNITS) AND $RESTRICTIONS")
+        if (words.isEmpty() && query.isNotEmpty()) return ArtPage(emptyList(), hasMore = false)
+        val works = if (words.isEmpty()) FEATURED else "(${words.joinToString(" AND ")}) AND unit_code:($UNITS)"
+        val answer = http.getJson<SiSearchDto>("$API/search") {
+            parameter("q", "$works AND $RESTRICTIONS")
+            parameter("rows", PAGE_SIZE)
+            parameter("start", batch * PAGE_SIZE)
+            parameter("api_key", apiKey)
+        }.response
+        return ArtPage(answer.rows.mapNotNull { it.toArtworkOrNull() }, (batch + 1) * PAGE_SIZE < answer.rowCount)
     }
 
-    fun close() = http.close()
-
-    private suspend fun fetch(q: String): GalleryResult<List<Artwork>> = permits.withPermit {
-        guardedGallery {
-            val response = http.get("$baseUrl/search") {
-                parameter("q", q)
-                parameter("rows", GALLERY_SEARCH_LIMIT)
-                parameter("start", 0)
-                parameter("api_key", apiKey)
-            }
-            response.requireGallerySuccess()
-            response.body<SiSearchDto>().response.rows.mapNotNull { it.toArtworkOrNull() }
-        }
-    }
-
-    companion object {
-        const val BASE_URL = "https://api.si.edu/openaccess/api/v1.0"
-        const val MAX_CONCURRENT = 4
+    private companion object {
+        const val API = "https://api.si.edu/openaccess/api/v1.0"
         const val UNITS = "SAAM OR HMSG"
+        const val FEATURED = "landscape AND unit_code:SAAM"
         const val RESTRICTIONS = "online_media_type:Images AND object_type:\"Paintings\""
     }
 }
@@ -73,7 +49,10 @@ internal fun sanitizeSmithsonianTerm(query: String): List<String> = query
 internal data class SiSearchDto(val response: SiResponseDto = SiResponseDto())
 
 @Serializable
-internal data class SiResponseDto(val rows: List<SiRowDto> = emptyList())
+internal data class SiResponseDto(
+    @Serializable(with = ReadableRecords::class) val rows: List<SiRowDto> = emptyList(),
+    val rowCount: Int = 0,
+)
 
 @Serializable
 internal data class SiRowDto(
@@ -123,10 +102,14 @@ internal data class SiMediaDto(
 internal data class SiUsageDto(val access: String = "")
 
 @Serializable
-internal data class SiResourceDto(val label: String = "", val url: String = "")
+internal data class SiResourceDto(
+    val label: String = "",
+    val url: String = "",
+    val width: Int = 0,
+    val height: Int = 0,
+)
 
-private const val FULL_SIZE = 3840
-private const val THUMB_SIZE = 600
+private const val HIGH_RESOLUTION = "High-resolution JPEG"
 
 // "Thomas Moran, born Bolton, England 1837-died ..." and "Paul Signac, French, 1863 - 1935": the name alone.
 private val lifeDates = Regex("""(?i:,?\s+(born|died|active)\b.*)|,\s+([A-Z][a-z]+,|\d).*""")
@@ -139,8 +122,10 @@ private fun SiMediaDto.deliveryUrl(): String? = content.takeIf { it.isNotBlank()
 
 private fun String.withMax(size: Int): String = if ("deliveryService" in this) "$this&max=$size" else this
 
-private fun SiMediaDto.fullImageUrl(): String? = deliveryUrl()?.withMax(FULL_SIZE)
-    ?: resources.firstOrNull { it.label == "High-resolution JPEG" }?.url?.takeIf { it.isNotBlank() }
+private fun SiMediaDto.highResolution(): SiResourceDto? = resources.firstOrNull { it.label == HIGH_RESOLUTION }
+
+private fun SiMediaDto.fullImageUrl(): String? =
+    deliveryUrl()?.withMax(PANEL_LONG_SIDE) ?: highResolution()?.url?.takeIf { it.isNotBlank() }
 
 /** The artwork the row describes, or null when it has no CC0 image. */
 internal fun SiRowDto.toArtworkOrNull(): Artwork? {
@@ -148,7 +133,9 @@ internal fun SiRowDto.toArtworkOrNull(): Artwork? {
     val media = info.onlineMedia.media.firstOrNull { it.isFreeImage() && it.fullImageUrl() != null }
     val full = media?.fullImageUrl() ?: return null
     val details = content.freetext.physicalDescription
-    val thumbnail = media.thumbnail.takeIf { it.isNotBlank() }?.withMax(THUMB_SIZE) ?: full
+    val smaller = media.thumbnail.takeIf { it.isNotBlank() }
+    // The delivery service never sends more than this JPEG has, whatever size it is asked for.
+    val size = media.highResolution()?.let { PixelSize(it.width, it.height) } ?: PixelSize()
     return Artwork(
         source = ArtSource.Smithsonian,
         id = info.recordId.ifBlank { id },
@@ -160,7 +147,10 @@ internal fun SiRowDto.toArtworkOrNull(): Artwork? {
         medium = details.firstOrNull { it.label.equals("Medium", ignoreCase = true) }?.content.orEmpty(),
         dimensions = details.firstOrNull { it.label.equals("Dimensions", ignoreCase = true) }?.content.orEmpty(),
         imageUrl = full,
-        thumbnailUrl = thumbnail,
+        thumbnailUrl = smaller?.withMax(THUMBNAIL_WIDTH) ?: full,
         objectUrl = info.recordLink.ifBlank { info.guid },
+        previewUrl = smaller?.withMax(PREVIEW_WIDTH) ?: full,
+        width = size.width,
+        height = size.height,
     )
 }

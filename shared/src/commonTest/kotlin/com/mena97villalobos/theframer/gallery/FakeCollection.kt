@@ -27,10 +27,6 @@ internal class FakeCollection(
         }
         return answer(page)
     }
-
-    override suspend fun featured(): GalleryResult<List<Artwork>> = error("The gallery asks for pages.")
-
-    override suspend fun search(query: String): GalleryResult<List<Artwork>> = error("The gallery asks for pages.")
 }
 
 /** Works "<source>1", "<source>2" and so on, by their numbers. */
