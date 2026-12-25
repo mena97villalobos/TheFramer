@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -126,9 +127,10 @@ internal fun TvPictureGrid(
                 )
             }
         }
-        items(listing.pictures, key = { it.contentId }) { picture ->
+        itemsIndexed(listing.pictures, key = { _, picture -> picture.contentId }) { index, picture ->
             PictureTile(
                 picture = picture,
+                spoken = picture.spokenTitle(index + 1, listing.pictures.size),
                 thumbnail = listing.thumbnails[picture.contentId],
                 thumbnailsDone = thumbnailsDone,
                 selected = picture.contentId in state.selected,
@@ -217,6 +219,7 @@ private fun PulsingWell(modifier: Modifier = Modifier) {
 @Composable
 private fun PictureTile(
     picture: TvPicture,
+    spoken: String,
     thumbnail: ByteArray?,
     thumbnailsDone: Boolean,
     selected: Boolean,
@@ -235,7 +238,7 @@ private fun PictureTile(
         badge = if (picture.inSlideshow) ({ PictureBadge(FramerIcons.Heart, "My pick") }) else null,
         modifier = modifier.fillMaxWidth().aspectRatio(PANEL_ASPECT),
     ) {
-        TvThumbnail(picture, thumbnail, thumbnailsDone, Modifier.fillMaxSize())
+        TvThumbnail(picture, thumbnail, thumbnailsDone, Modifier.fillMaxSize(), spoken)
     }
 }
 
@@ -255,8 +258,13 @@ internal fun PictureBadge(icon: ImageVector, text: String, modifier: Modifier = 
 
 /** A picture on the TV, small: pulsing until its [bytes] arrive, and a plain glyph when [done] and there are none. */
 @Composable
-internal fun TvThumbnail(picture: TvPicture, bytes: ByteArray?, done: Boolean, modifier: Modifier = Modifier) {
-    val title = picture.displayTitle
+internal fun TvThumbnail(
+    picture: TvPicture,
+    bytes: ByteArray?,
+    done: Boolean,
+    modifier: Modifier = Modifier,
+    spoken: String = picture.displayTitle,
+) {
     if (bytes != null) {
         val context = LocalPlatformContext.current
         // Named for the memory cache, which has no key for bytes, so scrolling back does not decode it again. By its
@@ -265,9 +273,9 @@ internal fun TvThumbnail(picture: TvPicture, bytes: ByteArray?, done: Boolean, m
             val key = "tv:${picture.contentId}:${bytes.contentHashCode()}"
             ImageRequest.Builder(context).data(bytes).memoryCacheKey(key).build()
         }
-        Picture(request, title, modifier)
+        Picture(request, spoken, modifier)
     } else {
-        Box(modifier.semantics { contentDescription = title }, contentAlignment = Alignment.Center) {
+        Box(modifier.semantics { contentDescription = spoken }, contentAlignment = Alignment.Center) {
             if (done) {
                 Glyph(DesignIcons.Image, contentDescription = null, tint = LocalDesignColors.current.TextSubtler)
             } else {

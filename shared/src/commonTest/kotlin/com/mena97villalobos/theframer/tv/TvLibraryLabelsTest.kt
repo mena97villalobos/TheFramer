@@ -31,6 +31,14 @@ class TvLibraryLabelsTest {
     }
 
     @Test
+    fun picturesOfTheSameDayAreToldApartByTheirPlace() {
+        val picture = TvPicture("MY_F0001", inSlideshow = false, sentOn = "Dec 19")
+        assertEquals("Picture 3 of 14, sent Dec 19", picture.spokenTitle(place = 3, count = 14))
+        assertEquals("Picture 3 of 14", picture.copy(sentOn = null).spokenTitle(place = 3, count = 14))
+        assertEquals("Olive Trees", picture.copy(title = "Olive Trees").spokenTitle(place = 3, count = 14))
+    }
+
+    @Test
     fun theSlideshowReadsInAFewWords() {
         val picks = SlideshowReport(SlideshowSource.Picked, 15, shuffle = true)
         assertEquals("every 15 minutes, My picks, shuffled", describe(picks))

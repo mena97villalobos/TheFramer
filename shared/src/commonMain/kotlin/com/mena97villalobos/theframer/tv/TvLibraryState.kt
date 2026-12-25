@@ -27,6 +27,10 @@ internal data class TvPicture(
 internal val TvPicture.displayTitle: String
     get() = title ?: sentOn?.let { "Picture sent $it" } ?: "Picture on the TV"
 
+/** What a screen reader calls it. Without a title it is told by its [place] in [count], since many share a day. */
+internal fun TvPicture.spokenTitle(place: Int, count: Int): String =
+    title ?: listOfNotNull("Picture $place of $count", sentOn?.let { "sent $it" }).joinToString(", ")
+
 /** The pictures on the TV. */
 internal data class TvLibraryState(
     val listing: LibraryListing = LibraryListing.Idle,

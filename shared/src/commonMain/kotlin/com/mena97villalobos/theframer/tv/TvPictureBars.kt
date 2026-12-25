@@ -26,6 +26,7 @@ import com.mena97villalobos.designsystem.theme.LocalDesignColors
 import com.mena97villalobos.designsystem.theme.sansStyle
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.designsystem.tokens.DesignTypeScale
+import com.mena97villalobos.theframer.fit.EXPORTS_KEPT
 import com.mena97villalobos.theframer.kit.screenGutter
 
 /** The bar under the grid while nothing is selected. */
@@ -114,7 +115,8 @@ private fun SelectionActions(enabled: Boolean, onAdd: () -> Unit, onDelete: () -
 internal fun DeleteDialog(what: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     ModalDialog(
         title = "Delete $what from the TV?",
-        body = "This cannot be undone. This phone keeps only the last pictures you sent.",
+        body = "This cannot be undone. The last $EXPORTS_KEPT pictures you sent or saved are still on this phone, " +
+            "under Recent.",
         confirmLabel = "Delete",
         dismissLabel = "Keep",
         destructive = true,
