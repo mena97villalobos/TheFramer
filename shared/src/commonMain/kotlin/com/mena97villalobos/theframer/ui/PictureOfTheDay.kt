@@ -12,8 +12,11 @@ private const val WIDE_ENOUGH = 1.3f
 /** Fewer pixels across than this look soft on the 3840 pixels of the TV. */
 private const val SHARP_ENOUGH = 2560
 
-/** Any number does; changing it, or the list of pictures, changes which one falls on which day. */
-private const val ORDER_SEED = 259
+/**
+ * Any number does; this one gives the first days of the release its quietest landscapes. Changing it, or the list of
+ * pictures, changes which one falls on which day.
+ */
+private const val ORDER_SEED = 3857
 
 /** Height, then width, as museums write a size: "81.3 x 101.6 cm (32 x 40 in.)". A third number is the depth. */
 private val SizeInCentimetres =
