@@ -41,13 +41,14 @@ internal fun rememberAppServices(): AppServices {
         val platform = createTvPlatform()
         val controller = TvController(platform, scope)
         val link = ControllerTvLink(controller, platform, scope)
+        val toasts = Toasts(scope)
         AppServices(
             tvController = controller,
             tv = link,
-            send = SendController(link, scope),
+            send = SendController(link, scope) { toasts.show(it) },
             saved = SavedArtworks(createTextStore("saved-artworks"), scope),
             exports = ExportLibrary(createExportFiles(), scope),
-            toasts = Toasts(scope),
+            toasts = toasts,
         )
     }
     DisposableEffect(services) {

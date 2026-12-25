@@ -23,6 +23,7 @@ import com.mena97villalobos.designsystem.theme.LocalDesignColors
 import com.mena97villalobos.designsystem.theme.ProvideDesignTheme
 import com.mena97villalobos.designsystem.theme.ThemePresets
 import com.mena97villalobos.theframer.core.PlatformBackHandler
+import com.mena97villalobos.theframer.fit.ExportLibrary
 import com.mena97villalobos.theframer.fit.FitEditorScreen
 import com.mena97villalobos.theframer.fit.exportDefault
 import com.mena97villalobos.theframer.gallery.Artwork
@@ -70,7 +71,7 @@ private fun AppFrame(services: AppServices, onFindTv: () -> Unit, content: @Comp
     ) {
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().inertBehindOverlays(overlays)) { content() }
-            SendSheet(services.send, onFindTv)
+            SendSheet(services.send, services.tv, onFindTv)
             ToastHost(services.toasts.host)
             OverlayHostContent(overlays)
         }
@@ -110,7 +111,7 @@ private fun RouteContent(
     themeMode: ThemeMode,
     onThemeMode: (ThemeMode) -> Unit,
 ) {
-    val sendArtwork: (Artwork) -> Unit = { services.send.send(it.toSendRequest()) }
+    val sendArtwork: (Artwork) -> Unit = { services.send.send(it.toSendRequest(services.exports)) }
     val openArtwork: (Artwork) -> Unit = { navigator.push(Route.Detail(it)) }
     when (route) {
         Route.Home -> HomeScreen(services = services, navigator = navigator, onSend = sendArtwork)
@@ -153,6 +154,6 @@ private fun RouteContent(
     }
 }
 
-/** Sends this artwork as it comes: its default crop, which fills the TV. */
-private fun Artwork.toSendRequest(): SendRequest =
-    SendRequest(title = title, preview = thumbnailUrl) { exportDefault(toImageSource()) }
+/** Sends this artwork as it comes: its default crop, which fills the TV. The file it makes joins [exports]. */
+private fun Artwork.toSendRequest(exports: ExportLibrary): SendRequest =
+    SendRequest(title = title, preview = previewUrl) { exportDefault(toImageSource()).also { exports.refresh() } }
