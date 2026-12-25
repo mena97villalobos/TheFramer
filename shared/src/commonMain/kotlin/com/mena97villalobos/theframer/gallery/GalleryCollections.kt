@@ -35,6 +35,12 @@ private fun firstCollections(): List<ArtCollection> = listOfNotNull(
 private fun moreCollections(): List<ArtCollection> = listOf(
     BundledCollection(ArtSource.NgaDrawings, bundledWorks(NGA_DRAWINGS_LIST, ::ngaDrawing)),
     BundledCollection(ArtSource.Fng, bundledWorks(FINNISH_PAINTINGS_LIST, ::finnishPainting)),
+    BundledCollection(ArtSource.Eso, bundledWorks(ESO_LIST, ::esoPicture), AstronomyArchive.eso(galleryHttp)::search),
+    BundledCollection(
+        ArtSource.EsaSpace,
+        bundledWorks(ESA_LIST, ::esaPicture),
+        AstronomyArchive.webb(galleryHttp)::search,
+    ),
     BundledCollection(ArtSource.LocPhotographs, bundledWorks(CONGRESS_PHOTOGRAPHS_LIST, ::congressPhotograph)),
     BundledCollection(ArtSource.LocMaps, bundledWorks(CONGRESS_MAPS_LIST, ::congressMap)),
 )
