@@ -26,7 +26,7 @@ internal fun LookSection(state: TvLookState, look: TvLookController, enabled: Bo
     if (state.settings.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(DesignSpace.s12)) {
         SectionLabel("Art mode")
-        SectionBlurb("Look at the TV while you move these. They change every picture it shows.", subdued = true)
+        SectionBlurb("The TV changes when you let go. It counts for every picture it shows.", subdued = true)
         state.settings.forEach { (setting, value) ->
             LookSlider(
                 name = when (setting) {

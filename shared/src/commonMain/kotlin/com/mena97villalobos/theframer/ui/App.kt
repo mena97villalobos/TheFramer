@@ -189,7 +189,13 @@ private fun RouteContent(
 
         is Route.Kept -> KeptScreen(image = route.image, services = services, navigator = navigator)
 
-        Route.Tv -> TvScreen(services.tvController, toasts = services.toasts, onBack = navigator.pop)
+        Route.Tv -> TvScreen(
+            controller = services.tvController,
+            toasts = services.toasts,
+            onBack = navigator.pop,
+            onPickPhoto = { navigator.push(Route.Fit(it)) },
+            onOpenGallery = { navigator.push(Route.Gallery()) },
+        )
 
         Route.Settings -> SettingsScreen(
             tv = services.tv,

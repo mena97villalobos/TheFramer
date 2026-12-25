@@ -121,8 +121,8 @@ private fun PictureActions(
     val slideshow: @Composable () -> Unit = {
         SettingsGroup {
             SettingsSwitchRow(
-                title = "In the slideshow",
-                support = "Adds it to the TV's favourites, which My picks goes through.",
+                title = "In My picks",
+                support = MY_PICKS_SUPPORT,
                 checked = picture.inSlideshow,
                 onCheckedChange = { library.setInSlideshow(setOf(picture.contentId), it) },
                 enabled = enabled,

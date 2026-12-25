@@ -2,7 +2,6 @@ package com.mena97villalobos.theframer.tv
 
 import com.mena97villalobos.theframer.core.PictureProblem
 import com.mena97villalobos.theframer.tv.protocol.FrameTvException
-import com.mena97villalobos.theframer.tv.protocol.describeTvErrorCode
 import kotlinx.coroutines.CancellationException
 
 /** What to do when the TV is not found; the title above it names the TV. */
@@ -54,7 +53,7 @@ private fun FrameTvException.tvMessage(): String = when (this) {
     is FrameTvException.UploadNotConfirmed ->
         "The TV did not say that it kept the picture. Look at the pictures on the TV, then try again."
 
-    is FrameTvException.TvError -> "The TV refused: ${describeTvErrorCode(code)}."
+    is FrameTvException.TvError -> refusal()
 
     is FrameTvException.CalledOff -> "Connecting to the TV was stopped. Try again when you are ready."
 
@@ -63,4 +62,18 @@ private fun FrameTvException.tvMessage(): String = when (this) {
     is FrameTvException.TransferFailed -> "The transfer to the TV was cut off. Try again."
 
     is FrameTvException.Protocol -> "The TV answered in a way this app does not understand."
+}
+
+/** Why the TV did not do it and what helps. The code itself is for the log only. */
+private fun FrameTvException.TvError.refusal(): String = when {
+    meansFull -> "The TV is full. Delete some pictures there, then send this one again."
+
+    meansBusy -> "The TV is busy. Try again in a moment."
+
+    meansMissing -> "That picture is no longer on the TV."
+
+    meansTermsNotAccepted ->
+        "The TV does not allow it yet. Open art mode on the TV and accept its terms, then try again."
+
+    else -> "The TV could not do that. Try again."
 }

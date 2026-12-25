@@ -189,7 +189,7 @@ private fun KeptMenu(image: ExportedImage, services: AppServices, onDelete: () -
     var asking by remember { mutableStateOf(false) }
     val anchor = rememberMenuAnchor()
     val share = rememberShareImage()
-    GhostIconButton(DesignIcons.More, "More", { open = true }, Modifier.menuAnchor(anchor))
+    GhostIconButton(FramerIcons.More, "More", { open = true }, Modifier.menuAnchor(anchor))
     if (open) {
         Menu(anchor, onDismiss = { open = false }, paneTitle = "More") {
             MenuItem(

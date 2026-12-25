@@ -45,6 +45,14 @@ internal object FramerIcons {
         )
     }
 
+    /** Three dots: more to do. The design system's are single points of its line, which are hard to see. */
+    val More: ImageVector by lazy {
+        val top = "M10.75 5 A1.25 1.25 0 1 0 13.25 5 A1.25 1.25 0 1 0 10.75 5 Z"
+        val middle = "M10.75 12 A1.25 1.25 0 1 0 13.25 12 A1.25 1.25 0 1 0 10.75 12 Z"
+        val bottom = "M10.75 19 A1.25 1.25 0 1 0 13.25 19 A1.25 1.25 0 1 0 10.75 19 Z"
+        vector("More", listOf(top, middle, bottom), filled = true)
+    }
+
     /** Crossing arrows: another one, at random. */
     val Shuffle: ImageVector by lazy {
         stroked(
@@ -72,6 +80,12 @@ internal object FramerIcons {
     val StarFilled: ImageVector by lazy {
         val star = "M12 3 L14.8 8.7 L21 9.6 L16.5 14 L17.6 20.2 L12 17.3 L6.4 20.2 L7.5 14 L3 9.6 L9.2 8.7 Z"
         vector("StarFilled", listOf(star), filled = true)
+    }
+
+    /** A filled heart: a favourite of the TV's own list, which is another one than what is saved in the app. */
+    val Heart: ImageVector by lazy {
+        val heart = "M12 20 L4.6 12.6 A4.7 4.7 0 0 1 12 6.8 A4.7 4.7 0 0 1 19.4 12.6 Z"
+        vector("Heart", listOf(heart), filled = true)
     }
 
     private fun stroked(name: String, vararg paths: String): ImageVector = vector(name, paths.toList(), filled = false)

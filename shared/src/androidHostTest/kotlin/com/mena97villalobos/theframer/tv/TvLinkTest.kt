@@ -275,7 +275,7 @@ class TvLinkTest {
     fun theTvsReasonForRefusingAPictureIsSaid() = runBlocking {
         tv.behaviour = tv.behaviour.copy(refuseTransfer = "-11")
         val failed = assertIs<TvOutcome.Failed>(deliver())
-        assertTrue("storage is full" in failed.message, failed.message)
+        assertEquals("The TV is full. Delete some pictures there, then send this one again.", failed.message)
         assertFalse(failed.onTv)
     }
 

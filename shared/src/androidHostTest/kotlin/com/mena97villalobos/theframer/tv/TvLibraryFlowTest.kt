@@ -314,12 +314,43 @@ class TvLibraryFlowTest {
         connect()
         controller.batch.loadExports()
         controller.batch.state.await { it.exports.size == 1 }
-        repeat(2) {
+        listOf("Sent 1 picture", "It was on the TV already").forEach { said ->
             controller.batch.toggle("/one.jpg")
             controller.batch.sendSelected()
-            controller.batch.state.await { state -> state.progress == null && state.notice != null }
+            val done = controller.batch.state.await { state -> state.progress == null && state.notice != null }
+            assertEquals(TvNotice(said, NoticeTone.Done), done.notice)
         }
         assertEquals(1, tv.uploads.size)
+    }
+
+    @Test
+    fun anExportIsMarkedAsOnTheTvWhileTheTvListsIt() = runBlocking {
+        platform.exports = listOf(KeptExport("/one.jpg", 1_000), KeptExport("/two.jpg", 2_000))
+        connect()
+        loadedLibrary()
+        assertEquals(emptySet(), controller.library.state.value.exportsOnTv)
+        controller.batch.loadExports()
+        controller.batch.state.await { it.exports.size == 2 }
+        controller.batch.toggle("/one.jpg")
+        controller.batch.sendSelected()
+        controller.library.state.await { it.exportsOnTv == setOf("/one.jpg") }
+
+        // Deleted with the remote: the app hears of it with the next list, and the export can be sent again.
+        tv.library.photos.remove(tv.uploads.single().contentId)
+        controller.library.refresh()
+        controller.library.state.await { it.exportsOnTv.isEmpty() }
+        Unit
+    }
+
+    @Test
+    fun whatTheTvHasIsNotLeftTicked() = runBlocking {
+        platform.exports = listOf(KeptExport("/one.jpg", 1_000), KeptExport("/two.jpg", 2_000))
+        controller.batch.loadExports()
+        controller.batch.state.await { it.exports.size == 2 }
+        controller.batch.toggle("/one.jpg")
+        controller.batch.toggle("/two.jpg")
+        controller.batch.leaveOut(setOf("/one.jpg", "/older.jpg"))
+        assertEquals(setOf("/two.jpg"), controller.batch.state.value.selected)
     }
 
     @Test
@@ -350,7 +381,7 @@ class TvLibraryFlowTest {
         controller.batch.sendSelected()
         val done = controller.batch.state.await { it.progress == null && it.notice != null }
         assertEquals(
-            TvNotice("Sent 1 picture. 1 did not go into the slideshow.", NoticeTone.Unsure),
+            TvNotice("Sent 1 picture. 1 did not go into My picks.", NoticeTone.Unsure),
             done.notice,
         )
     }
@@ -366,7 +397,9 @@ class TvLibraryFlowTest {
         controller.batch.sendSelected()
         val done = controller.batch.state.await { it.progress == null && it.notice != null }
         assertEquals(NoticeTone.Failed, done.notice?.tone)
-        assertTrue("storage is full" in done.notice!!.message, done.notice.message)
+        // About all that are left, not about "this one".
+        val said = "Nothing was sent. The TV is full. Delete some pictures there, then send the rest."
+        assertEquals(said, done.notice?.message)
         assertEquals(setOf("/one.jpg"), done.selected)
     }
 
