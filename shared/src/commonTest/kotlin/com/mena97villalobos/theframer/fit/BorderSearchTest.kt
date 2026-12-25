@@ -156,6 +156,18 @@ class BorderSearchTest {
     }
 
     @Test
+    fun darkTreesAgainstTheBlackAreNoReasonToKeepIt() {
+        // Along more than a third of the left side the picture is as dark as the black around it.
+        val isShore = { x: Int, y: Int -> x < 200 + y / 9 && y > 480 }
+        val isPicture = { x: Int, y: Int -> x in 40 until 960 && y in 30 until 770 && !isShore(x, y) }
+        val content = contentInsideBorders(picture { x, y -> if (isPicture(x, y)) paint() else backing() })
+        assertTrue(content.left in 48..53, "$content")
+        // Without black on the other sides, the same darkness is only a dark shore.
+        val shoreAlone = picture { x, y -> if (isShore(x, y)) backing() else paint() }
+        assertEquals(whole, contentInsideBorders(shoreAlone))
+    }
+
+    @Test
     fun aBorderDeeperThanTheSearchIsLeftAlone() {
         val deep = picture { x, _ -> if (x in 200 until 800) paint() else backing() }
         assertEquals(whole, contentInsideBorders(deep))

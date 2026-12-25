@@ -8,9 +8,6 @@ import kotlin.math.min
 /** How far in from a side a border may reach, as a share of the picture. */
 private const val SEARCH_DEPTH = 0.12
 
-/** A border whose brightest channel is at most this (of 255) is the black a museum photographs a canvas on. */
-private const val BLACK = 40
-
 /** How far a straight edge may lean over its whole length, for a canvas that was not quite level: 0.7 degrees. */
 private const val LEAN = 0.012
 
@@ -41,43 +38,51 @@ internal class PixelGrid(val width: Int, val height: Int, val read: (PixelRect) 
  * night sky or a plain background has no such line and is left whole, as is everything the search is not sure of.
  */
 internal fun contentInsideBorders(picture: PixelGrid): PixelRect {
-    val found = Side.entries.mapNotNull { side -> picture.border(side)?.let { side to it } }.toMap()
-    val borders = found.filter { (side, border) ->
+    val found = Side.entries.mapNotNull { side ->
+        (picture.border(side, Backing.Black) ?: picture.border(side, Backing.Exact))?.let { side to it }
+    }.toMap()
+    val certain = found.filter { (side, border) ->
         when (border.backing) {
-            Backing.Black -> found.size > 1 || border.depth <= picture.across(side) * THIN
             Backing.Exact -> found[side.opposite]?.backing == Backing.Exact
+            else -> found.size > 1 || border.depth <= picture.across(side) * THIN
         }
     }
+    // Black on several sides makes this a photograph of something on black. The other sides are easier to believe then,
+    // and its edge shows on all of them.
+    val isOnBlack = certain.values.count { it.backing == Backing.Black } > 1
     fun cut(side: Side): Int {
         val rebate = max(JITTER, (picture.across(side) * REBATE).toInt())
-        val border = borders[side]
+        val border = certain[side] ?: if (isOnBlack) picture.border(side, Backing.Dim) else null
         return when {
             border != null -> border.depth + rebate
-
-            // Black on several sides makes this a photograph of a canvas, whose edge shows on the other sides too.
-            borders.size > 1 -> rebate
-
+            isOnBlack -> rebate
             else -> 0
         }
     }
+    val left = cut(Side.Left)
+    val top = cut(Side.Top)
     return PixelRect(
-        left = cut(Side.Left),
-        top = cut(Side.Top),
-        width = picture.width - cut(Side.Left) - cut(Side.Right),
-        height = picture.height - cut(Side.Top) - cut(Side.Bottom),
+        left = left,
+        top = top,
+        width = picture.width - left - cut(Side.Right),
+        height = picture.height - top - cut(Side.Bottom),
     )
 }
 
 /**
- * What a strip of one colour looks like: how far a pixel's channels may be from that colour, and, of the lines that
- * cross its edge sorted by where they do, which part of them must lie on one straight line.
+ * What a strip of one colour looks like: how bright (of 255) its brightest channel may be, how far a pixel's channels
+ * may be from its colour, and, of the lines that cross its edge sorted by where they do, which part of them must lie on
+ * one straight line.
  */
-private enum class Backing(val tolerance: Int, val firstLine: Double, val lastLine: Double) {
+private enum class Backing(val brightest: Int, val tolerance: Int, val firstLine: Double, val lastLine: Double) {
     /** Black cloth or paper: a little uneven, with dust on it, and dark paint hides some of the canvas's edge. */
-    Black(tolerance = 20, firstLine = 0.10, lastLine = 0.85),
+    Black(brightest = 40, tolerance = 20, firstLine = 0.10, lastLine = 0.85),
+
+    /** The same on a picture that has black on other sides for certain: greyer, or half hidden by dark trees. */
+    Dim(brightest = 60, tolerance = 20, firstLine = 0.10, lastLine = 0.50),
 
     /** Any other colour has to be exact and complete, which paper, walls and skies never are. */
-    Exact(tolerance = 2, firstLine = 0.02, lastLine = 0.95),
+    Exact(brightest = BYTE, tolerance = 2, firstLine = 0.02, lastLine = 0.95),
 }
 
 /** A strip of [backing] along one side, [depth] pixels deep. */
@@ -133,22 +138,22 @@ private fun PixelGrid.strip(side: Side): Strip {
     return Strip(if (depth > 0) read(area) else IntArray(0), side, depth, if (side.isUpright) height else width)
 }
 
-private fun PixelGrid.border(side: Side): Border? {
+/** The strip of [backing] along [side], when there is one. */
+private fun PixelGrid.border(side: Side, backing: Backing): Border? {
     val strip = strip(side)
     // The ends of the side are left out: there, a border along the neighbouring side hides where this one ends.
     val lines = (strip.length * SEARCH_DEPTH).toInt()..(strip.length * (1 - SEARCH_DEPTH)).toInt() - 1
     if (strip.depth == 0 || lines.isEmpty()) return null
     val colour = lines.map { strip.colour(it, 0) }.middleColour()
-    val backing = if (colour.brightest() <= BLACK) Backing.Black else Backing.Exact
     val crossings = lines.map { strip.crossing(it, colour, backing.tolerance) }.sorted()
     val first = crossings[(crossings.size * backing.firstLine).toInt()]
     val last = crossings[(crossings.size * backing.lastLine).toInt()]
     val lean = max(JITTER, min(strip.length * LEAN, strip.depth * LEAN_IN_DEPTH).toInt())
-    val isBorder = first > 0 && last < strip.depth && last - first <= lean
+    val isStraight = first > 0 && last < strip.depth && last - first <= lean
     // Past the innermost line that still belongs to the edge, and past where the edge leans to at the ends left out.
     val deepest = crossings.last { it <= first + lean }
     val beyond = ceil((deepest - first) * SEARCH_DEPTH / (1 - 2 * SEARCH_DEPTH)).toInt()
-    return if (isBorder) Border(deepest + beyond, backing) else null
+    return if (isStraight && colour.brightest() <= backing.brightest) Border(deepest + beyond, backing) else null
 }
 
 private fun Int.channel(shift: Int): Int = shr(shift) and BYTE

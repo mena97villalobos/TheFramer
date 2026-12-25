@@ -22,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap
 private const val CHUNK_BYTES = 64 * 1024
 private const val PERCENT = 100
 
-/** Versions before 0.2 named their files `remote-…` and could keep a cut-off one, so those are not read any more. */
+/** Not `remote-`, as in version 0.1.3 and before: those could keep a cut-off download, so their files are not read. */
 private const val NAME_PREFIX = "whole-"
 
 private const val UNREACHABLE = "The picture could not be downloaded. Check the connection and try again."
