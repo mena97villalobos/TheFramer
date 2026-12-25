@@ -38,6 +38,7 @@ import com.mena97villalobos.designsystem.settings.Segment
 import com.mena97villalobos.designsystem.settings.SegmentedPicker
 import com.mena97villalobos.designsystem.theme.StatusTone
 import com.mena97villalobos.designsystem.tokens.DesignSpace
+import com.mena97villalobos.theframer.kit.FramerIcons
 import com.mena97villalobos.theframer.kit.Toasts
 import com.mena97villalobos.theframer.kit.screenGutter
 
@@ -192,7 +193,7 @@ private fun MoreMenu(connected: Boolean, controller: TvController, onDetails: ()
     val anchor = rememberMenuAnchor()
     val close = { open = false }
     CircleIconButton(
-        icon = DesignIcons.More,
+        icon = FramerIcons.More,
         contentDescription = "More",
         onClick = { open = true },
         modifier = Modifier.menuAnchor(anchor),
