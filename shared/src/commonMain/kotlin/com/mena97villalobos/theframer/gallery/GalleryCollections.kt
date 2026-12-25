@@ -33,6 +33,7 @@ private fun firstCollections(): List<ArtCollection> = listOfNotNull(
 )
 
 private fun moreCollections(): List<ArtCollection> = listOf(
+    MiaClient(galleryHttp),
     BundledCollection(ArtSource.NgaDrawings, bundledWorks(NGA_DRAWINGS_LIST, ::ngaDrawing)),
     BundledCollection(ArtSource.Fng, bundledWorks(FINNISH_PAINTINGS_LIST, ::finnishPainting)),
     BundledCollection(ArtSource.Eso, bundledWorks(ESO_LIST, ::esoPicture), AstronomyArchive.eso(galleryHttp)::search),
