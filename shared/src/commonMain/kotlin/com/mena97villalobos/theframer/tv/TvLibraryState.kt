@@ -6,6 +6,9 @@ internal data class TvNotice(val message: String, val tone: NoticeTone)
 /** How a [TvNotice] reads: done, done as far as the app can tell, or failed. */
 internal enum class NoticeTone { Done, Unsure, Failed }
 
+/** What My picks are for, said wherever a picture can be put among them. */
+internal const val MY_PICKS_SUPPORT = "The slideshow can show only these."
+
 /**
  * One picture in My Photos. [inSlideshow] is true when it is also in the TV's Favourites; [sentOn] is the day it was
  * sent, as the app writes one; [title] and [artist] are known when this app sent it and it came from a museum.

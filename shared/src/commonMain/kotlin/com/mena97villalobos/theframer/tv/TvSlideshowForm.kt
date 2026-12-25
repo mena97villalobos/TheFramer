@@ -62,8 +62,11 @@ internal fun SlideshowForm(
         SourcePicker(state.choice.source) { source -> slideshow.choose { it.copy(source = source) } }
         SectionBlurb(
             text = when (state.choice.source) {
-                SlideshowSource.Picked -> "Pictures you added here, and any marked as favourite on the TV."
+                SlideshowSource.Picked ->
+                    "The pictures you marked as My pick. Favourites you chose on the TV itself count too."
+
                 SlideshowSource.AllPhotos -> "Every picture under My Photos on the TV."
+
                 else -> "The TV stays on one picture."
             },
             subdued = true,

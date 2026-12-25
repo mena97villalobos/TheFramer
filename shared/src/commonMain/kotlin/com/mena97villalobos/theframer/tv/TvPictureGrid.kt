@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -51,6 +52,7 @@ import com.mena97villalobos.designsystem.tokens.DesignIconSize
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.designsystem.tokens.DesignTypeScale
 import com.mena97villalobos.theframer.core.PlatformBackHandler
+import com.mena97villalobos.theframer.kit.FramerIcons
 import com.mena97villalobos.theframer.kit.Glyph
 import com.mena97villalobos.theframer.kit.PANEL_ASPECT
 import com.mena97villalobos.theframer.kit.Picture
@@ -228,24 +230,24 @@ private fun PictureTile(
         selecting = selecting,
         onClickLabel = if (selecting) "Select" else "Open",
         onLongClickLabel = "Select several",
-        badge = if (picture.inSlideshow) ({ SlideshowBadge() }) else null,
+        badge = if (picture.inSlideshow) ({ PictureBadge(FramerIcons.Heart, "My pick") }) else null,
         modifier = modifier.fillMaxWidth().aspectRatio(PANEL_ASPECT),
     ) {
         TvThumbnail(picture, thumbnail, thumbnailsDone, Modifier.fillMaxSize())
     }
 }
 
-/** The mark of a picture in the slideshow: in words, or the star alone where large text would cut the word. */
+/** A mark on a picture: [icon] and [text], or the glyph alone where large text would cut the words. */
 @Composable
-private fun SlideshowBadge() {
-    val inset = Modifier.padding(DesignSpace.s4)
+internal fun PictureBadge(icon: ImageVector, text: String, modifier: Modifier = Modifier) {
+    val inset = modifier.padding(DesignSpace.s4)
     if (largeText) {
         val colors = LocalDesignColors.current
         Box(inset.clip(CircleShape).background(colors.InverseSurface).padding(DesignSpace.s6)) {
-            Glyph(DesignIcons.Star, "In the slideshow", size = DesignIconSize.inline, tint = colors.OnInverseSurface)
+            Glyph(icon, text, size = DesignIconSize.inline, tint = colors.OnInverseSurface)
         }
     } else {
-        StatusChip(StatusTone.Info, "Slideshow", inset, icon = DesignIcons.Star)
+        StatusChip(StatusTone.Info, text, inset, icon = icon)
     }
 }
 

@@ -82,6 +82,12 @@ internal object FramerIcons {
         vector("StarFilled", listOf(star), filled = true)
     }
 
+    /** A filled heart: a favourite of the TV's own list, which is another one than what is saved in the app. */
+    val Heart: ImageVector by lazy {
+        val heart = "M12 20 L4.6 12.6 A4.7 4.7 0 0 1 12 6.8 A4.7 4.7 0 0 1 19.4 12.6 Z"
+        vector("Heart", listOf(heart), filled = true)
+    }
+
     private fun stroked(name: String, vararg paths: String): ImageVector = vector(name, paths.toList(), filled = false)
 
     private fun vector(name: String, paths: List<String>, filled: Boolean): ImageVector = ImageVector.Builder(

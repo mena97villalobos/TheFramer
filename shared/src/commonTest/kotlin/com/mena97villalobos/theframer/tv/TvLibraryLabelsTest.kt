@@ -33,7 +33,7 @@ class TvLibraryLabelsTest {
     @Test
     fun theSlideshowReadsInAFewWords() {
         val picks = SlideshowReport(SlideshowSource.Picked, 15, shuffle = true)
-        assertEquals("every 15 minutes, my picks, shuffled", describe(picks))
+        assertEquals("every 15 minutes, My picks, shuffled", describe(picks))
         assertEquals("off", describe(picks.copy(source = SlideshowSource.Off, minutes = null)))
     }
 }

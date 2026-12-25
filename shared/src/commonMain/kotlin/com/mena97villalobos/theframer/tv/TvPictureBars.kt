@@ -89,7 +89,7 @@ private fun SelectedCount(count: Int, onClear: () -> Unit, modifier: Modifier = 
 private fun SelectionActions(enabled: Boolean, onAdd: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
     val danger = LocalDesignColors.current.Danger
     ButtonPair(
-        firstLabel = "Add to slideshow",
+        firstLabel = "Add to My picks",
         secondLabel = "Delete",
         first = { label, sized ->
             OutlineButton(label, onAdd, sized, enabled = enabled, contentPadX = DesignSpace.s12)
