@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.mena97villalobos.theframer.core.AndroidAppContext
@@ -25,6 +26,10 @@ class MainActivity : ComponentActivity() {
             deleteOldShares()
             receiveShare(intent)
         }
+        // Back on the first screen puts the app away. Android does that by itself only when the launcher started it: an
+        // app that a share started would be finished, and a send, or a copy on its way to Photos, would end with it.
+        // Added before the content, whose own handlers are asked first.
+        onBackPressedDispatcher.addCallback(this) { moveTaskToBack(true) }
         setContent { App() }
     }
 
