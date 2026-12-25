@@ -95,6 +95,15 @@ class BorderSearchTest {
         // A black sky that ends in a flat horizon: straight, but a border would be on more than one side.
         val moon = picture { _, y -> if (y < 70) grey(nextInt(0, 4)) else paint() }
         assertEquals(whole, contentInsideBorders(moon))
+        // One even strip of another colour, a white caption line, does not make it a border either.
+        val captioned = picture { _, y ->
+            when {
+                y < 70 -> grey(nextInt(0, 4))
+                y >= 760 -> WHITE
+                else -> paint()
+            }
+        }
+        assertEquals(whole, contentInsideBorders(captioned))
     }
 
     @Test

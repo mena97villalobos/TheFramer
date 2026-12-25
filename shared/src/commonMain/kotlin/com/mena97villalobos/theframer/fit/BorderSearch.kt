@@ -41,15 +41,15 @@ internal fun contentInsideBorders(picture: PixelGrid): PixelRect {
     val found = Side.entries.mapNotNull { side ->
         (picture.border(side, Backing.Black) ?: picture.border(side, Backing.Exact))?.let { side to it }
     }.toMap()
+    // Black on several sides makes this a photograph of something on black. The other sides are easier to believe then,
+    // and its edge shows on all of them.
+    val isOnBlack = found.values.count { it.backing == Backing.Black } > 1
     val certain = found.filter { (side, border) ->
         when (border.backing) {
             Backing.Exact -> found[side.opposite]?.backing == Backing.Exact
-            else -> found.size > 1 || border.depth <= picture.across(side) * THIN
+            else -> isOnBlack || border.depth <= picture.across(side) * THIN
         }
     }
-    // Black on several sides makes this a photograph of something on black. The other sides are easier to believe then,
-    // and its edge shows on all of them.
-    val isOnBlack = certain.values.count { it.backing == Backing.Black } > 1
     fun cut(side: Side): Int {
         val rebate = max(JITTER, (picture.across(side) * REBATE).toInt())
         val border = certain[side] ?: if (isOnBlack) picture.border(side, Backing.Dim) else null
