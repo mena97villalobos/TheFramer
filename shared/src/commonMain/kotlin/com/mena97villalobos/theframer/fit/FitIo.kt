@@ -17,10 +17,15 @@ internal data class OriginalImage(
     val rawWidth: Int,
     val rawHeight: Int,
     val orientation: ExifOrientation,
+    /** The size of its file. A photo that was edited on the phone keeps its address, but is another picture. */
+    val bytes: Long = 0,
 ) {
     val width: Int get() = orientation.orientedWidth(rawWidth, rawHeight)
     val height: Int get() = orientation.orientedHeight(rawWidth, rawHeight)
 }
+
+/** A part of a full-size picture: [rect], in the pixels of [original] once it is turned. */
+internal data class PictureCrop(val original: OriginalImage, val rect: PixelRect)
 
 /** A picture opened for the editor: a [preview] to draw, smaller and already the right way up, and its [original]. */
 internal class LoadedImage(val preview: ImageBitmap, val original: OriginalImage) {
@@ -49,8 +54,8 @@ internal expect suspend fun loadImage(source: ImageSource, onProgress: (Float) -
 /** This picture turned another quarter to the right. */
 internal expect suspend fun LoadedImage.turnedRight(): LoadedImage
 
-/** Writes [crop] (turned source pixels) of [original] as a JPEG at the panel size. Throws a [PictureProblem]. */
-internal expect suspend fun exportCrop(original: OriginalImage, crop: PixelRect): ExportedImage
+/** Writes [crop] as a new JPEG at the panel size. Throws a [PictureProblem]. See [ExportLibrary.fileFor]. */
+internal expect suspend fun exportCrop(crop: PictureCrop): ExportedImage
 
 /** [crop] of this picture as the editor shows it, for the app's image loader. */
 internal expect fun LoadedImage.cropPreview(crop: PixelRect): Any

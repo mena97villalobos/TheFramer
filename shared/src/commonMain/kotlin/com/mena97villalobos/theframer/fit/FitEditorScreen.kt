@@ -43,6 +43,8 @@ import com.mena97villalobos.designsystem.theme.LocalDesignColors
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.theframer.core.FramePanel
 import com.mena97villalobos.theframer.core.ImageSource
+import com.mena97villalobos.theframer.core.OWN_PHOTO_TITLE
+import com.mena97villalobos.theframer.core.shownTitle
 import com.mena97villalobos.theframer.kit.PANEL_ASPECT
 import com.mena97villalobos.theframer.kit.Picture
 import com.mena97villalobos.theframer.kit.Toasts
@@ -228,22 +230,21 @@ private fun OpeningFailed(reason: String, onRetry: () -> Unit, onBack: () -> Uni
 private fun FitEditor.cropOf(image: LoadedImage): CropState =
     crop?.let(image.geometry::clamp) ?: image.geometry.initial()
 
-/** Sends the crop as it is now. The request holds on to the file's address only, not to the open picture. */
+/** The crop as it is now, without holding on to the open picture. */
+private fun FitEditor.pictureCrop(image: LoadedImage) =
+    PictureCrop(image.original, image.geometry.cropRect(cropOf(image)))
+
 private fun FitEditor.sendRequest(image: LoadedImage, exports: ExportLibrary): SendRequest {
-    val rect = image.geometry.cropRect(cropOf(image))
-    val original = image.original
-    val title = original.source.credit?.title ?: "Your photo"
-    return SendRequest(title, preview = image.cropPreview(rect)) {
-        exportCrop(original, rect).also { exports.refresh() }
-    }
+    val crop = pictureCrop(image)
+    val title = crop.original.source.credit?.let { shownTitle(it.title) } ?: OWN_PHOTO_TITLE
+    return SendRequest(title, preview = image.cropPreview(crop.rect)) { exports.fileFor(crop) }
 }
 
 /** Saves the crop as it is now, also when the editor is closed meanwhile; the toast says how it went. */
 private fun FitEditor.saveToPhotos(image: LoadedImage, exports: ExportLibrary, toasts: Toasts, onEnd: () -> Unit) {
-    val rect = image.geometry.cropRect(cropOf(image))
-    val original = image.original
+    val crop = pictureCrop(image)
     exports.keepGoing {
-        catchingFailure { saveToPhotos(exportCrop(original, rect)) }
+        catchingFailure { saveToPhotos(exports.fileFor(crop)) }
             .onSuccess { toasts.show("Saved to Photos") }
             .onFailure { toasts.show(it.message ?: "Photos did not accept the picture. Try again.") }
         onEnd()
