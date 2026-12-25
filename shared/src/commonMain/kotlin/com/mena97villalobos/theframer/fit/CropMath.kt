@@ -35,12 +35,16 @@ internal data class CropState(val zoom: Double, val centerX: Double, val centerY
  * cover crop, or a crop [MIN_CROP_WIDTH] source pixels wide, whichever comes first, and never below zoom 1 (a picture
  * whose cover crop is already narrower than [MIN_CROP_WIDTH] cannot be zoomed at all).
  *
+ * The crop starts inside [content], the part of the image without the border it was photographed with; zooming out from
+ * there shows the border again.
+ *
  * Gesture inputs are in frame pixels: the on-screen frame is `frameWidth` pixels wide, and one frame pixel covers
  * `cropWidth / frameWidth` source pixels.
  */
 internal class CropGeometry(
     val imageWidth: Int,
     val imageHeight: Int,
+    private val content: PixelRect = PixelRect(0, 0, imageWidth, imageHeight),
     private val aspectWidth: Int = FramePanel.WIDTH,
     private val aspectHeight: Int = FramePanel.HEIGHT,
 ) {
@@ -60,8 +64,14 @@ internal class CropGeometry(
     /** The largest zoom allowed for this image; at least 1. */
     val maxZoom: Double = max(1.0, min(MAX_ZOOM, coverWidth / MIN_CROP_WIDTH))
 
-    /** Zoom 1, centred. */
-    fun initial(): CropState = CropState(zoom = 1.0, centerX = imageWidth / 2.0, centerY = imageHeight / 2.0)
+    /** The largest crop inside [content], centred there: zoom 1, or a little more to leave a border out. */
+    fun initial(): CropState = clamp(
+        CropState(
+            zoom = coverWidth / min(content.width.toDouble(), content.height * aspect),
+            centerX = content.left + content.width / 2.0,
+            centerY = content.top + content.height / 2.0,
+        ),
+    )
 
     /** Crop width in source pixels at [state]. */
     fun cropWidth(state: CropState): Double = coverWidth / state.zoom

@@ -218,6 +218,25 @@ class CropGeometryTest {
     }
 
     @Test
+    fun theCropStartsInsideTheBorder() {
+        // A 4:3 painting with black strips of 100 pixels at the left, 60 at the right, 80 at the top and none below.
+        val content = PixelRect(left = 100, top = 80, width = 3840, height = 2920)
+        val geometry = CropGeometry(4000, 3000, content)
+        val rect = geometry.cropRect(geometry.initial())
+        assertEquals(PixelRect(left = 100, top = 460, width = 3840, height = 2160), rect)
+        // The border is still there for whoever zooms out.
+        val out = geometry.zoomAround(geometry.initial(), 0.5, 540.0, 303.0, frame)
+        assertEquals(4000, geometry.cropRect(out).width)
+    }
+
+    @Test
+    fun aPictureTooSmallToZoomKeepsItsBorder() {
+        val geometry = CropGeometry(400, 300, PixelRect(20, 20, 360, 260))
+        assertEquals(1.0, geometry.initial().zoom)
+        assertInsideAndSixteenByNine(geometry, geometry.initial())
+    }
+
+    @Test
     fun aRectScalesIntoASmallerCopyAndStaysInside() {
         val rect = PixelRect(left = 1000, top = 375, width = 3000, height = 1688)
         assertEquals(PixelRect(512, 192, 1536, 864), rect.scaledTo(2048, 1536, 4000, 3000))

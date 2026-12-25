@@ -23,7 +23,15 @@ internal class LoadedImage(
     val height: Int = orientation.orientedHeight(rawWidth, rawHeight)
 
     /** Where the crop may go and where it starts, for the editor, for Reset and for a picture sent as it is. */
-    val geometry: CropGeometry = CropGeometry(width, height)
+    val geometry: CropGeometry = CropGeometry(
+        imageWidth = width,
+        imageHeight = height,
+        content = contentInsideBorders(preview.grid()).scaledTo(width, height, preview.width, preview.height),
+    )
+}
+
+private fun ImageBitmap.grid() = PixelGrid(width, height) { part ->
+    IntArray(part.width * part.height).also { readPixels(it, part.left, part.top, part.width, part.height) }
 }
 
 /** The credit a museum picture carries; the user's own photo has none. */
