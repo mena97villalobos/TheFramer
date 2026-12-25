@@ -19,7 +19,6 @@ import androidx.compose.ui.text.font.FontWeight
 import com.mena97villalobos.designsystem.button.GhostIconButton
 import com.mena97villalobos.designsystem.core.tapTarget
 import com.mena97villalobos.designsystem.icons.DesignIcons
-import com.mena97villalobos.designsystem.input.DesignSlider
 import com.mena97villalobos.designsystem.theme.LocalDesignColors
 import com.mena97villalobos.designsystem.theme.LocalDesignMetrics
 import com.mena97villalobos.designsystem.theme.sansStyle
@@ -27,12 +26,13 @@ import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.designsystem.tokens.DesignTypeScale
 import com.mena97villalobos.theframer.kit.FramerIcons
 import com.mena97villalobos.theframer.kit.Glyph
+import com.mena97villalobos.theframer.kit.ValueSlider
 import com.mena97villalobos.theframer.kit.screenGutter
 
 /**
  * Zoom, Rotate and Reset, near the thumb: everything the gestures do to the crop's size, without a pinch, under a line
  * for [note]. [slides] tells whoever draws the picture when the slider is being dragged. [canReset] is false while the
- * crop is the default.
+ * picture is as it opened.
  */
 @Composable
 internal fun CropTools(
@@ -59,13 +59,13 @@ internal fun CropTools(
                 onClick = { onCropChange(geometry.zoomBy(state, 1 / ZOOM_STEP)) },
                 enabled = enabled && zoom > 0f,
             )
-            DesignSlider(
+            ValueSlider(
                 value = zoom,
                 onValueChange = { onCropChange(geometry.withZoomShare(state, it)) },
-                modifier = Modifier.weight(1f),
-                enabled = enabled && geometry.canZoom,
                 contentDescription = "Zoom",
                 stateDescription = zoomLabel(state),
+                modifier = Modifier.weight(1f),
+                enabled = enabled && geometry.canZoom,
                 interactionSource = slides,
             )
             GhostIconButton(
