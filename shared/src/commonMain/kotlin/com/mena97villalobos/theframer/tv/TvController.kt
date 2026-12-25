@@ -74,12 +74,16 @@ internal class TvController(
     fun connectToLast(mode: ConnectMode) {
         if (connecting?.isActive == true) return
         val allowed = mode == ConnectMode.Asked || reachableAlone() != null
-        if (allowed) connecting = scope.launch { keeper.openLast(mode) }
+        if (allowed) connecting = scope.launch { keeper.withSession(mode) { } }
     }
 
-    /** Gives up connecting; what was half open is closed. */
+    /**
+     * Gives up connecting, whoever asked for it: behind a closed sheet, a send may be what waits for the TV. What was
+     * half open is closed.
+     */
     fun cancelConnect() {
         connecting?.cancel()
+        keeper.callOff()
     }
 
     /** Looks whether the TV used last is there, without pairing or a prompt. The answer is [TvUiState.presence]. */

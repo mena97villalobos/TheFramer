@@ -16,7 +16,8 @@ internal interface TvSessionAccess {
     /**
      * Runs [work] on the connection while nothing else uses it. Without a connection, [connect] says how to open one
      * to the TV used last; with neither, the answer is null. When the connection turns out to be dead it is opened
-     * again, once, and [work] runs again from its start, so it has to be safe to repeat.
+     * again, once, and [work] runs again from its start, so it has to be safe to repeat. When connecting is called off
+     * meanwhile, the answer is [FrameTvException.CalledOff].
      */
     suspend fun <T> withSession(connect: ConnectMode? = null, work: suspend (TvConnection) -> T): Result<T>?
 }
@@ -33,51 +34,49 @@ internal class TvConnectionKeeper(
     private val report: (ConnectionState) -> Unit,
 ) : TvSessionAccess {
     private val lock = Mutex()
+    private val attempts = ConnectAttempts()
 
     @Volatile
     private var current: TvConnection? = null
 
-    /** The connection that was ended on purpose: work that runs into its end must not open it again. */
-    @Volatile
-    private var givenUp: TvConnection? = null
-
     /** Connects to [target] in place of whatever is open. */
-    suspend fun open(target: TvTarget, mode: ConnectMode) = lock.withLock { replace(target, mode) }
-
-    /** Connects to the TV used last, unless it is connected and answering. Null when there is no such TV. */
-    suspend fun openLast(mode: ConnectMode): Result<TvConnection>? = lock.withLock { ready(mode) }
-
-    /** Ends the connection, if there is one, and with it whatever is using it. */
-    suspend fun disconnect() {
-        // Before the lock, which work under way holds until it is done: closing its channel is what ends it.
-        givenUp = current
-        givenUp?.session?.close()
-        lock.withLock {
-            current?.session?.close()
-            current = null
-            report(ConnectionState.Disconnected)
-        }
+    suspend fun open(target: TvTarget, mode: ConnectMode): Result<TvConnection> {
+        val permit = attempts.permit(mode)
+        return lock.withLock { replace(permit, target.host) { connector.open(target, mode, it) } }
     }
 
-    override suspend fun <T> withSession(connect: ConnectMode?, work: suspend (TvConnection) -> T): Result<T>? =
-        lock.withLock {
-            ready(connect)?.fold(
-                onSuccess = { connection -> perform(connection, connect, work) },
+    /** Ends the attempt to connect, whoever asked for it; see [ConnectAttempts.callOff]. */
+    fun callOff() = attempts.callOff()
+
+    /** Ends the connection, if there is one, and with it whatever is using it or waits for one. */
+    suspend fun disconnect() {
+        // Before the lock, which work under way holds until it is done: this is what ends it.
+        attempts.callOff()
+        current?.session?.close()
+        lock.withLock { drop(ConnectionState.Disconnected) }
+    }
+
+    override suspend fun <T> withSession(connect: ConnectMode?, work: suspend (TvConnection) -> T): Result<T>? {
+        val permit = attempts.permit(connect)
+        return lock.withLock {
+            ready(permit)?.fold(
+                onSuccess = { connection -> perform(connection, permit, work) },
                 onFailure = { Result.failure(it) },
             )
         }
+    }
 
     private suspend fun <T> perform(
         connection: TvConnection,
-        connect: ConnectMode?,
+        permit: ConnectPermit,
         work: suspend (TvConnection) -> T,
     ): Result<T> {
         val result = attempt { work(connection) }
         val error = result.exceptionOrNull()
-        return if (error == null || connection === givenUp || !connection.isGone(error)) {
+        return if (error == null || !connection.isGone(error)) {
             result
         } else {
-            reopen(connection, connect).fold(
+            reopen(connection, permit).fold(
                 onSuccess = { again -> attempt { work(again) } },
                 onFailure = { Result.failure(it) },
             )
@@ -85,67 +84,55 @@ internal class TvConnectionKeeper(
     }
 
     /** The connection to work on: the open one when it is alive, or else a new one. */
-    private suspend fun ready(connect: ConnectMode?): Result<TvConnection>? {
+    private suspend fun ready(permit: ConnectPermit): Result<TvConnection>? {
         val open = current
         return when {
-            open == null -> connect?.let { connectLast(it) }
-            open.session.isStale && !open.session.isAnswering() -> reopen(open, connect)
+            open == null -> permit.connect?.let { connectLast(it, permit) }
+            open.session.isStale && !open.session.isAnswering() -> reopen(open, permit)
             else -> Result.success(open)
         }
     }
 
-    /** Whether [error] means that nobody is at the other end any more. */
-    private suspend fun TvConnection.isGone(error: Throwable): Boolean = when (error) {
-        is FrameTvException.ConnectionLost -> true
-        is FrameTvException.NoReply, is FrameTvException.TransferFailed -> !session.isAnswering()
-        else -> false
+    private suspend fun connectLast(mode: ConnectMode, permit: ConnectPermit): Result<TvConnection>? {
+        val allowed = platform.tokens.lastTv()?.takeIf { mode == ConnectMode.Asked || platform.mayConnectAlone(it) }
+        return allowed?.let { last -> replace(permit, last.host) { connector.openKnown(last, mode, it) } }
     }
 
-    private suspend fun connectLast(mode: ConnectMode): Result<TvConnection>? {
-        val last = platform.tokens.lastTv()?.takeIf { mode == ConnectMode.Asked || platform.mayConnectAlone(it) }
-            ?: return null
-        val target = last.toTarget()
-        val result = replace(target, mode)
-        // A TV that moved to another address keeps its id. Debug builds never search: that would leave the emulator.
-        val away = result.exceptionOrNull().let {
-            it is FrameTvException.Unreachable ||
-                it is FrameTvException.OtherDevice
-        }
-        val search = away && target.expectedKey != null && !platform.isDebugBuild
-        val moved = if (search) connector.findAgain(last) else null
-        return if (moved == null) result else replace(target.copy(host = moved), mode)
+    /** Opens [dead] again. For work that may not connect, a failure is a dropped connection, to be repaired by hand. */
+    private suspend fun reopen(dead: TvConnection, permit: ConnectPermit): Result<TvConnection> {
+        val mode = permit.connect ?: ConnectMode.Quiet
+        val result = replace(permit, dead.tv.host) { connector.open(dead.tv.toTarget(), mode, it) }
+        val lost = permit.connect == null && result.isFailure
+        return if (lost) Result.failure(FrameTvException.ConnectionLost()) else result
     }
 
-    /** Opens [dead] again. Without [connect] a failure is a dropped connection, which the screen offers to repair. */
-    private suspend fun reopen(dead: TvConnection, connect: ConnectMode?): Result<TvConnection> {
-        val result = replace(dead.tv.toTarget(), connect ?: ConnectMode.Quiet)
-        return if (connect == null && result.isFailure) {
-            report(ConnectionState.Dropped(dead.tv.host))
-            Result.failure(FrameTvException.ConnectionLost())
-        } else {
-            result
-        }
-    }
-
-    private suspend fun replace(target: TvTarget, mode: ConnectMode): Result<TvConnection> {
-        val before = current
+    /**
+     * Opens a connection to the TV at [host] in place of whatever is open. Until the end of it, whatever it takes, the
+     * state is Connecting: a screen that said "try again" earlier would not be heard.
+     */
+    private suspend fun replace(
+        permit: ConnectPermit,
+        host: String,
+        open: suspend (onWait: (needsAllow: Boolean) -> Unit) -> TvConnection,
+    ): Result<TvConnection> {
+        current?.session?.close()
         current = null
-        before?.session?.close()
-        val result = try {
-            attempt {
-                connector.open(target, mode) { needsAllow ->
-                    report(ConnectionState.Connecting(target.host, needsAllow))
-                }
-            }
-        } catch (e: CancellationException) {
-            report(ConnectionState.Disconnected)
-            throw e
+        val result = attempts.run(permit, onStop = { drop(ConnectionState.Disconnected) }) {
+            attempt { open { needsAllow -> report(ConnectionState.Connecting(host, needsAllow)) } }.onSuccess(::keep)
         }
-        result.onSuccess(::keep).onFailure { error ->
+        val error = result.exceptionOrNull()
+        if (error != null && error !is FrameTvException.CalledOff) {
             logTvFailure("Connecting to the TV failed", error)
-            report(ConnectionState.Failed(target.host, error.toProblem(), error.userMessage(), mode))
+            report(permit.connect?.let { error.toState(host, it) } ?: ConnectionState.Dropped(host))
         }
         return result
+    }
+
+    /** Lets go of the connection, if there is one, and reports [state]. */
+    private suspend fun drop(state: ConnectionState) {
+        current?.session?.close()
+        current = null
+        report(state)
     }
 
     /** Takes [opened] as the connection, and watches for its end. */
@@ -155,14 +142,16 @@ internal class TvConnectionKeeper(
         scope.launch {
             opened.session.awaitEnd()
             // Work under way holds the lock and repairs the connection itself; then this one is not current any more.
-            lock.withLock {
-                if (current === opened) {
-                    current = null
-                    report(ConnectionState.Dropped(opened.tv.host))
-                }
-            }
+            lock.withLock { if (current === opened) drop(ConnectionState.Dropped(opened.tv.host)) }
         }
     }
+}
+
+/** Whether [error] means that nobody is at the other end any more. */
+private suspend fun TvConnection.isGone(error: Throwable): Boolean = when (error) {
+    is FrameTvException.ConnectionLost -> true
+    is FrameTvException.NoReply, is FrameTvException.TransferFailed -> !session.isAnswering()
+    else -> false
 }
 
 /**
@@ -186,14 +175,8 @@ internal fun TvPlatform.mayReachAlone(tv: RememberedTv): Boolean = localNetworkG
 internal fun TvPlatform.mayConnectAlone(tv: RememberedTv): Boolean =
     mayReachAlone(tv) && tokens.token(tv.tvKey) != null
 
-/**
- * The id that tells this TV from any other device, or null when there is none to go by: a TV without an id is stored
- * under its address, and the fake TV, the only plain one, has a new id each time it starts.
- */
-internal val RememberedTv.lastingKey: String? get() = tvKey.takeIf { it != host && !plain }
-
-/** This TV and no other. */
-private fun RememberedTv.toTarget() = TvTarget(host, plain, expectedKey = lastingKey)
+private fun Throwable.toState(host: String, mode: ConnectMode) =
+    ConnectionState.Failed(host, toProblem(), userMessage(), mode)
 
 private fun Throwable.toProblem(): ConnectProblem = when {
     this is FrameTvException.Unreachable -> ConnectProblem.NotFound

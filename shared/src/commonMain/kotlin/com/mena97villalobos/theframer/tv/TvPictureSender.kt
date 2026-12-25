@@ -5,15 +5,27 @@ import com.mena97villalobos.theframer.tv.protocol.ArtSession
 import com.mena97villalobos.theframer.tv.protocol.FrameTvException
 import com.mena97villalobos.theframer.tv.protocol.SelectOutcome
 import com.mena97villalobos.theframer.tv.protocol.UploadProgress
-import com.mena97villalobos.theframer.tv.protocol.contentList
 import com.mena97villalobos.theframer.tv.protocol.findSentAt
 import com.mena97villalobos.theframer.tv.protocol.isAnswering
+import com.mena97villalobos.theframer.tv.protocol.lists
 
 /** An exported JPEG on its way to the TV: its file, and its name for the pictures on the TV. */
 internal data class OutgoingPicture(val path: String, val title: String?, val artist: String?)
 
-/** Where a picture is on the TV; [reused] when it was there already and nothing was uploaded. */
-internal data class PlacedPicture(val contentId: String, val reused: Boolean)
+/** How the app knows that a picture is on the TV. */
+internal enum class Placement {
+    /** It was uploaded just now. */
+    Uploaded,
+
+    /** It was sent before, and the TV lists it. */
+    Listed,
+
+    /** It was sent before, and the TV's list does not tell whether it is still there. */
+    Assumed,
+}
+
+/** Where a picture is on the TV, and how sure that is. */
+internal data class PlacedPicture(val contentId: String, val placement: Placement)
 
 /**
  * Puts exported pictures on the TV, each one once. What was sent before is looked up in [log], and an upload whose
@@ -35,7 +47,7 @@ internal class TvPictureSender(
         var onTv = false
         val result = access.withSession(ConnectMode.Asked) { connection ->
             onStep(TvStep.Sending(null))
-            val placed = place(connection, picture) { onStep(TvStep.Sending(it)) }
+            val placed = place(connection, picture, toShow = true) { onStep(TvStep.Sending(it)) }
             onTv = true
             onStep(TvStep.Showing)
             showPlaced(connection, picture, placed) { onStep(TvStep.Sending(it)) }
@@ -51,15 +63,20 @@ internal class TvPictureSender(
         }
     }
 
-    /** Uploads [picture] over [connection] unless the TV has it. Runs inside [TvSessionAccess.withSession]. */
+    /**
+     * Uploads [picture] over [connection] unless the TV has it. Runs inside [TvSessionAccess.withSession]. Where the
+     * TV's list does not tell, an earlier send counts only [toShow] the picture next: that finds out if it is gone, and
+     * nothing else would.
+     */
     suspend fun place(
         connection: TvConnection,
         picture: OutgoingPicture,
+        toShow: Boolean,
         onProgress: (Float?) -> Unit,
-    ): PlacedPicture = findPlaced(connection, picture)?.let { PlacedPicture(it, reused = true) }
-        ?: PlacedPicture(upload(connection, picture, onProgress), reused = false)
+    ): PlacedPicture = findPlaced(connection, picture)?.takeIf { toShow || it.placement == Placement.Listed }
+        ?: PlacedPicture(upload(connection, picture, onProgress), Placement.Uploaded)
 
-    /** Shows [placed]; when the TV refuses a picture from an earlier send, it is gone there and is sent anew. */
+    /** Shows [placed], and sends it anew when the TV's refusal can mean that it is gone from there. */
     private suspend fun showPlaced(
         connection: TvConnection,
         picture: OutgoingPicture,
@@ -68,20 +85,27 @@ internal class TvPictureSender(
     ): SelectOutcome = try {
         connection.session.show(placed.contentId)
     } catch (refused: FrameTvException.TvError) {
-        if (!placed.reused) throw refused
+        if (!placed.placement.mayBeGone(refused)) throw refused
         log.remove(connection.tv.tvKey, setOf(placed.contentId))
         connection.session.show(upload(connection, picture, onProgress))
     }
 
-    private suspend fun findPlaced(connection: TvConnection, picture: OutgoingPicture): String? {
+    /** Where [picture] is on the TV from an earlier send, or null when it has to be uploaded. */
+    private suspend fun findPlaced(connection: TvConnection, picture: OutgoingPicture): PlacedPicture? {
         val session = connection.session
         val sent = log.contentId(connection.tv.tvKey, picture.path)
         val startedAt = unconfirmed[picture.path]
         return when {
-            // A list that cannot be read says nothing against it; a picture that is gone is refused when it is shown.
-            sent != null -> sent.takeIf { session.fromList { contentList().any { it.contentId == sent } } != false }
+            sent != null -> when (session.fromList { lists(sent) }) {
+                true -> PlacedPicture(sent, Placement.Listed)
+                false -> null
+                null -> PlacedPicture(sent, Placement.Assumed)
+            }
 
-            startedAt != null -> session.fromList { findSentAt(startedAt) }?.also { note(connection, picture, it) }
+            startedAt != null -> session.fromList { findSentAt(startedAt) }?.let { found ->
+                note(connection, picture, found)
+                PlacedPicture(found, Placement.Listed)
+            }
 
             else -> null
         }
@@ -104,6 +128,17 @@ internal class TvPictureSender(
         unconfirmed.remove(picture.path)
         log.add(SentPicture(connection.tv.tvKey, contentId, picture.path, picture.title, picture.artist))
     }
+}
+
+/**
+ * Whether [refusal] can mean that the picture is gone. Where the TV lists it, only when the TV says so itself: each
+ * wrong guess would leave one more copy there. Where the list does not tell, anything but "busy" can, because the code
+ * a 2026 Frame has for a missing picture was never seen.
+ */
+private fun Placement.mayBeGone(refusal: FrameTvException.TvError): Boolean = when (this) {
+    Placement.Uploaded -> false
+    Placement.Listed -> refusal.meansMissing
+    Placement.Assumed -> !refusal.meansBusy
 }
 
 /** What [read] finds in the TV's list, or null when the TV is there but its list cannot be had. */

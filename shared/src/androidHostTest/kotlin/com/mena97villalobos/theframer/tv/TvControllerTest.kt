@@ -2,6 +2,7 @@ package com.mena97villalobos.theframer.tv
 
 import com.mena97villalobos.theframer.tv.fake.FakeFrameTv
 import com.mena97villalobos.theframer.tv.protocol.TvEndpoint
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -159,6 +160,28 @@ class TvControllerTest {
         assertEquals(1, tv.remoteTokens.size, "a second try would have put a prompt on the TV")
         // Nobody asked, so nobody is told.
         assertEquals(TvLinkStatus.Away("Fake Frame", problem = null), controller.state.value.toLinkStatus())
+        controller.close()
+    }
+
+    @Test
+    fun aTvThatIsSilentHasNotForgottenThePhone() = runBlocking {
+        pairedEarlier()
+        tv.behaviour = tv.behaviour.copy(remoteAnswers = false)
+        val hurried = TestPlatform(jpeg, timeouts = TEST_TIMEOUTS.copy(openMillis = 700, pairingMillis = 700))
+        hurried.tokens.tokens += platform.tokens.tokens
+        hurried.tokens.last = platform.tokens.last
+        val controller = controller(hurried)
+        controller.connectToLast(ConnectMode.Quiet)
+        val failed = controller.awaitFailed()
+        assertEquals(ConnectProblem.Other, failed.problem, failed.message)
+        assertTrue("did not answer" in failed.message, failed.message)
+
+        // Whoever asked for it gets another chance to press Allow: the TV may be ignoring a token it forgot.
+        tv.remoteTokens.clear()
+        controller.connectToLast(ConnectMode.Asked)
+        controller.awaitState { it.connection is ConnectionState.Connecting }
+        assertEquals(ConnectProblem.NotPaired, controller.awaitFailed().problem)
+        assertEquals(listOf(platform.tokens.tokens[tv.deviceId], null), tv.remoteTokens.toList())
         controller.close()
     }
 
@@ -351,6 +374,48 @@ class TvControllerTest {
         controller.awaitState { it.connection is ConnectionState.Connected }
         assertEquals(HOST, release.tokens.last?.host)
         assertEquals(1, release.searches.get())
+        controller.close()
+    }
+
+    /** A phone whose TV is not at its address any more; the search for it lasts until [searchEnds]. */
+    private suspend fun phoneWithoutItsTv(searchEnds: CompletableDeferred<Unit>): TestPlatform {
+        val release = TestPlatform(jpeg, isDebugBuild = false)
+        release.tokens.tokens["uuid:moved"] = "555"
+        release.tokens.last = RememberedTv("192.168.1.20", plain = false, tvKey = "uuid:moved", name = "Living room")
+        release.searchEnds = searchEnds
+        return release
+    }
+
+    private fun lostController(release: TestPlatform) = TvController(release, scope) { _, _ ->
+        TvEndpoint(HOST, tls = false, wsPort = tv.wsPort, restPort = 1)
+    }
+
+    @Test
+    fun theSearchForAMissingTvIsStillConnecting() = runBlocking {
+        val searchEnds = CompletableDeferred<Unit>()
+        val release = phoneWithoutItsTv(searchEnds)
+        val controller = lostController(release)
+        controller.connectToLast(ConnectMode.Asked)
+        eventually { release.searches.get() == 1 }
+        // With "did not answer, try again" on screen, a tap on it would be lost: the app is still at it.
+        assertEquals(ConnectionState.Connecting("192.168.1.20", needsAllow = false), controller.state.value.connection)
+        searchEnds.complete(Unit)
+        assertEquals(ConnectProblem.NotFound, controller.awaitFailed().problem)
+        controller.close()
+    }
+
+    @Test
+    fun cancelEndsTheSearchForAMissingTv() = runBlocking {
+        val release = phoneWithoutItsTv(CompletableDeferred())
+        val controller = lostController(release)
+        controller.connectToLast(ConnectMode.Asked)
+        eventually { release.searches.get() == 1 }
+        controller.cancelConnect()
+        controller.awaitState { it.connection == ConnectionState.Disconnected }
+        // And the next tap is heard.
+        controller.connectToLast(ConnectMode.Asked)
+        eventually { release.searches.get() == 2 }
+        controller.cancelConnect()
         controller.close()
     }
 

@@ -17,7 +17,11 @@ import kotlinx.coroutines.withContext
 
 /** What an attempt to connect may do. */
 internal enum class ConnectMode {
-    /** Nobody asked for it: only with a stored pairing, and it stops where the TV would have to ask for Allow. */
+    /**
+     * Nobody asked for it: only with a stored pairing, and it stops where the TV would have to ask for Allow. The app
+     * hears that a pairing is gone only by trying it. What a Frame of 2026 does with a token it forgot is not known: it
+     * may refuse it at once, or put its prompt on the screen until the app gives up, ten seconds later.
+     */
     Quiet,
 
     /** The user asked for it, so the TV may ask to press Allow. */
@@ -26,6 +30,15 @@ internal enum class ConnectMode {
 
 /** Where to connect; [expectedKey] is set when it has to be the TV with that id and no other. */
 internal data class TvTarget(val host: String, val plain: Boolean, val expectedKey: String? = null)
+
+/**
+ * The id that tells this TV from any other device, or null when there is none to go by: a TV without an id is stored
+ * under its address, and the fake TV, the only plain one, has a new id each time it starts.
+ */
+internal val RememberedTv.lastingKey: String? get() = tvKey.takeIf { it != host && !plain }
+
+/** This TV and no other, where it was the last time. */
+internal fun RememberedTv.toTarget() = TvTarget(host, plain, expectedKey = lastingKey)
 
 /** An open connection: the TV, what it says about itself, and its art channel. */
 internal class TvConnection(
@@ -69,6 +82,21 @@ internal class TvConnector(
             throw e
         }
     }
+
+    /**
+     * Connects to [tv] where it was, or else where the network says it is now: a TV that moved to another address keeps
+     * its id. Debug builds never search, which would leave the emulator. When the search does not find it either, the
+     * first failure stands.
+     */
+    suspend fun openKnown(tv: RememberedTv, mode: ConnectMode, onWait: (needsAllow: Boolean) -> Unit): TvConnection =
+        try {
+            open(tv.toTarget(), mode, onWait)
+        } catch (missing: FrameTvException) {
+            val away = missing is FrameTvException.Unreachable || missing is FrameTvException.OtherDevice
+            val searchable = away && tv.lastingKey != null && !platform.isDebugBuild
+            val moved = if (searchable) findAgain(tv) else null
+            open(tv.toTarget().copy(host = moved ?: throw missing), mode, onWait)
+        }
 
     /** Opens the art channel with the stored token, and pairs once more from nothing when the TV forgot it. */
     private suspend fun openArt(
@@ -118,6 +146,10 @@ internal class TvConnector(
         }
         try {
             client.pair(endpoint, stored, client.timeouts.run { if (asked) pairingMillis else openMillis })
+        } catch (e: FrameTvException.PairingTimedOut) {
+            // Silence says nothing about the pairing. It is only taken for a forgotten one when somebody is there to
+            // press Allow, because a TV may also ignore a token it does not know.
+            throw if (e.silent && !asked) FrameTvException.NotReady() else e
         } finally {
             hint.cancel()
         }
@@ -148,7 +180,7 @@ internal class TvConnector(
     }
 
     /** The address [tv] has now, when the router gave it a new one: found by its id, never by its name. */
-    suspend fun findAgain(tv: RememberedTv): String? = runCatchingTv { search() }.getOrNull()
+    private suspend fun findAgain(tv: RememberedTv): String? = runCatchingTv { search() }.getOrNull()
         ?.firstOrNull { it.info?.id == tv.tvKey && it.host != tv.host }
         ?.host
 
