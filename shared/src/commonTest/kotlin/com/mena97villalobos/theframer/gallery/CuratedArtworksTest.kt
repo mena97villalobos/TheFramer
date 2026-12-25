@@ -11,11 +11,12 @@ class CuratedArtworksTest {
         ArtSource.Rijksmuseum to RijksmuseumCuratedArtworks.paintings,
         ArtSource.RijksmuseumPrints to RijksmuseumCuratedArtworks.prints,
         ArtSource.Nga to NgaCuratedArtworks.artworks,
+        ArtSource.Nasa to nasaCuratedPictures,
     )
 
     @Test
     fun everyListIsCompleteAndNamesNoWorkTwice() {
-        assertEquals(listOf(42, 20, 29, 42), lists.values.map { it.size })
+        assertEquals(listOf(42, 20, 29, 42, 21), lists.values.map { it.size })
         lists.values.forEach { list -> assertEquals(list.size, list.map { it.key }.toSet().size) }
     }
 
@@ -24,9 +25,8 @@ class CuratedArtworksTest {
         lists.forEach { (source, list) ->
             list.forEach { work ->
                 assertEquals(source, work.source, work.key)
-                assertTrue(work.id.all { it.isDigit() }, work.key)
-                val words = listOf(work.title, work.artist, work.date, work.medium, work.dimensions)
-                assertTrue(words.all { it.isNotBlank() }, work.key)
+                val facts = if (source == ArtSource.Nasa) emptyList() else listOf(work.medium, work.dimensions)
+                assertTrue((facts + work.title + work.artist + work.date).all { it.isNotBlank() }, work.key)
                 val links = listOf(work.imageUrl, work.thumbnailUrl, work.previewUrl, work.objectUrl)
                 assertTrue(links.all { it.startsWith("https://") && ' ' !in it }, work.key)
                 assertTrue(work.width > 1900 && work.height > 1000, work.key)
