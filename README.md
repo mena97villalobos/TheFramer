@@ -16,21 +16,22 @@ can be added later (see `CLAUDE.md`).
   work goes on. A picture the TV already has is shown again and not uploaded twice. Sending replaces what is on the
   screen without asking.
 - **Adjust.** Pan and pinch the picture inside a 16:9 frame, or use the zoom slider, Rotate and Reset. The picture
-  always covers the frame, so nothing you send has margins. Black borders that a museum photographed around a work are
-  left out of the first crop. Photos taken sideways are turned upright from their EXIF tag. The editor says so when the
-  chosen part has fewer than 2560 pixels across and may look soft.
+  always covers the frame, so nothing you send has margins. The black a museum photographed a canvas on, and the blank
+  paper around a print, a map or an old photograph, are left out of the first crop. Photos taken sideways are turned
+  upright from their EXIF tag. The editor says so when the chosen part has fewer than 2560 pixels across and may look
+  soft.
 - **Your own photos.** Choose one with the system Photo Picker (no storage permission), or share one picture to
-  TheFramer from any app. A picture the app made can be shared, saved to Photos or deleted.
+  TheFramer from any app. A picture the app made can be shared, saved to Photos (in the album TheFramer) or deleted.
 - **Gallery.** Paintings, drawings and prints, photographs, space, and maps. It asks every collection of a kind at once
   and shows works as they arrive. One search asks them all; a sheet picks a single collection. An artwork opens as the
   TV will show it, with a switch to the whole picture, a star to save it, and the museum's facts under Details. The
   credit, with its licence, travels with the picture the app makes.
 - **On the TV.** The TV's screen connects by itself to the TV you used last and lists the pictures in its My Photos.
-  Tap one to show it, put it in the slideshow or delete it; touch and hold, or Select, to pick several. Every delete
-  asks first. Add pictures sends several of the kept pictures in one go.
-- **Slideshow.** Turn the TV's slideshow off, or run it through all of My Photos or through your picks, shuffled or in
-  order, at an interval the TV offers. Your picks are the TV's Favourites, so pictures marked as favourite on the TV
-  itself are in it too.
+  Tap one to show it, add it to My picks or delete it; touch and hold, or Select, to choose several. Every delete asks
+  first. Add pictures takes a photo, something from the gallery, or several of the kept pictures in one go.
+- **Slideshow.** Turn the TV's slideshow off, or run it through all of My Photos or through My picks, shuffled or in
+  order, at an interval the TV offers. My picks are the TV's Favourites, so pictures marked as favourite on the TV itself
+  are in it too.
 - **TV details.** Model, address, brightness and colour tone of art mode, and Forget this TV.
 - **Settings.** Light, dark or the phone's own theme, the picture sources with their licences, and the version.
 
@@ -89,8 +90,9 @@ order of `fields`, with the chosen works in `featured`. To add or drop a work, e
 every one. They were put together on 2026-12-25 from the museums' open data and by looking at the 16:9 crop of each
 chosen work.
 
-Known limits: a curved or ragged edge, a light paper margin, or a wide black strip on one side only stays in the first
-crop; zoom in to remove it. Pinch gestures and HEIC photos have not been tried on a phone.
+Known limits: a border is only left out of the first crop when it is certain to be one: an even strip that ends in a
+straight line. A curved or ragged edge, a margin with writing on it, or a wide black strip on one side only stays; zoom
+in to remove it. Pinch gestures and HEIC photos have not been tried on a phone.
 
 ## The TV connection: what is known and what is not
 
