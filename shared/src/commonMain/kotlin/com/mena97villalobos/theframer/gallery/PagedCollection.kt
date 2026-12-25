@@ -23,8 +23,8 @@ internal const val REMEMBERED_SEARCHES = 8
  * What every source does alike, so that a client only says how to ask for its works a batch at a time ([load]).
  *
  * A batch is what one request brings, however many works that is. It is cut into pages of [PAGE_SIZE] without repeating
- * a work, and what does not fit waits for the next page. When few works pass a client's filters, more batches are
- * asked for to fill the page.
+ * a work, and what does not fit waits for the next page. Pictures too small for the TV are left out
+ * ([isSharpEnough]). When few works remain, more batches are asked for to fill the page.
  *
  * The pages of the last [REMEMBERED_SEARCHES] searches are remembered, so coming back to a list asks for nothing. A
  * failure, a page with works missing and an empty featured set are not: asking again asks the source.
@@ -92,7 +92,7 @@ abstract class PagedCollection(final override val source: ArtSource) : ArtCollec
             }
 
             private fun add(found: ArtPage) {
-                found.artworks.filterTo(works) { seen.add(it.key) }
+                found.artworks.filterTo(works) { it.isSharpEnough && seen.add(it.key) }
                 failed += found.failed
                 hasMore = found.hasMore
                 batch++

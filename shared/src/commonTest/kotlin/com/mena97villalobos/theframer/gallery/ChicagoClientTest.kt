@@ -56,12 +56,19 @@ class ChicagoClientTest {
     }
 
     @Test
-    fun aSmallScanIsAskedForInTheSizesTheServerAllowsToo() = runTest {
-        val artwork = ChicagoClient(FakeSource(answer(record(1, width = 500, height = 400))).http).works("x").single()
+    fun aScanIsAskedForInAWidthTheServerKnowsAndTheScanHas() {
+        fun widths(scan: Int): List<String> {
+            val size = ChicagoThumbnailDto(width = scan, height = 2916)
+            val record = ChicagoArtworkDto(id = 1, imageId = "img", isPublicDomain = true, thumbnail = size)
+            val artwork = record.toArtworkOrNull(ArtSource.Chicago)!!
+            return listOf(artwork.thumbnailUrl, artwork.previewUrl).map { it.split('/')[7] }
+        }
 
-        assertEquals("$IIIF/img-1/full/600,/0/default.jpg", artwork.thumbnailUrl)
-        assertEquals("$IIIF/img-1/full/1200,/0/default.jpg", artwork.previewUrl)
-        assertEquals(500 to 400, artwork.width to artwork.height)
+        assertEquals(listOf("600,", "1200,"), widths(2306))
+        // The server answers 403 to 1200 px of this one, a hanging scroll.
+        assertEquals(listOf("600,", "600,"), widths(798))
+        assertEquals(listOf("400,", "400,"), widths(500))
+        assertEquals(listOf("200,", "200,"), widths(150))
     }
 
     @Test
@@ -140,9 +147,9 @@ class ChicagoClientTest {
     }
 
     @Test
-    fun featuredDrawingsKeepTheirOwnOrderWhateverTheAnswersIs() = runTest {
+    fun featuredDrawingsKeepTheirOwnOrderWhateverTheAnswers() = runTest {
         // The live answer puts them in an order of its own, and a work can leave the collection.
-        val source = FakeSource(answer(record(38666), record(25613), record(16776, width = 900, height = 1200)))
+        val source = FakeSource(answer(record(38666), record(25613), record(16776, width = 2100, height = 3000)))
 
         val works = ChicagoClient(source.http, ChicagoScope.Drawings).works()
 

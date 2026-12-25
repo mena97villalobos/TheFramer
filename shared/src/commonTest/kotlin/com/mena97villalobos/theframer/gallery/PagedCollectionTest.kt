@@ -90,6 +90,20 @@ class PagedCollectionTest {
     }
 
     @Test
+    fun picturesTooSmallForTheTvAreLeftOut() = runTest {
+        val pictures = listOf(
+            work(1, width = 3400, height = 79),
+            work(2, width = 798, height = 2916),
+            work(3, width = 1280, height = 720),
+            work(4, width = 0, height = 0),
+            work(5, width = 5000, height = 700),
+        )
+        val collection = PlainCollection { _, _ -> ArtPage(pictures, hasMore = false) }
+
+        assertEquals(listOf(3, 4), collection.pageOf().ids())
+    }
+
+    @Test
     fun aPageAskedForAgainComesFromMemory() = runTest {
         val collection = PlainCollection { _, _ -> ArtPage(works(1..45), hasMore = false) }
 
