@@ -29,6 +29,7 @@ import com.mena97villalobos.designsystem.overlay.ToastHost
 import com.mena97villalobos.designsystem.overlay.inertBehindOverlays
 import com.mena97villalobos.designsystem.theme.LocalDesignColors
 import com.mena97villalobos.designsystem.theme.ProvideDesignTheme
+import com.mena97villalobos.designsystem.theme.ThemePreset
 import com.mena97villalobos.designsystem.theme.ThemePresets
 import com.mena97villalobos.designsystem.tokens.DesignMotion
 import com.mena97villalobos.designsystem.tokens.DesignSpace
@@ -48,6 +49,18 @@ import com.mena97villalobos.theframer.send.UncroppedPreview
 import com.mena97villalobos.theframer.send.tvName
 import com.mena97villalobos.theframer.tv.TvScreen
 
+/**
+ * The Classic look, with sheets and dialogs a step above the page in the dark: there they had the page's own colour,
+ * and only a hairline said where they begin. The right place for this is the design system, whose dark scheme calls
+ * them raised but gives them no raised colour. Once it does, Classic itself is enough here.
+ */
+internal val FramerPreset = ThemePreset(
+    name = "TheFramer",
+    lightColors = ThemePresets.Classic.lightColors,
+    darkColors = ThemePresets.Classic.darkColors.let { it.copy(SheetBg = it.Elevated, DialogBg = it.Elevated) },
+    metrics = ThemePresets.Classic.metrics,
+)
+
 @Composable
 fun App() {
     setSingletonImageLoaderFactory { context -> galleryImageLoader(context) }
@@ -61,7 +74,7 @@ fun App() {
     val services = rememberAppServices()
     // Saved, so a rotation or a process restart comes back to the same screen and not to Home.
     val stack = rememberSaveable(saver = RouteStackSaver) { RouteStack() }
-    ProvideDesignTheme(preset = ThemePresets.Classic, dark = mode.isDark(systemDark = isSystemInDarkTheme())) {
+    ProvideDesignTheme(preset = FramerPreset, dark = mode.isDark(systemDark = isSystemInDarkTheme())) {
         AppFrame(services, onFindTv = { if (stack.top.route != Route.Tv) stack.push(Route.Tv) }) {
             SharedPictures(
                 onOpen = {
