@@ -3,6 +3,7 @@ package com.mena97villalobos.theframer.ui
 import com.mena97villalobos.theframer.core.ExportedImage
 import com.mena97villalobos.theframer.core.ImageSource
 import com.mena97villalobos.theframer.gallery.Artwork
+import com.mena97villalobos.theframer.gallery.GalleryStart
 import kotlinx.serialization.Serializable
 
 /** The app's screens. Each feature package owns its own screen; this file only routes between them. */
@@ -13,7 +14,7 @@ sealed interface Route {
 
     /** Browse and search. */
     @Serializable
-    data object Gallery : Route
+    data class Gallery(val start: GalleryStart = GalleryStart()) : Route
 
     /** The artworks the user saved. */
     @Serializable

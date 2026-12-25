@@ -115,7 +115,8 @@ private fun RouteContent(
     when (route) {
         Route.Home -> HomeScreen(services = services, navigator = navigator, onSend = sendArtwork)
 
-        Route.Gallery -> GalleryScreen(
+        is Route.Gallery -> GalleryScreen(
+            start = route.start,
             onOpen = openArtwork,
             onOpenSavedList = { navigator.push(Route.Saved) },
             onBack = navigator.pop,
@@ -124,7 +125,7 @@ private fun RouteContent(
         Route.Saved -> SavedScreen(
             saved = services.saved,
             onOpen = openArtwork,
-            onBrowse = { navigator.push(Route.Gallery) },
+            onBrowse = { navigator.push(Route.Gallery()) },
             onBack = navigator.pop,
         )
 
@@ -139,13 +140,14 @@ private fun RouteContent(
         is Route.Fit -> FitEditorScreen(
             source = route.source,
             exports = services.exports,
+            toasts = services.toasts,
+            onSend = services.send::send,
             onBack = navigator.pop,
-            onSendToTv = { services.send.send(it.toSendRequest()) },
         )
 
         is Route.Kept -> KeptScreen(image = route.image, services = services, onBack = navigator.pop)
 
-        Route.Tv -> TvScreen(controller = services.tvController, onBack = navigator.pop)
+        Route.Tv -> TvScreen(services.tvController, toasts = services.toasts, onBack = navigator.pop)
 
         Route.Settings -> SettingsScreen(themeMode = themeMode, onThemeMode = onThemeMode, onBack = navigator.pop)
     }

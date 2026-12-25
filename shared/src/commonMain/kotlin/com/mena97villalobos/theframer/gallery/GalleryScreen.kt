@@ -53,6 +53,7 @@ private val GridMinTileWidth = DesignSpace.s40 * GRID_TILE_FACTOR
 /** Browse free-to-use paintings, photographs and illustrations; [onOpen] opens the chosen one. */
 @Composable
 fun GalleryScreen(
+    start: GalleryStart,
     onOpen: (Artwork) -> Unit,
     onOpenSavedList: () -> Unit,
     onBack: () -> Unit,
@@ -60,8 +61,10 @@ fun GalleryScreen(
 ) {
     val sources = remember { availableSources() }
     val kinds = remember { availableKinds().map { Segment(it, it.label) } }
-    var field by rememberSaveable { mutableStateOf("") }
-    var request by rememberSaveable(stateSaver = GalleryRequestSaver) { mutableStateOf(GalleryRequest()) }
+    var field by rememberSaveable { mutableStateOf(start.query) }
+    var request by rememberSaveable(stateSaver = GalleryRequestSaver) {
+        mutableStateOf(GalleryRequest(sources.first { it.kind == start.kind }, start.query))
+    }
     val kind = request.source.kind
     val content by produceState<GalleryContent>(GalleryContent.Loading, request) {
         value = GalleryContent.Loading

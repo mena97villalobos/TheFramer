@@ -36,8 +36,11 @@ interface ArtCollection {
     }
 }
 
-/** One page of artworks; [hasMore] says whether asking for the next page is worth it. */
-data class ArtPage(val artworks: List<Artwork>, val hasMore: Boolean)
+/**
+ * One page of artworks; [hasMore] says whether asking for the next page is worth it, and [failed] how many of its
+ * works could not be loaded, for sources that ask for each work on its own.
+ */
+data class ArtPage(val artworks: List<Artwork>, val hasMore: Boolean, val failed: Int = 0)
 
 /** This result as a page with nothing after it. */
 internal fun GalleryResult<List<Artwork>>.asOnlyPage(): GalleryResult<ArtPage> = when (this) {

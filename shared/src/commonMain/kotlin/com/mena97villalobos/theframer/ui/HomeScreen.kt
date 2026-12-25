@@ -57,7 +57,7 @@ internal fun HomeScreen(
                 SettingsRow(
                     title = "Browse the gallery",
                     support = "Free-to-use art from museums and NASA",
-                    onClick = { navigator.push(Route.Gallery) },
+                    onClick = { navigator.push(Route.Gallery()) },
                 )
                 RowDivider()
                 SettingsRow(title = "TV", support = "Find and pair your Frame", onClick = { navigator.push(Route.Tv) })

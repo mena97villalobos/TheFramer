@@ -35,6 +35,8 @@ data class ExportedImage(
     val credit: ArtworkCredit? = null,
     /** When it was exported, in milliseconds since 1970; 0 when not known. */
     val savedAtMillis: Long = 0,
+    /** The picture it was made from, when that can be opened again to adjust it. */
+    val source: ImageSource? = null,
 )
 
 /** The Samsung The Frame (2026) panel: 16:9 UHD. Everything the editor exports has exactly this size. */

@@ -107,7 +107,7 @@ internal fun BatchSendSection(state: TvBatchState, batch: TvBatchSendController)
         SectionLabel("Send several")
         if (state.exports.isEmpty()) {
             SectionBlurb(
-                "The app keeps the last ten pictures you fit. Fit a photo or a painting, and it shows up here.",
+                "Pictures you send are kept here.",
                 subdued = true,
             )
             return@Column

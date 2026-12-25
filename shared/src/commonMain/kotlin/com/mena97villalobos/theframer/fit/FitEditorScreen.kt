@@ -29,6 +29,8 @@ import com.mena97villalobos.theframer.core.ArtworkCredit
 import com.mena97villalobos.theframer.core.ExportedImage
 import com.mena97villalobos.theframer.core.ImageSource
 import com.mena97villalobos.theframer.kit.BusyMessage
+import com.mena97villalobos.theframer.kit.Toasts
+import com.mena97villalobos.theframer.send.SendRequest
 import kotlinx.coroutines.launch
 
 /** The largest share of the screen height the crop frame may take, so the buttons stay reachable in landscape. */
@@ -47,11 +49,12 @@ private sealed interface LoadPhase {
  * whether its result is showing survive rotation and, under a saveable state holder, navigation away and back.
  */
 @Composable
-fun FitEditorScreen(
+internal fun FitEditorScreen(
     source: ImageSource,
     exports: ExportLibrary,
+    toasts: Toasts,
+    onSend: (SendRequest) -> Unit,
     onBack: () -> Unit,
-    onSendToTv: (ExportedImage) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val credit = (source as? ImageSource.Remote)?.credit
@@ -96,7 +99,10 @@ fun FitEditorScreen(
                     exported = it
                     exports.refresh()
                 },
-                onSendToTv = onSendToTv,
+                onSendToTv = { file ->
+                    val title = credit?.title ?: "Your photo"
+                    onSend(SendRequest(title, preview = "file://${file.path}") { file })
+                },
                 modifier = Modifier.fillMaxSize(),
             )
         }

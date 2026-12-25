@@ -1,7 +1,7 @@
 package com.mena97villalobos.theframer.fit
 
 /** How many exported JPEGs stay in the exports folder; older ones are deleted after each export. */
-internal const val EXPORTS_KEPT = 10
+internal const val EXPORTS_KEPT = 20
 
 /** How long a downloaded painting stays in the cache: 24 hours. */
 internal const val DOWNLOAD_MAX_AGE_MILLIS = 24L * 60 * 60 * 1000

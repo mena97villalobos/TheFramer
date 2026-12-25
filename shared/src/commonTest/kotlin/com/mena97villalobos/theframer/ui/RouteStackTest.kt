@@ -5,6 +5,8 @@ import com.mena97villalobos.theframer.core.ExportedImage
 import com.mena97villalobos.theframer.core.ImageSource
 import com.mena97villalobos.theframer.gallery.ArtSource
 import com.mena97villalobos.theframer.gallery.Artwork
+import com.mena97villalobos.theframer.gallery.GalleryKind
+import com.mena97villalobos.theframer.gallery.GalleryStart
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -35,7 +37,8 @@ class RouteStackTest {
     fun everyRouteSurvivesTheRoundTrip() {
         val stack = listOf(
             Route.Home,
-            Route.Gallery,
+            Route.Gallery(),
+            Route.Gallery(GalleryStart(GalleryKind.Photographs, "sea")),
             Route.Fit(ImageSource.Remote("https://example.org/a.jpg", credit)),
             Route.Fit(ImageSource.Local("content://media/picker/0/1")),
             Route.Saved,

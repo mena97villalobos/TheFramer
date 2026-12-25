@@ -42,6 +42,7 @@ import com.mena97villalobos.designsystem.theme.StatusTone
 import com.mena97villalobos.designsystem.theme.sansStyle
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.designsystem.tokens.DesignTypeScale
+import com.mena97villalobos.theframer.kit.Toasts
 
 private const val DISCLAIMER =
     "Sending art uses Samsung's undocumented local API. It works on a 2026 Frame (art API 6.0.0.0) and, by the " +
@@ -56,7 +57,12 @@ private const val PAIRING_HINT = "Press Allow on your TV now. It waits about 30 
 
 /** Find and pair the Frame, and look after the pictures on it. [controller] is the app's one connection. */
 @Composable
-internal fun TvScreen(controller: TvController, onBack: () -> Unit, modifier: Modifier = Modifier) {
+internal fun TvScreen(
+    controller: TvController,
+    toasts: Toasts,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val state by controller.state.collectAsState()
     val access = rememberLocalNetworkAccess()
     // Debug builds never search on their own: on an emulator the search could leave through the host's network.

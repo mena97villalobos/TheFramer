@@ -10,8 +10,8 @@ import kotlin.test.assertTrue
 
 class FileRetentionTest {
     @Test
-    fun keepsOnlyTheNewestTenExports() {
-        val files = (1..13).map { StoredFile("frame-$it.jpg", modifiedMillis = it * 1000L) }.shuffled()
+    fun keepsOnlyTheNewestExports() {
+        val files = (1..EXPORTS_KEPT + 3).map { StoredFile("frame-$it.jpg", modifiedMillis = it * 1000L) }.shuffled()
         val pruned = filesBeyondNewest(files, EXPORTS_KEPT)
         assertEquals(listOf("frame-3.jpg", "frame-2.jpg", "frame-1.jpg"), pruned.map { it.name })
     }

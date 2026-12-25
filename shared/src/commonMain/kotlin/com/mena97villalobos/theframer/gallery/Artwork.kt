@@ -22,6 +22,8 @@ data class Artwork(
     val objectUrl: String,
     /** This image's own licence, when the source licenses images one by one. */
     val license: String = source.license,
+    /** A copy large enough to fill the phone's width, for the artwork's own screen; about 1200 px wide. */
+    val previewUrl: String = thumbnailUrl,
     /** The full image's size in pixels, 0 when the source does not say. */
     val width: Int = 0,
     val height: Int = 0,
@@ -40,8 +42,8 @@ data class Artwork(
     fun toImageSource(): ImageSource.Remote = ImageSource.Remote(url = imageUrl, credit = credit())
 }
 
-/** Why a gallery call produced nothing. */
-enum class GalleryError { Network, Timeout, Server, Malformed }
+/** Why a gallery call produced nothing. [Busy] is a source that refuses because it was asked too often. */
+enum class GalleryError { Network, Timeout, Server, Busy, Malformed }
 
 /** What a gallery call returns: the value, or the reason it failed. The client never throws. */
 sealed interface GalleryResult<out T> {

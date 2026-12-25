@@ -1,5 +1,11 @@
 package com.mena97villalobos.theframer.gallery
 
+import kotlinx.serialization.Serializable
+
+/** Where the gallery opens: a kind, and a search to run at once when [query] is not blank. */
+@Serializable
+data class GalleryStart(val kind: GalleryKind = GalleryKind.Paintings, val query: String = "")
+
 internal sealed interface GalleryContent {
     data object Loading : GalleryContent
 
@@ -26,5 +32,6 @@ internal fun GalleryError.message(source: ArtSource): String = when (this) {
     GalleryError.Network -> "Could not reach ${source.creditName}. Check the connection and try again."
     GalleryError.Timeout -> "${source.creditName} took too long to answer. Try again."
     GalleryError.Server -> "${source.creditName} is not answering right now."
+    GalleryError.Busy -> "${source.creditName} was asked too often. Try again in a minute."
     GalleryError.Malformed -> "${source.creditName} sent something the app could not read."
 }
