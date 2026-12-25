@@ -147,8 +147,9 @@ internal fun DayPictureCard(
             )
         }
     }
-    // Without a picture, the way to get it is worth more room than two buttons that are off: it may push them down.
-    PictureOverText(picture, text, room = if (view.hasFailed) Dp.Unspecified else room, modifier)
+    // Large text leaves the picture too small to hold the way to get it, which is worth more than two buttons that are
+    // off: it may push them down.
+    PictureOverText(picture, text, room = if (view.hasFailed && largeText) Dp.Unspecified else room, modifier)
 }
 
 /** Measures the [text] first, so that [picture] can be given what it leaves of the [room]. */
