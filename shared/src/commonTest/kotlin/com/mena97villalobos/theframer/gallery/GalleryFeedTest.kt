@@ -44,11 +44,21 @@ class GalleryFeedTest {
         assertEquals(setOf(Cleveland, Chicago), feed.state.value.asking)
         feed.start()
         wait(100)
-        assertEquals(ids(Chicago, 1..6), feed.ids)
+        assertEquals(ids(Chicago, 1..3), feed.ids)
         assertEquals(setOf(Cleveland), feed.state.value.asking)
         wait(3_000)
-        assertEquals(ids(Chicago, 1..6) + ids(Cleveland, 1..6), feed.ids)
+        assertEquals(ids(Chicago, 1..3) + ids(Cleveland, 1..3), feed.ids)
         assertTrue(feed.state.value.asking.isEmpty())
+    }
+
+    @Test
+    fun theFirstScreenShowsMoreThanOneSource() = runTest {
+        val sources = listOf(Nga, Fng, Chicago, Cleveland).map { FakeCollection(it, listOf(pageOf(it, 1..20))) }
+        val feed = feedOf(*sources.toTypedArray())
+        feed.start()
+        advanceUntilIdle()
+        assertEquals(setOf(Nga, Fng), feed.state.value.artworks.take(6).map { it.source }.toSet())
+        assertEquals(4, feed.state.value.artworks.map { it.source }.toSet().size)
     }
 
     @Test
@@ -63,8 +73,8 @@ class GalleryFeedTest {
         assertTrue(feed.state.value.hasMore)
         feed.more()
         runCurrent()
-        val first = ids(Chicago, 1..6) + ids(Cleveland, 1..6)
-        assertEquals(first + ids(Chicago, 7..12) + ids(Cleveland, 7..12), feed.ids)
+        val first = ids(Chicago, 1..3) + ids(Cleveland, 1..3)
+        assertEquals(first + ids(Chicago, 4..9) + ids(Cleveland, 4..9), feed.ids)
         advanceUntilIdle()
     }
 
@@ -78,7 +88,7 @@ class GalleryFeedTest {
         assertTrue(feed.state.value.hasMore)
         feed.more()
         wait(SOURCE_LIMIT_MS)
-        assertEquals(ids(Chicago, 1..12), feed.ids)
+        assertEquals(ids(Chicago, 1..9), feed.ids)
         assertEquals(mapOf(Cleveland to GalleryError.Timeout), feed.state.value.failed)
         assertFalse(feed.state.value.allFailed)
         assertEquals(0, hanging.running)

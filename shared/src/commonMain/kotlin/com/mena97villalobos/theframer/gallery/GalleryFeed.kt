@@ -17,8 +17,11 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** How many works one source shows before the others have their turn, so that no museum fills the screen. */
-internal const val FEED_HANDFUL = 6
+/** How many works a source shows when it first answers: few, so that the first screen shows more than one source. */
+internal const val FIRST_HANDFUL = 3
+
+/** How many it shows each time after that, before the others have their turn. */
+internal const val NEXT_HANDFUL = 6
 
 /** How long one source may take to answer before it counts as not answering. */
 internal const val SOURCE_LIMIT_MS = 20_000L
@@ -58,7 +61,7 @@ internal data class FeedState(
 
 /**
  * The growing list behind the gallery. It asks every one of the collections and adds works at the end as the answers
- * come, first a handful from each and then more of each in turn, so nothing already on the screen ever moves.
+ * come, first a few from each and then more of each in turn, so nothing already on the screen ever moves.
  *
  * Sources that answer a page with one request go first, [QUICK_AT_ONCE] at a time; the others follow,
  * [HEAVY_AT_ONCE] at a time. One that fails, or takes longer than [SOURCE_LIMIT_MS], leaves the rest alone.
@@ -73,7 +76,8 @@ internal class GalleryFeed(
     private val scope: CoroutineScope,
 ) {
     private val lanes = collections.map(::Lane)
-    private val handful = if (lanes.size > 1) FEED_HANDFUL else Int.MAX_VALUE
+    private val firstHandful = if (lanes.size > 1) FIRST_HANDFUL else Int.MAX_VALUE
+    private val nextHandful = if (lanes.size > 1) NEXT_HANDFUL else Int.MAX_VALUE
     private val quickTurns = Semaphore(QUICK_AT_ONCE)
     private val heavyTurns = Semaphore(HEAVY_AT_ONCE)
     private val known = mutableSetOf<String>()
@@ -102,7 +106,7 @@ internal class GalleryFeed(
     /** Adds the next handful of every source, and asks the ones that ran out for their next page. */
     fun more() = act {
         lanes.filter { it.asking == null && it.error == null }.forEach { lane ->
-            shown = shown + lane.next(handful)
+            shown = shown + lane.next(nextHandful)
             if (lane.isOut) ask(lane, listOf(lane.nextPage))
         }
     }
@@ -162,6 +166,7 @@ internal class GalleryFeed(
     private fun receive(lane: Lane, page: Int, answer: GalleryResult<ArtPage>) {
         val error = answer.problem(firstOf = request.takeIf { page == 0 })
         if (answer is GalleryResult.Success && error == null) {
+            val handful = if (lane.nextPage == 0) firstHandful else nextHandful
             lane.take(page, answer.value, fresh = answer.value.artworks.filter { known.add(it.key) })
             shown = shown + lane.next(handful)
         } else if (page == lane.nextPage) {
