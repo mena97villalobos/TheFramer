@@ -108,7 +108,10 @@ private fun CropNote(view: TvViewState) {
     view.crop?.let { cropNote(it.percent) }?.let { SectionBlurb(it) }
 }
 
-/** The picture and the text scroll each on their own. The buttons come before the facts, to be in reach at once. */
+/**
+ * The picture is as large as leaves room for its switch, and the text scrolls next to it. The buttons come before the
+ * facts, to be in reach at once.
+ */
 @Composable
 private fun ArtworkBeside(
     artwork: Artwork,
@@ -121,10 +124,10 @@ private fun ArtworkBeside(
         horizontalArrangement = Arrangement.spacedBy(DesignSpace.s24),
     ) {
         Column(
-            modifier = Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+            modifier = Modifier.weight(1f).padding(bottom = DesignSpace.s12),
             verticalArrangement = Arrangement.spacedBy(DesignSpace.s12),
         ) {
-            ArtworkPicture(artwork, view)
+            ArtworkPicture(artwork, view, Modifier.weight(1f, fill = false))
             PictureSwitch(view)
         }
         Column(

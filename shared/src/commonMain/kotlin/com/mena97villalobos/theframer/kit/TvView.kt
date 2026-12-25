@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
@@ -23,6 +22,8 @@ import com.mena97villalobos.designsystem.theme.LocalDesignColors
  * the same part of it, without the black border some museums photograph a canvas on. [standIn] is a smaller copy that
  * is there sooner, such as the one a tile has shown. The well pulses until either has come and shows a plain glyph
  * when neither does; [state] says so, and can show the whole picture instead.
+ *
+ * It takes the width it is given, or less where the height is short, always in the TV's shape.
  */
 @Composable
 internal fun TvView(
@@ -34,7 +35,7 @@ internal fun TvView(
 ) {
     val colors = LocalDesignColors.current
     LaunchedEffect(state, state.loaded) { state.measure() }
-    Box(modifier.fillMaxWidth().aspectRatio(PANEL_ASPECT), contentAlignment = Alignment.Center) {
+    Box(modifier.aspectRatio(PANEL_ASPECT), contentAlignment = Alignment.Center) {
         val pulse = if (state.isShown || state.hasFailed) Modifier else Modifier.shimmer()
         Box(pulse.matchParentSize().background(colors.NeutralFill))
         if (state.hasFailed) Glyph(DesignIcons.Image, contentDescription = null, tint = colors.TextSubtler)
