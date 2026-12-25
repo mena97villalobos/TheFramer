@@ -129,6 +129,30 @@ class ChicagoClientTest {
     }
 
     @Test
+    fun drawingsAndPrintsAreSearchedInOneRequest() = runTest {
+        val source = FakeSource(answer(AFTER_THE_HURRICANE))
+
+        val artwork = ChicagoClient(source.http, ChicagoScope.Drawings).works("homer").single()
+
+        assertEquals(ArtSource.ChicagoDrawings, artwork.source)
+        val sent = source.request.url.parameters
+        assertEquals("14", sent["query[bool][filter][1][terms][artwork_type_id][0]"])
+        assertEquals("18", sent["query[bool][filter][1][terms][artwork_type_id][1]"])
+    }
+
+    @Test
+    fun featuredDrawingsKeepTheirOwnOrderWhateverTheAnswersIs() = runTest {
+        // The live answer puts them in an order of its own, and a work can leave the collection.
+        val source = FakeSource(answer(record(38666), record(25613), record(16776, width = 900, height = 1200)))
+
+        val works = ChicagoClient(source.http, ChicagoScope.Drawings).works()
+
+        assertEquals(listOf("16776", "25613", "38666"), works.map { it.id })
+        assertEquals("/api/v1/artworks", source.request.url.encodedPath)
+        assertEquals(39, source.request.url.parameters["ids"]!!.split(',').toSet().size)
+    }
+
+    @Test
     fun theNextPageIsTheMuseumsNextOneUntilItsLast() = runTest {
         val source = FakeSource { request ->
             val page = request.url.parameters["page"]!!.toInt()

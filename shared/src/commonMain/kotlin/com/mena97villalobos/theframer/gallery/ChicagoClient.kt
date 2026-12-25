@@ -12,18 +12,44 @@ class ChicagoScope private constructor(
     val source: ArtSource,
     /** The museum's artwork types. */
     val types: List<Int>,
-    /** The search that stands for the featured set; the museum's best-known works ("boosted") when it is null. */
-    val featuredSearch: String?,
+    val featured: ChicagoFeatured,
 ) {
     companion object {
         private const val PAINTING = 1
         private const val PHOTOGRAPH = 2
+        private const val DRAWING_OR_WATERCOLOUR = 14
+        private const val PRINT = 18
 
-        val Paintings = ChicagoScope(ArtSource.Chicago, listOf(PAINTING), featuredSearch = null)
+        val Paintings = ChicagoScope(ArtSource.Chicago, listOf(PAINTING), ChicagoFeatured.Boosted)
 
         /** Only five photographs are boosted, so the featured set is a search. */
-        val Photographs = ChicagoScope(ArtSource.ChicagoPhotographs, listOf(PHOTOGRAPH), featuredSearch = "landscape")
+        val Photographs =
+            ChicagoScope(ArtSource.ChicagoPhotographs, listOf(PHOTOGRAPH), ChicagoFeatured.Search("landscape"))
+
+        /** Only 20 are boosted, and most of what a search for landscapes finds is brown pen sketches. */
+        val Drawings = ChicagoScope(
+            source = ArtSource.ChicagoDrawings,
+            types = listOf(DRAWING_OR_WATERCOLOUR, PRINT),
+            featured = ChicagoFeatured.Works(
+                // Watercolours by Homer, Sargent and others in turn with Hiroshige's and Hokusai's prints.
+                "16776,25613,38666,10926,145823,18416,14792,11054,16815,11050,16834,10936,16821,10932," +
+                    "189152,18278,16800,19040,16785,4371,14837,4368,16791,4374,183043,4378,181521,18307," +
+                    "186417,25242,187065,11311,53231,159071,31615,57987,43678,16812,16837",
+            ),
+        )
     }
+}
+
+/** What a [ChicagoScope] shows before any search. */
+sealed interface ChicagoFeatured {
+    /** The museum's best-known works, which it calls boosted. */
+    data object Boosted : ChicagoFeatured
+
+    /** What matches [words]. */
+    class Search(val words: String) : ChicagoFeatured
+
+    /** The works numbered [ids], divided by commas, in that order. */
+    class Works(val ids: String) : ChicagoFeatured
 }
 
 /**
@@ -36,11 +62,19 @@ class ChicagoScope private constructor(
 class ChicagoClient(private val http: HttpClient, private val scope: ChicagoScope = ChicagoScope.Paintings) :
     PagedCollection(scope.source) {
     override suspend fun load(query: String, batch: Int): ArtPage {
-        val words = query.ifEmpty { scope.featuredSearch }
-        val size = if (words == null) MAX_BATCH else PAGE_SIZE
+        val featured = scope.featured
+        return when {
+            query.isNotEmpty() -> search(batch, PAGE_SIZE) { matching(query) }
+            featured is ChicagoFeatured.Search -> search(batch, PAGE_SIZE) { matching(featured.words) }
+            featured is ChicagoFeatured.Works -> ArtPage(worksNumbered(featured.ids), hasMore = false)
+            else -> search(batch, MAX_BATCH) { parameter("query[bool][filter][2][term][is_boosted]", true) }
+        }
+    }
+
+    private suspend fun search(batch: Int, size: Int, filter: HttpRequestBuilder.() -> Unit): ArtPage {
         val answer = http.getJson<ChicagoPageDto>("$API/artworks/search") {
             freeWorksOf(scope)
-            if (words == null) parameter("query[bool][filter][2][term][is_boosted]", true) else matching(words)
+            filter()
             parameter("fields", FIELDS)
             parameter("limit", size)
             parameter("page", batch + 1)
@@ -49,6 +83,17 @@ class ChicagoClient(private val http: HttpClient, private val scope: ChicagoScop
         // The API refuses to go past its first 1,000 results.
         val hasMore = batch + 1 < answer.pagination.totalPages && (batch + 2) * size <= MAX_RESULTS
         return ArtPage(works, hasMore)
+    }
+
+    /** The API answers in an order of its own, so they are put back into the one of [ids]. */
+    private suspend fun worksNumbered(ids: String): List<Artwork> {
+        val answer = http.getJson<ChicagoPageDto>("$API/artworks") {
+            parameter("ids", ids)
+            parameter("fields", FIELDS)
+            parameter("limit", MAX_BATCH)
+        }
+        val works = answer.data.mapNotNull { it.toArtworkOrNull(scope.source) }.associateBy { it.id }
+        return ids.split(',').mapNotNull { works[it] }
     }
 
     private companion object {

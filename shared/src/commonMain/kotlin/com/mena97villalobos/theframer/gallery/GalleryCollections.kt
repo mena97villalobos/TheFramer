@@ -24,6 +24,8 @@ private fun firstCollections(): List<ArtCollection> = listOfNotNull(
     RijksmuseumClient(galleryHttp),
     ChicagoClient(galleryHttp),
     NgaCollection(),
+    ClevelandClient(galleryHttp, ClevelandScope.Drawings),
+    ChicagoClient(galleryHttp, ChicagoScope.Drawings),
     MetClient(galleryHttp, MetScope.Photographs),
     ChicagoClient(galleryHttp, ChicagoScope.Photographs),
     NasaClient(galleryHttp),
