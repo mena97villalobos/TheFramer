@@ -4,6 +4,7 @@ import com.mena97villalobos.theframer.fit.catchingFailure
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,7 +38,10 @@ internal class ShareInbox(private val scope: CoroutineScope) {
         clear()
         mutableLatest.value = SharedPicture.Arriving
         job = scope.launch {
-            mutableLatest.value = catchingFailure { copy() }.fold(
+            val copied = catchingFailure { copy() }
+            // A copy that fails after it was given up throws its own failure and not the cancellation.
+            ensureActive()
+            mutableLatest.value = copied.fold(
                 onSuccess = { SharedPicture.Arrived(it) },
                 onFailure = { failure ->
                     val reason = (failure as? PictureProblem)?.message
