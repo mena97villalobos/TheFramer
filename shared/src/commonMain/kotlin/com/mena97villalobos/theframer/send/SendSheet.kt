@@ -14,11 +14,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import com.mena97villalobos.designsystem.button.ButtonPair
 import com.mena97villalobos.designsystem.button.OutlineButton
 import com.mena97villalobos.designsystem.button.SolidButton
@@ -42,8 +45,9 @@ import com.mena97villalobos.theframer.tv.TvLink
 import com.mena97villalobos.theframer.tv.TvStep
 import com.mena97villalobos.theframer.tv.rememberLocalNetworkAccess
 
-/** The share of a landscape sheet its picture takes, so that the text and buttons beside it stay in view. */
-private const val LANDSCAPE_PICTURE_SHARE = 0.42f
+/** The share of the sheet's width its picture takes: the large one is on the screen behind it already. */
+private const val PICTURE_SHARE = 0.42f
+private const val TITLE_LINES = 3
 
 /** Follows the app's send over whatever screen is open. [onFindTv] opens the TV screen. */
 @Composable
@@ -79,9 +83,15 @@ private fun OpenSendSheet(current: SendProgress, controller: SendController, tv:
     BottomSheet(onDismiss = controller::close, paneTitle = "Send to TV", wrapContent = true, scrollable = true) {
         if (landscape) {
             Row(horizontalArrangement = Arrangement.spacedBy(DesignSpace.s24)) {
-                SentPicture(current, Modifier.weight(LANDSCAPE_PICTURE_SHARE))
                 Column(
-                    modifier = Modifier.weight(1f - LANDSCAPE_PICTURE_SHARE),
+                    modifier = Modifier.weight(PICTURE_SHARE),
+                    verticalArrangement = Arrangement.spacedBy(DesignSpace.s8),
+                ) {
+                    SentPicture(current)
+                    SentTitle(current)
+                }
+                Column(
+                    modifier = Modifier.weight(1f - PICTURE_SHARE),
                     verticalArrangement = Arrangement.spacedBy(DesignSpace.s12),
                 ) {
                     SheetHeader(moment.title, controller::close, announced = true)
@@ -91,7 +101,13 @@ private fun OpenSendSheet(current: SendProgress, controller: SendController, tv:
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(DesignSpace.s16)) {
                 SheetHeader(moment.title, controller::close, announced = true)
-                SentPicture(current, Modifier.fillMaxWidth())
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(DesignSpace.s16),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SentPicture(current, Modifier.weight(PICTURE_SHARE))
+                    SentTitle(current, Modifier.weight(1f - PICTURE_SHARE))
+                }
                 MomentBody(current, moment, controller::cancel, act)
             }
         }
@@ -107,12 +123,24 @@ private fun mayReachTheTv(stage: SendStage): Boolean {
     return remember(stage, visits) { access.granted }
 }
 
+/** Without a word for a screen reader: the title beside it is read. */
 @Composable
 private fun SentPicture(current: SendProgress, modifier: Modifier = Modifier) {
     when (val preview = current.preview) {
-        is UncroppedPreview -> TvView(preview.url, current.title, modifier)
-        else -> Picture(preview, current.title, modifier.aspectRatio(PANEL_ASPECT))
+        is UncroppedPreview -> TvView(preview.url, contentDescription = null, modifier)
+        else -> Picture(preview, contentDescription = null, modifier.aspectRatio(PANEL_ASPECT))
     }
+}
+
+@Composable
+private fun SentTitle(current: SendProgress, modifier: Modifier = Modifier) {
+    BasicText(
+        text = current.title,
+        modifier = modifier,
+        style = sansStyle(DesignTypeScale.body, FontWeight.Medium),
+        overflow = TextOverflow.Ellipsis,
+        maxLines = TITLE_LINES,
+    )
 }
 
 /** The steps while the send is going on, the line that says what is happening, and what can be done about it. */
