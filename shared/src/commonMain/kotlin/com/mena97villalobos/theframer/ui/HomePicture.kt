@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.isSpecified
 import com.mena97villalobos.designsystem.button.ButtonPair
-import com.mena97villalobos.designsystem.button.GhostIconButton
 import com.mena97villalobos.designsystem.button.OutlineButton
 import com.mena97villalobos.designsystem.button.SolidButton
 import com.mena97villalobos.designsystem.button.TextActionButton
@@ -49,10 +48,10 @@ import com.mena97villalobos.theframer.core.localEpochDay
 import com.mena97villalobos.theframer.gallery.Artwork
 import com.mena97villalobos.theframer.gallery.byline
 import com.mena97villalobos.theframer.gallery.shownTitle
-import com.mena97villalobos.theframer.kit.FramerIcons
 import com.mena97villalobos.theframer.kit.PANEL_ASPECT
 import com.mena97villalobos.theframer.kit.TvView
 import com.mena97villalobos.theframer.kit.TvViewState
+import com.mena97villalobos.theframer.kit.largeText
 import kotlin.math.roundToInt
 
 private const val TITLE_LINES = 2
@@ -130,7 +129,8 @@ internal fun DayPictureCard(
     }
     val text: @Composable () -> Unit = {
         Column(textModifier) {
-            DayCaption(shown, onShowAnother)
+            // On a phone on its side large text leaves no height for a second line and the buttons.
+            DayCaption(shown, titleLines = if (room.isSpecified && largeText) 1 else TITLE_LINES, onShowAnother)
             ButtonPair(
                 firstLabel = "Send to TV",
                 secondLabel = "Adjust",
@@ -179,15 +179,10 @@ internal fun pictureWidth(pane: Int, height: Int): Int =
     (height * PANEL_ASPECT).roundToInt().coerceIn(pane / SMALLEST_PICTURE, pane)
 
 @Composable
-private fun DayCaption(shown: ShownPicture, onShowAnother: () -> Unit) {
+private fun DayCaption(shown: ShownPicture, titleLines: Int, onShowAnother: () -> Unit) {
     val artwork = shown.artwork
     Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // The picture above already says it to a screen reader.
-            MonoLabel(shown.label, Modifier.weight(1f).clearAndSetSemantics {})
-            // The button is wider than its glyph; moved so that the glyph ends where the buttons below do.
-            GhostIconButton(FramerIcons.Shuffle, "Show another", onShowAnother, Modifier.offset(x = DesignSpace.s12))
-        }
+        LabelRow(shown.label, onShowAnother)
         Column(
             modifier = Modifier.semantics(mergeDescendants = true) {
                 heading()
@@ -201,9 +196,28 @@ private fun DayCaption(shown: ShownPicture, onShowAnother: () -> Unit) {
                 style = displayStyle(DesignTypeScale.title, FontWeight.Bold),
                 // Its own screen has all of it.
                 overflow = TextOverflow.Ellipsis,
-                maxLines = TITLE_LINES,
+                maxLines = titleLines,
             )
             SectionBlurb(artwork.byline)
+        }
+    }
+}
+
+/** [label] with the step to another picture at the end of its line, or under it when large text fills the line. */
+@Composable
+private fun LabelRow(label: String, onShowAnother: () -> Unit) {
+    // The picture above already says it to a screen reader.
+    val silent = Modifier.clearAndSetSemantics {}
+    if (largeText) {
+        Column {
+            MonoLabel(label, silent.padding(top = DesignSpace.s12))
+            // The button is wider than its words; moved so that they start where the lines around them do.
+            TextActionButton("Show another", onShowAnother, Modifier.offset(x = -DesignSpace.s8))
+        }
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MonoLabel(label, silent.weight(1f))
+            TextActionButton("Show another", onShowAnother, Modifier.offset(x = DesignSpace.s8))
         }
     }
 }
