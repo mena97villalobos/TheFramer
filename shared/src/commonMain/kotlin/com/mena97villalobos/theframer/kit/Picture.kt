@@ -69,7 +69,10 @@ internal fun Picture(
     }
 }
 
-/** A picture in the TV's shape with its [title] and [support] under it; the whole tile opens it. */
+/**
+ * A picture in the TV's shape with its [title] and [support] under it; the whole tile opens it. The title keeps the
+ * room of [titleLines] lines even when it is short, so that tiles side by side are of one height.
+ */
 @Composable
 internal fun ArtTile(
     title: String,
@@ -77,10 +80,10 @@ internal fun ArtTile(
     model: Any?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    titleLines: Int = 2,
     badge: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     val colors = LocalDesignColors.current
-    val titleLines = if (largeText) 2 else 1
     SectionCard(modifier = modifier, onClick = onClick, onClickLabel = "Open") {
         Column {
             Box {
@@ -92,8 +95,9 @@ internal fun ArtTile(
                 BasicText(
                     text = title,
                     style = sansStyle(DesignTypeScale.body, FontWeight.Medium),
-                    maxLines = titleLines,
                     overflow = TextOverflow.Ellipsis,
+                    minLines = titleLines,
+                    maxLines = titleLines,
                 )
                 BasicText(
                     text = support,

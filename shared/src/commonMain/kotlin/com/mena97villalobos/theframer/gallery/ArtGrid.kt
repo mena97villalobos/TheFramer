@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Density
@@ -82,5 +83,11 @@ internal fun ArtworkTile(artwork: Artwork, onOpen: (Artwork) -> Unit, modifier: 
         model = artwork.thumbnailUrl,
         onClick = { onOpen(artwork) },
         modifier = modifier,
+        titleLines = tileTitleLines,
     )
 }
+
+/** The lines of a tile's title. In a low window the second one would push the first row's last line off the screen. */
+internal val tileTitleLines: Int
+    @Composable @ReadOnlyComposable
+    get() = if (lowWindow && !largeText) 1 else 2

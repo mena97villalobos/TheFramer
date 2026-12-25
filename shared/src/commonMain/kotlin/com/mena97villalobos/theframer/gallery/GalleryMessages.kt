@@ -34,7 +34,8 @@ import com.mena97villalobos.theframer.kit.PANEL_ASPECT
 
 private const val TRY_AGAIN = "Try again"
 private const val OFFLINE = "No internet connection"
-private const val TITLE_BAR = 0.75f
+private const val TITLE_BAR = 0.9f
+private const val TITLE_REST_BAR = 0.6f
 private const val ARTIST_BAR = 0.5f
 
 /** What stands where the pictures would when there are none. */
@@ -126,6 +127,7 @@ internal fun LoadingTile() {
             Box(Modifier.fillMaxWidth().aspectRatio(PANEL_ASPECT).background(LocalDesignColors.current.NeutralFill))
             Column(Modifier.padding(horizontal = DesignSpace.s12, vertical = DesignSpace.s10)) {
                 LoadingLine(TITLE_BAR, sansStyle(DesignTypeScale.body, FontWeight.Medium))
+                if (tileTitleLines > 1) LoadingLine(TITLE_REST_BAR, sansStyle(DesignTypeScale.body, FontWeight.Medium))
                 LoadingLine(ARTIST_BAR, sansStyle(DesignTypeScale.footnote))
             }
         }
