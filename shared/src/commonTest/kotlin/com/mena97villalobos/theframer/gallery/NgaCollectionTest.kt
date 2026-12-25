@@ -29,7 +29,9 @@ class NgaCollectionTest {
     fun searchesByTitleOrArtistIgnoringCase() = runTest {
         assertEquals(listOf("4"), found("wheat FIELDS"))
         assertEquals(listOf("1"), found("monet"))
+        assertEquals(listOf("4"), found("van gogh wheat"))
         assertEquals(emptyList(), found("Rothko"))
+        assertEquals(emptyList(), found("?!"))
     }
 
     @Test
