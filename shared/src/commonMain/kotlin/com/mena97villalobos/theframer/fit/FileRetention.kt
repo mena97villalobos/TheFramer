@@ -6,6 +6,9 @@ internal const val EXPORTS_KEPT = 20
 /** How long a downloaded painting stays in the cache: 24 hours. */
 internal const val DOWNLOAD_MAX_AGE_MILLIS = 24L * 60 * 60 * 1000
 
+/** How old an unfinished export must be to count as abandoned: an hour, when writing one takes seconds. */
+internal const val PART_MAX_AGE_MILLIS = 60L * 60 * 1000
+
 /** A file's [name] and last-modified time, for the retention rules. */
 internal data class StoredFile(val name: String, val modifiedMillis: Long)
 

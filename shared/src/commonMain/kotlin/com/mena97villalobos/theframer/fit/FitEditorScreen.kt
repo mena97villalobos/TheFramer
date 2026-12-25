@@ -1,10 +1,19 @@
 package com.mena97villalobos.theframer.fit
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -14,39 +23,34 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ImageBitmap
+import com.mena97villalobos.designsystem.button.ButtonPair
+import com.mena97villalobos.designsystem.button.OutlineButton
+import com.mena97villalobos.designsystem.button.SolidButton
 import com.mena97villalobos.designsystem.component.EmptyState
 import com.mena97villalobos.designsystem.component.ScreenScaffold
 import com.mena97villalobos.designsystem.component.TopBar
 import com.mena97villalobos.designsystem.component.TopBarNavigation
+import com.mena97villalobos.designsystem.core.shimmer
 import com.mena97villalobos.designsystem.icons.DesignIcons
-import com.mena97villalobos.theframer.core.ArtworkCredit
-import com.mena97villalobos.theframer.core.ExportedImage
+import com.mena97villalobos.designsystem.theme.LocalDesignColors
+import com.mena97villalobos.designsystem.tokens.DesignSpace
+import com.mena97villalobos.theframer.core.FramePanel
 import com.mena97villalobos.theframer.core.ImageSource
-import com.mena97villalobos.theframer.kit.BusyMessage
+import com.mena97villalobos.theframer.kit.PANEL_ASPECT
+import com.mena97villalobos.theframer.kit.Picture
 import com.mena97villalobos.theframer.kit.Toasts
+import com.mena97villalobos.theframer.kit.screenGutter
 import com.mena97villalobos.theframer.send.SendRequest
 import kotlinx.coroutines.launch
 
-/** The largest share of the screen height the crop frame may take, so the buttons stay reachable in landscape. */
-private const val FRAME_MAX_HEIGHT_FRACTION = 0.6f
-
-private sealed interface LoadPhase {
-    data object Loading : LoadPhase
-
-    data class Failed(val message: String) : LoadPhase
-
-    class Ready(val image: LoadedImage) : LoadPhase
-}
-
 /**
- * Crop, pan and zoom [source] to the Frame's 16:9 panel and export a 3840 x 2160 JPEG. The crop, the export and
- * whether its result is showing survive rotation and, under a saveable state holder, navigation away and back.
+ * Choose which part of [source] the TV shows, then send it or save it to Photos. What the user did to the picture
+ * survives rotation and, under a saveable state holder, a trip to another screen. [thumbnail], a small copy of the
+ * picture when there is one, stands in while the full picture is on its way.
  */
 @Composable
 internal fun FitEditorScreen(
@@ -56,145 +60,186 @@ internal fun FitEditorScreen(
     onSend: (SendRequest) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    thumbnail: String? = null,
 ) {
-    val credit = (source as? ImageSource.Remote)?.credit
+    val editor = rememberSaveable(source, saver = FitEditor.saver(source)) { FitEditor(source) }
     var attempt by remember { mutableIntStateOf(0) }
-    var phase by remember(source) { mutableStateOf<LoadPhase>(LoadPhase.Loading) }
-    var savedCrop by rememberSaveable(source, stateSaver = CropStateSaver) { mutableStateOf<CropState?>(null) }
-    var exported by rememberSaveable(source, stateSaver = exportedImageSaver(credit)) {
-        mutableStateOf<ExportedImage?>(null)
-    }
-    LaunchedEffect(source, attempt) {
-        phase = LoadPhase.Loading
-        phase = catchingFailure { loadImage(source) }.fold(
-            onSuccess = { LoadPhase.Ready(it) },
-            onFailure = { LoadPhase.Failed(it.message ?: "Something went wrong while opening it.") },
-        )
-    }
-    ScreenScaffold(
-        modifier = modifier,
-        topBar = { TopBar(title = "Fit to Frame", navigation = TopBarNavigation(DesignIcons.Back, "Back", onBack)) },
-    ) {
-        when (val current = phase) {
-            LoadPhase.Loading -> BusyMessage(text = "Opening the picture", modifier = Modifier.fillMaxSize())
-
-            is LoadPhase.Failed -> Box(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                EmptyState(
-                    title = "Could not open this picture",
-                    body = current.message,
-                    primaryLabel = "Try again",
-                    onPrimary = { attempt++ },
-                    secondaryLabel = "Go back",
-                    onSecondary = onBack,
-                )
-            }
-
-            is LoadPhase.Ready -> FitWorkspace(
-                image = current.image,
-                credit = credit,
-                crop = { savedCrop },
-                onCropChange = { savedCrop = it },
-                exported = exported,
-                onExportChange = {
-                    exported = it
-                    exports.refresh()
+    LaunchedEffect(editor, attempt) { editor.open() }
+    BoxWithConstraints(modifier) {
+        val wide = maxWidth > maxHeight
+        val image = (editor.opening as? Opening.Done)?.image
+        var isSaving by remember { mutableStateOf(false) }
+        val actions = @Composable {
+            EditorActions(
+                enabled = image != null && !isSaving,
+                isSaving = isSaving,
+                onSend = { image?.let { onSend(editor.sendRequest(it, exports)) } },
+                onSave = {
+                    isSaving = true
+                    image?.let { editor.saveToPhotos(it, exports, toasts, onEnd = { isSaving = false }) }
                 },
-                onSendToTv = { file ->
-                    val title = credit?.title ?: "Your photo"
-                    onSend(SendRequest(title, preview = "file://${file.path}") { file })
-                },
-                modifier = Modifier.fillMaxSize(),
             )
+        }
+        ScreenScaffold(
+            topBar = { TopBar(title = "Adjust", navigation = TopBarNavigation(DesignIcons.Back, "Back", onBack)) },
+            bottomBar = if (wide || editor.opening is Opening.Failed) {
+                null
+            } else {
+                { actions() }
+            },
+        ) {
+            when (val opening = editor.opening) {
+                is Opening.Running -> EditorPanes(
+                    wide = wide,
+                    stage = { slot -> OpeningStage(thumbnail, slot) },
+                    tools = { OpeningTools(source, opening.share) },
+                    actions = actions,
+                )
+
+                is Opening.Failed -> OpeningFailed(opening.reason, onRetry = { attempt++ }, onBack = onBack)
+
+                is Opening.Done -> OpenEditor(editor, opening.image, wide, enabled = !isSaving, actions = actions)
+            }
         }
     }
 }
 
-/**
- * The editor and, once [exported] is set, its result, for one opened picture. [crop] is null until the picture is
- * first moved, which means the centred cover crop.
- */
+/** The crop frame and its tools, for a picture that is open. */
 @Composable
-private fun FitWorkspace(
+private fun OpenEditor(
+    editor: FitEditor,
     image: LoadedImage,
-    credit: ArtworkCredit?,
-    crop: () -> CropState?,
-    onCropChange: (CropState) -> Unit,
-    exported: ExportedImage?,
-    onExportChange: (ExportedImage?) -> Unit,
-    onSendToTv: (ExportedImage) -> Unit,
-    modifier: Modifier = Modifier,
+    wide: Boolean,
+    enabled: Boolean,
+    actions: @Composable () -> Unit,
 ) {
-    val geometry = remember(image) { CropGeometry(image.width, image.height) }
-    val currentCrop = { crop()?.let(geometry::clamp) ?: geometry.initial() }
-    var export by remember(image) { mutableStateOf<ExportPhase>(ExportPhase.Idle) }
-    var save by remember(exported) { mutableStateOf<SavePhase>(SavePhase.Idle) }
-    var preview by remember(exported) { mutableStateOf<ImageBitmap?>(null) }
-    val currentOnExportChange by rememberUpdatedState(onExportChange)
     val scope = rememberCoroutineScope()
-    LaunchedEffect(exported) {
-        val file = exported ?: return@LaunchedEffect
-        catchingFailure { loadExportPreview(file) }
-            .onSuccess { preview = it }
-            .onFailure {
-                export = ExportPhase.Failed("The last export is gone; export it again.")
-                currentOnExportChange(null)
-            }
-    }
+    val slides = remember { MutableInteractionSource() }
+    val isSliding by slides.collectIsDraggedAsState()
+    val crop = { editor.cropOf(image) }
+    EditorPanes(
+        wide = wide,
+        stage = { slot ->
+            CropStage(
+                image = image,
+                crop = crop,
+                onCropChange = { editor.crop = it },
+                onReset = { editor.crop = null },
+                enabled = enabled,
+                showRest = isSliding,
+                modifier = slot,
+            )
+        },
+        tools = {
+            CropTools(
+                geometry = image.geometry,
+                state = crop(),
+                onCropChange = { editor.crop = it },
+                onRotate = { scope.launch { editor.turnRight() } },
+                onReset = { editor.crop = null },
+                enabled = enabled,
+                canReset = editor.crop != null,
+                note = if (image.geometry.isSoft(crop())) CropNote.Soft else CropNote.None,
+                slides = slides,
+            )
+        },
+        actions = actions,
+    )
+}
 
-    BoxWithConstraints(modifier = modifier) {
-        val frameMaxHeight = maxHeight * FRAME_MAX_HEIGHT_FRACTION
-        Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            val shown = preview
-            when {
-                exported != null && shown == null -> BusyMessage(
-                    text = "Opening the export",
-                    modifier = Modifier.fillMaxWidth(),
-                )
+@Composable
+private fun EditorActions(enabled: Boolean, isSaving: Boolean, onSend: () -> Unit, onSave: () -> Unit) {
+    ButtonPair(
+        firstLabel = "Send to TV",
+        secondLabel = "Save to Photos",
+        first = { label, slot -> SolidButton(label, onSend, slot, enabled = enabled) },
+        second = { label, slot ->
+            // The pair measures the longer label, so the buttons stay where they are while this one says Saving.
+            OutlineButton(
+                text = if (isSaving) "Saving" else label,
+                onClick = onSave,
+                modifier = slot,
+                enabled = enabled,
+                contentPadX = DesignSpace.s12,
+            )
+        },
+        modifier = Modifier.padding(horizontal = screenGutter, vertical = DesignSpace.s12),
+    )
+}
 
-                exported != null && shown != null -> ExportResult(
-                    exported = exported,
-                    preview = shown,
-                    frameMaxHeight = frameMaxHeight,
-                    save = save,
-                    onSendToTv = { onSendToTv(exported) },
-                    onSave = {
-                        save = SavePhase.Saving
-                        scope.launch {
-                            save = catchingFailure { saveToPhotos(exported) }.fold(
-                                onSuccess = { SavePhase.Saved },
-                                onFailure = { SavePhase.Failed(it.message ?: "Photos did not accept the picture.") },
-                            )
-                        }
-                    },
-                    onAdjust = { onExportChange(null) },
-                )
-
-                else -> CropEditor(
-                    image = image,
-                    geometry = geometry,
-                    frameMaxHeight = frameMaxHeight,
-                    crop = currentCrop,
-                    onCropChange = onCropChange,
-                    credit = credit,
-                    export = export,
-                    onExport = {
-                        val rect = geometry.cropRect(currentCrop())
-                        export = ExportPhase.Running
-                        scope.launch {
-                            catchingFailure { exportCrop(image, rect, credit) }.fold(
-                                onSuccess = {
-                                    export = ExportPhase.Idle
-                                    currentOnExportChange(it)
-                                },
-                                onFailure = { export = ExportPhase.Failed(it.message ?: "The export did not finish.") },
-                            )
-                        }
-                    },
-                )
-            }
+/** The frame while the picture is on its way: the small copy, or a quiet place for it. */
+@Composable
+private fun OpeningStage(thumbnail: String?, modifier: Modifier = Modifier) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        val frame = Modifier.aspectRatio(PANEL_ASPECT)
+        if (thumbnail == null) {
+            Box(frame.shimmer().fillMaxSize().background(LocalDesignColors.current.NeutralFill))
+        } else {
+            Picture(thumbnail, contentDescription = null, frame)
         }
+    }
+}
+
+/** The tools before there is a picture: in their places, with how far the picture is over them. */
+@Composable
+private fun OpeningTools(source: ImageSource, share: Float?) {
+    val nothing = remember { CropGeometry(FramePanel.WIDTH, FramePanel.HEIGHT) }
+    CropTools(
+        geometry = nothing,
+        state = nothing.initial(),
+        onCropChange = {},
+        onRotate = {},
+        onReset = {},
+        enabled = false,
+        canReset = false,
+        note = CropNote.Opening(
+            caption = if (source is ImageSource.Remote) "Getting the full picture" else "Opening the photo",
+            share = share,
+        ),
+        slides = remember { MutableInteractionSource() },
+    )
+}
+
+@Composable
+private fun OpeningFailed(reason: String, onRetry: () -> Unit, onBack: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+            .padding(horizontal = screenGutter, vertical = DesignSpace.s16),
+    ) {
+        EmptyState(
+            title = "Could not open this picture",
+            body = reason,
+            primaryLabel = "Try again",
+            onPrimary = onRetry,
+            secondaryLabel = "Go back",
+            onSecondary = onBack,
+        )
+    }
+}
+
+/** Where the crop of [image] is: where the user moved it, or the default. */
+private fun FitEditor.cropOf(image: LoadedImage): CropState =
+    crop?.let(image.geometry::clamp) ?: image.geometry.initial()
+
+/** Sends the crop as it is now. The request holds on to the file's address only, not to the open picture. */
+private fun FitEditor.sendRequest(image: LoadedImage, exports: ExportLibrary): SendRequest {
+    val rect = image.geometry.cropRect(cropOf(image))
+    val original = image.original
+    val title = original.source.credit?.title ?: "Your photo"
+    return SendRequest(title, preview = image.cropPreview(rect)) {
+        exportCrop(original, rect).also { exports.refresh() }
+    }
+}
+
+/** Saves the crop as it is now, also when the editor is closed meanwhile; the toast says how it went. */
+private fun FitEditor.saveToPhotos(image: LoadedImage, exports: ExportLibrary, toasts: Toasts, onEnd: () -> Unit) {
+    val rect = image.geometry.cropRect(cropOf(image))
+    val original = image.original
+    exports.keepGoing {
+        catchingFailure { saveToPhotos(exportCrop(original, rect)) }
+            .onSuccess { toasts.show("Saved to Photos") }
+            .onFailure { toasts.show(it.message ?: "Photos did not accept the picture. Try again.") }
+        onEnd()
     }
 }

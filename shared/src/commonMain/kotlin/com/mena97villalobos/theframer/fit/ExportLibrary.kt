@@ -37,6 +37,14 @@ class ExportLibrary internal constructor(private val files: ExportFiles, private
         scope.launch { reload() }
     }
 
+    /** Runs [work], which exports a picture, to its end even when its screen is gone, then reads the folder again. */
+    fun keepGoing(work: suspend () -> Unit) {
+        scope.launch {
+            work()
+            reload()
+        }
+    }
+
     /** Deletes [export] from the phone. */
     fun delete(export: ExportedImage) {
         scope.launch {

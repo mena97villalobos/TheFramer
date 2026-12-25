@@ -99,6 +99,24 @@ class ExifOrientationTest {
     }
 
     @Test
+    fun turningRightIsTheSameBeforeAndAfterTheExifTurn() {
+        val raw = rawGrid(7, 5)
+        ExifOrientation.entries.forEach { orientation ->
+            val upright = orient(raw, orientation)
+            val turned = orient(raw, orientation.turnedRight())
+            assertEquals(upright.height, turned.width, "$orientation")
+            assertEquals(upright.width, turned.height, "$orientation")
+            for (y in 0 until upright.height) {
+                for (x in 0 until upright.width) {
+                    // A quarter to the right takes the top row to the right-hand column.
+                    assertEquals(upright[x, y], turned[upright.height - 1 - y, x], "$orientation $x,$y")
+                }
+            }
+            assertEquals(orientation, orientation.turnedRight().turnedRight().turnedRight().turnedRight())
+        }
+    }
+
+    @Test
     fun rawRectStaysInsideTheRawImage() {
         val rawWidth = 4032
         val rawHeight = 3024
