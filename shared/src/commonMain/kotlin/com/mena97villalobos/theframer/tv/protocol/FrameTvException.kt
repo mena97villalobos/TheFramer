@@ -26,13 +26,22 @@ internal sealed class FrameTvException(message: String) : Exception(message) {
     /** No reply to [request] in time; 4.x and later TVs stay silent for requests they do not know. */
     class NoReply(val request: String) : FrameTvException("The TV did not answer $request")
 
-    /** An `error` event for one of our requests, with the TV's string `error_code`. */
+    /**
+     * An `error` event for one of our requests, with the TV's string `error_code`. What the codes mean comes from the
+     * samsungtvws projects.
+     */
     class TvError(val request: String, val code: String) : FrameTvException("The TV refused $request (code $code)") {
         /** The TV does not have the picture that was asked for. */
         val meansMissing: Boolean get() = code.trim() == "-4"
 
         /** The TV has no time for the request just now. */
         val meansBusy: Boolean get() = code.trim() == "-10"
+
+        /** There is no room for the picture: -11 is My Photos, -14 the whole TV. */
+        val meansFull: Boolean get() = code.trim().let { it == "-11" || it == "-14" }
+
+        /** Nobody accepted the terms of art mode on the TV yet. */
+        val meansTermsNotAccepted: Boolean get() = code.trim() == "-2"
     }
 
     /** Every byte of the picture was sent, but the TV neither confirmed it nor lists it. */
@@ -49,17 +58,4 @@ internal sealed class FrameTvException(message: String) : Exception(message) {
 
     /** The upload socket failed while sending the picture. */
     class TransferFailed : FrameTvException("Sending the picture to the TV failed")
-}
-
-/** Plain-language meaning of a TV `error_code`, from the codes reported by the samsungtvws projects. */
-internal fun describeTvErrorCode(code: String): String = when (code.trim()) {
-    "-1" -> "the TV reported a general failure"
-    "-2" -> "the TV refused permission (art terms not accepted?)"
-    "-4" -> "the TV could not find that picture"
-    "-6", "-7" -> "the TV did not accept the request's parameters"
-    "-9" -> "this TV does not support that request"
-    "-10" -> "the TV is busy, try again in a moment"
-    "-11" -> "the TV's My Photos storage is full"
-    "-14" -> "the TV's storage is full"
-    else -> "the TV reported error $code"
 }

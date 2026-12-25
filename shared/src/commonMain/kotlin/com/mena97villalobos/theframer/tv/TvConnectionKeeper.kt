@@ -71,13 +71,13 @@ internal class TvConnectionKeeper(
         permit: ConnectPermit,
         work: suspend (TvConnection) -> T,
     ): Result<T> {
-        val result = attempt { work(connection) }
+        val result = connection.perform(work)
         val error = result.exceptionOrNull()
         return if (error == null || !connection.isGone(error)) {
             result
         } else {
             reopen(connection, permit).fold(
-                onSuccess = { again -> attempt { work(again) } },
+                onSuccess = { again -> again.perform(work) },
                 onFailure = { Result.failure(it) },
             )
         }
@@ -153,6 +153,10 @@ private suspend fun TvConnection.isGone(error: Throwable): Boolean = when (error
     is FrameTvException.NoReply, is FrameTvException.TransferFailed -> !session.isAnswering()
     else -> false
 }
+
+/** Does [work] over this connection. The log is the only place that keeps why it failed in the TV's own words. */
+private suspend fun <T> TvConnection.perform(work: suspend (TvConnection) -> T): Result<T> =
+    attempt { work(this) }.onFailure { logTvFailure("Asking the TV failed", it) }
 
 /**
  * What came of [work]. A cancellation passes on when it is the caller's. Ktor ends broken connections with one of its

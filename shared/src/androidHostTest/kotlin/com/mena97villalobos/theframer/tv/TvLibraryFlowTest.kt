@@ -314,10 +314,11 @@ class TvLibraryFlowTest {
         connect()
         controller.batch.loadExports()
         controller.batch.state.await { it.exports.size == 1 }
-        repeat(2) {
+        listOf("Sent 1 picture", "It was on the TV already").forEach { said ->
             controller.batch.toggle("/one.jpg")
             controller.batch.sendSelected()
-            controller.batch.state.await { state -> state.progress == null && state.notice != null }
+            val done = controller.batch.state.await { state -> state.progress == null && state.notice != null }
+            assertEquals(TvNotice(said, NoticeTone.Done), done.notice)
         }
         assertEquals(1, tv.uploads.size)
     }
@@ -350,7 +351,7 @@ class TvLibraryFlowTest {
         controller.batch.sendSelected()
         val done = controller.batch.state.await { it.progress == null && it.notice != null }
         assertEquals(
-            TvNotice("Sent 1 picture. 1 did not go into the slideshow.", NoticeTone.Unsure),
+            TvNotice("Sent 1 picture. 1 did not go into My picks.", NoticeTone.Unsure),
             done.notice,
         )
     }
@@ -366,7 +367,9 @@ class TvLibraryFlowTest {
         controller.batch.sendSelected()
         val done = controller.batch.state.await { it.progress == null && it.notice != null }
         assertEquals(NoticeTone.Failed, done.notice?.tone)
-        assertTrue("storage is full" in done.notice!!.message, done.notice.message)
+        // About all that are left, not about "this one".
+        val said = "Nothing was sent. The TV is full. Delete some pictures there, then send the rest."
+        assertEquals(said, done.notice?.message)
         assertEquals(setOf("/one.jpg"), done.selected)
     }
 
