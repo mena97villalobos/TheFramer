@@ -110,6 +110,50 @@ class ClevelandClientTest {
     }
 
     @Test
+    fun drawingsAndPrintsAreTwoRequestsShownInTurn() = runTest {
+        val source = FakeSource { request ->
+            val type = request.url.parameters["type"]
+            json(answer(record("$type 1"), record("$type 2"), total = if (type == "Print") 21 else 2))
+        }
+
+        val page = ClevelandClient(source.http, ClevelandScope.Drawings).pageOf("snow")
+
+        assertEquals(listOf("Print 1", "Drawing 1", "Print 2", "Drawing 2"), page.artworks.map { it.id })
+        assertEquals(ArtSource.ClevelandDrawings, page.artworks.first().source)
+    }
+
+    @Test
+    fun oneTypeThatFailsLeavesTheOther() = runTest {
+        val source = FakeSource { request ->
+            val broken = request.url.parameters["type"] == "Print"
+            if (broken) json("", HttpStatusCode.BadGateway) else json(answer(record("a")))
+        }
+
+        assertEquals(listOf("a"), ClevelandClient(source.http, ClevelandScope.Drawings).works("snow").map { it.id })
+    }
+
+    @Test
+    fun featuredDrawingsAreTheOnesThatFillTheTv() = runTest {
+        val source = FakeSource { request ->
+            val name = "${request.url.parameters["type"]} ${request.url.parameters["q"]}"
+            val records = listOf(
+                record("$name fits"),
+                record("$name tall", width = 2300, height = 3400),
+                record("$name long", width = 3400, height = 1500),
+                record("$name small", width = 2500, height = 1600),
+            )
+            json(answer(*records.toTypedArray()))
+        }
+        val client = ClevelandClient(source.http, ClevelandScope.Drawings)
+
+        assertEquals(
+            listOf("Print hokusai fits", "Print hiroshige fits", "Drawing watercolor fits"),
+            client.works().map { it.id },
+        )
+        assertEquals(8, client.works("snow").size)
+    }
+
+    @Test
     fun aServerThatIsDownIsAFailure() = runTest {
         assertEquals(GalleryError.Server, ClevelandClient(FakeSource("", HttpStatusCode.BadGateway).http).failure("x"))
     }

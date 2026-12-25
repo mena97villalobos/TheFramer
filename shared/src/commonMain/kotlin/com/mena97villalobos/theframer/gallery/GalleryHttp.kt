@@ -3,6 +3,8 @@ package com.mena97villalobos.theframer.gallery
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.network.sockets.SocketTimeoutException
+import io.ktor.client.plugins.HttpRequestRetry
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.api.createClientPlugin
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -28,7 +30,11 @@ private const val REQUEST_TIMEOUT_MS = 15_000L
 private const val CONNECT_TIMEOUT_MS = 8_000L
 
 /** How long a picture's download may stand still. A whole one has no limit: some originals are tens of megabytes. */
-private const val STALLED_DOWNLOAD_MS = 30_000L
+private const val STALLED_DOWNLOAD_MS = 20_000L
+
+/** Tries after the first, with a pause before each. */
+private const val DOWNLOAD_RETRIES = 2
+private const val RETRY_PAUSE_MS = 1_000L
 
 /**
  * The User-Agent of gallery requests, image downloads included, wherever [galleryUserAgentFor] does not say otherwise:
@@ -59,16 +65,8 @@ private val sharedEngine by lazy { createGalleryEngine() }
 /** What the sources' data is asked with, for the whole process. */
 internal val galleryHttp: HttpClient by lazy { HttpClient(sharedEngine) { configureGalleryClient() } }
 
-/** What pictures are loaded with, for the whole process: no limit on a download that keeps coming. */
-internal val galleryImageHttp: HttpClient by lazy {
-    HttpClient(sharedEngine) {
-        install(GalleryUserAgent)
-        install(HttpTimeout) {
-            connectTimeoutMillis = CONNECT_TIMEOUT_MS
-            socketTimeoutMillis = STALLED_DOWNLOAD_MS
-        }
-    }
-}
+/** What pictures are loaded with, for the whole process. */
+internal val galleryImageHttp: HttpClient by lazy { HttpClient(sharedEngine) { configureImageClient() } }
 
 /** Reads what the sources send: fields nobody asked for are ignored, and a null becomes the field's default. */
 internal val galleryJson = Json {
@@ -82,6 +80,24 @@ internal fun HttpClientConfig<*>.configureGalleryClient() {
     install(HttpTimeout) {
         requestTimeoutMillis = REQUEST_TIMEOUT_MS
         connectTimeoutMillis = CONNECT_TIMEOUT_MS
+    }
+}
+
+/**
+ * For pictures: no limit on a download that keeps coming, and another try when the server is silent or fails. Some
+ * image servers draw a size nobody asked for lately first: Wellcome's takes up to a minute, and answers at once the
+ * next time (seen on 2026-12-25).
+ */
+internal fun HttpClientConfig<*>.configureImageClient() {
+    install(GalleryUserAgent)
+    install(HttpRequestRetry) {
+        retryOnServerErrors(DOWNLOAD_RETRIES)
+        retryOnExceptionIf(DOWNLOAD_RETRIES) { _, cause -> cause is SocketTimeoutException }
+        constantDelay(RETRY_PAUSE_MS, randomizationMs = 0)
+    }
+    install(HttpTimeout) {
+        connectTimeoutMillis = CONNECT_TIMEOUT_MS
+        socketTimeoutMillis = STALLED_DOWNLOAD_MS
     }
 }
 

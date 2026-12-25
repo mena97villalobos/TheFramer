@@ -22,7 +22,7 @@ enum class GalleryKind(
     Paintings("Paintings", "Famous paintings"),
     Drawings("Drawings", "Drawings and prints"),
     Photographs("Photos", "Photographs"),
-    Space("Space", "Space and Earth from above"),
+    Space("Space", "Space and Earth"),
     Maps("Maps", "Maps and panoramas"),
 }
 
@@ -56,12 +56,14 @@ enum class ArtSource(
     ClevelandDrawings("Cleveland", "The Cleveland Museum of Art, Open Access", CC0, GalleryKind.Drawings),
     NgaDrawings("NGA", "National Gallery of Art, Washington", CC0, GalleryKind.Drawings),
     ChicagoDrawings("Chicago", "Art Institute of Chicago", CC0, GalleryKind.Drawings),
+    RijksmuseumPrints("Rijksmuseum", "Rijksmuseum, Amsterdam", PUBLIC_DOMAIN_MARK, GalleryKind.Drawings),
     Wellcome("Wellcome", "Wellcome Collection", PUBLIC_DOMAIN_MARK, GalleryKind.Drawings),
 
     CommonsPhotographs("Commons", "Wikimedia Commons", PUBLIC_DOMAIN, GalleryKind.Photographs),
     LocPhotographs("Congress", "Library of Congress", LIBRARY_OF_CONGRESS_STATEMENT, GalleryKind.Photographs),
     MetPhotographs("The Met", "The Metropolitan Museum of Art, Open Access", CC0, GalleryKind.Photographs),
     ChicagoPhotographs("Chicago", "Art Institute of Chicago", CC0, GalleryKind.Photographs),
+    ClevelandPhotographs("Cleveland", "The Cleveland Museum of Art, Open Access", CC0, GalleryKind.Photographs),
 
     /** The credit each picture asks for is its artist line. */
     Eso("ESO", "European Southern Observatory", CC_BY_4, GalleryKind.Space),

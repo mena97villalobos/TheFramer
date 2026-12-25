@@ -5,13 +5,15 @@ import io.ktor.client.request.parameter
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** Which works of the Cleveland Museum of Art a [ClevelandClient] reads. */
+/** Which works of the Cleveland Museum of Art a [ClevelandClient] reads, and which of them it shows first. */
 class ClevelandScope private constructor(
     val source: ArtSource,
     /** The museum's artwork types; the API takes one a request. */
     val types: List<String>,
     /** The requests that bring the featured set, by their own parameters. */
     val featured: List<Map<String, String>>,
+    /** Whether the featured set keeps to pictures that fill the TV with little lost. */
+    val featuresTheTvsShape: Boolean = false,
 ) {
     companion object {
         /** The museum's highlights: 63 paintings on 2026-12-25. */
@@ -19,6 +21,26 @@ class ClevelandScope private constructor(
             source = ArtSource.Cleveland,
             types = listOf("Painting"),
             featured = listOf(mapOf("type" to "Painting", "highlight" to "1")),
+        )
+
+        /** Its highlights are few here and many of them portraits, so three searches stand in. */
+        val Drawings = ClevelandScope(
+            source = ArtSource.ClevelandDrawings,
+            types = listOf("Print", "Drawing"),
+            featured = listOf(
+                mapOf("type" to "Print", "q" to "hokusai"),
+                mapOf("type" to "Print", "q" to "hiroshige"),
+                mapOf("type" to "Drawing", "q" to "watercolor"),
+            ),
+            featuresTheTvsShape = true,
+        )
+
+        /** Only four are highlights, so a search stands in. */
+        val Photographs = ClevelandScope(
+            source = ArtSource.ClevelandPhotographs,
+            types = listOf("Photograph"),
+            featured = listOf(mapOf("type" to "Photograph", "q" to "landscape")),
+            featuresTheTvsShape = true,
         )
     }
 }
@@ -30,12 +52,15 @@ class ClevelandScope private constructor(
 class ClevelandClient(private val http: HttpClient, private val scope: ClevelandScope = ClevelandScope.Paintings) :
     PagedCollection(scope.source) {
     override suspend fun load(query: String, batch: Int): ArtPage {
-        val pages = if (query.isEmpty()) {
-            askAll(scope.featured.map { parameters -> suspend { fetch(parameters, MAX_BATCH, batch) } })
-        } else {
-            askAll(scope.types.map { type -> suspend { fetch(mapOf("type" to type, "q" to query), PAGE_SIZE, batch) } })
-        }
-        return ArtPage(interleave(pages.map { it.artworks }).wideFirst(), hasMore = pages.any { it.hasMore })
+        val requests = if (query.isEmpty()) scope.featured else scope.types.map { mapOf("type" to it, "q" to query) }
+        val size = if (query.isEmpty()) MAX_BATCH else PAGE_SIZE
+        val answers = askAll(requests.map { parameters -> suspend { fetch(parameters, size, batch) } })
+        val works = interleave(answers.map { it.artworks }).wideFirst()
+        val onlyTvShaped = query.isEmpty() && scope.featuresTheTvsShape
+        return ArtPage(
+            artworks = if (onlyTvShaped) works.filter { it.hasTheTvsShape() } else works,
+            hasMore = answers.any { it.hasMore },
+        )
     }
 
     private suspend fun fetch(parameters: Map<String, String>, size: Int, batch: Int): ArtPage {
@@ -59,6 +84,13 @@ class ClevelandClient(private val http: HttpClient, private val scope: Cleveland
             "id,accession_number,title,creation_date,technique,measurements,url,share_license_status,creators,images"
     }
 }
+
+private const val TV_SHAPE_FROM = 1.3
+private const val TV_SHAPE_TO = 1.95
+private const val TV_SHAPE_MIN_WIDTH = 3000
+
+private fun Artwork.hasTheTvsShape(): Boolean =
+    width >= TV_SHAPE_MIN_WIDTH && width.toDouble() / height in TV_SHAPE_FROM..TV_SHAPE_TO
 
 /** The artwork the record describes, or null when its image is missing or not free to use. */
 internal fun ClevelandArtworkDto.toArtworkOrNull(source: ArtSource): Artwork? {

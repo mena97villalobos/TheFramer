@@ -33,20 +33,20 @@ private fun met(numbers: List<Int>, total: Int = numbers.size, answer: (Int) -> 
 class MetClientTest {
     @Test
     fun mapsAnObjectToAnArtwork() = runTest {
-        val artwork = MetClient(met(listOf(436535)).http).works("wheat").single()
+        val artwork = MetClient(met(listOf(436529)).http).works("wheat").single()
 
         assertEquals(
             Artwork(
                 source = ArtSource.Met,
-                id = "436535",
-                title = "Work 436535",
-                artist = "Artist 436535",
+                id = "436529",
+                title = "Work 436529",
+                artist = "Artist 436529",
                 date = "1889",
                 medium = "Oil on canvas",
                 dimensions = "29 x 36 in.",
-                imageUrl = "$CRD/ep/original/436535.jpg",
-                thumbnailUrl = "$CRD/ep/web-large/436535.jpg",
-                objectUrl = "https://www.metmuseum.org/art/collection/search/436535",
+                imageUrl = "$CRD/ep/original/436529.jpg",
+                thumbnailUrl = "$CRD/ep/web-large/436529.jpg",
+                objectUrl = "https://www.metmuseum.org/art/collection/search/436529",
             ),
             artwork,
         )

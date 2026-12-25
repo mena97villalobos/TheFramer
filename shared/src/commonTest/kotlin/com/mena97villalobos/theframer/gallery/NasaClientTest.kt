@@ -92,6 +92,8 @@ class NasaClientTest {
             item("small", original = 1280 to 720),
             item("owned", description = "Copyright Some Photographer"),
             item("symbol", credit = "© Agency"),
+            item("volunteer", credit = "Image processing: A Volunteer CC BY NC SA 3.0"),
+            item("dashes", description = "Enhanced image by A Volunteer (CC-NC-SA) based on images provided by NASA"),
             item("stamp", copies = mapOf("thumb.jpg" to (75 to 53))),
             item("lone", copies = emptyMap()),
         ).map { it.id }
@@ -137,15 +139,18 @@ class NasaClientTest {
     }
 
     @Test
-    fun theFeaturedSetIsNebulaePageAfterPage() = runTest {
+    fun theFeaturedSetComesWithTheAppAndNebulaeFollowIt() = runTest {
         val source = FakeSource { request ->
-            json(answer(*Array(20) { item("p${request.url.parameters["page"]}-$it") }, total = 150))
+            val page = request.url.parameters["page"]
+            json(answer(item("PIA13014"), *Array(20) { item("p$page-$it") }, total = 150))
         }
         val client = NasaClient(source.http)
 
-        assertEquals(true, client.pageOf().hasMore)
-        assertEquals("p2-0", client.pageOf(page = 1).artworks.first().id)
-        assertEquals(false, client.pageOf(page = 1).hasMore)
+        assertEquals("Soul Nebula", client.works().first().title)
+        assertTrue(source.requests.isEmpty())
+        val second = client.works(page = 1).map { it.id }
+        assertTrue("p1-0" in second && "PIA13014" !in second, second.toString())
+        assertEquals(false, client.pageOf(page = 3).hasMore)
         assertEquals(setOf<String?>("nebula"), source.requests.map { it.url.parameters["q"] }.toSet())
     }
 
