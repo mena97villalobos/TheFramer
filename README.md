@@ -112,7 +112,7 @@ scripts/check.sh full
 
 | Piece | What TheFramer uses |
 |---|---|
-| gradle-platform | Release `2026.12.8`; `kmp.compose` for `:shared`, `android.app` for `:androidApp` |
+| gradle-platform | Release `2026.12.9`; `kmp.compose` for `:shared`, `android.app` for `:androidApp` |
 | ComposeDesignSystem | Theme (`ThemePresets.Classic`, light or dark: the phone's setting, or the Appearance choice on Home), components and tokens, from the platform catalog |
 | runner-manager | `theframer-1`, LIGHT, on demand ([.github/RUNNERS.md](.github/RUNNERS.md)) |
 | klave | `theframer/*` signing keystore; grants `theframer-release` and `theframer-packages` |

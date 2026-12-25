@@ -1,4 +1,4 @@
-# Libraries only TheFramer uses, at the platform catalog's Ktor version (gradle-platform 2026.12.8: ktor 3.6.2).
+# Libraries only TheFramer uses, at the platform catalog's Ktor version (gradle-platform 2026.12.9: ktor 3.6.2).
 [versions]
 ktor = "3.6.2"
 
