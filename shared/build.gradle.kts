@@ -8,6 +8,10 @@ plugins {
 kotlin {
     android {
         namespace = "com.mena97villalobos.theframer.shared"
+        // The lists of artworks in src/androidMain/assets/gallery: without this the KMP library plugin leaves them out.
+        androidResources {
+            enable = true
+        }
     }
     sourceSets {
         commonMain.dependencies {

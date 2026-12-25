@@ -34,7 +34,12 @@ private fun firstCollections(): List<ArtCollection> = listOfNotNull(
     smithsonianApiKey.takeIf { it.isNotBlank() }?.let { SmithsonianClient(galleryHttp, it) },
 )
 
-private fun moreCollections(): List<ArtCollection> = emptyList()
+private fun moreCollections(): List<ArtCollection> = listOf(
+    BundledCollection(ArtSource.NgaDrawings, bundledWorks(NGA_DRAWINGS_LIST, ::ngaDrawing)),
+    BundledCollection(ArtSource.Fng, bundledWorks(FINNISH_PAINTINGS_LIST, ::finnishPainting)),
+    BundledCollection(ArtSource.LocPhotographs, bundledWorks(CONGRESS_PHOTOGRAPHS_LIST, ::congressPhotograph)),
+    BundledCollection(ArtSource.LocMaps, bundledWorks(CONGRESS_MAPS_LIST, ::congressMap)),
+)
 
 /** The sources the gallery offers, in picker order. */
 internal fun availableSources(): List<ArtSource> = ArtSource.entries.filter { it in collections }
