@@ -37,7 +37,6 @@ import com.mena97villalobos.designsystem.button.OutlineButton
 import com.mena97villalobos.designsystem.button.SolidButton
 import com.mena97villalobos.designsystem.button.TextActionButton
 import com.mena97villalobos.designsystem.component.MonoLabel
-import com.mena97villalobos.designsystem.component.SectionBlurb
 import com.mena97villalobos.designsystem.theme.LocalDesignColors
 import com.mena97villalobos.designsystem.theme.displayStyle
 import com.mena97villalobos.designsystem.theme.sansStyle
@@ -129,8 +128,8 @@ internal fun DayPictureCard(
     }
     val text: @Composable () -> Unit = {
         Column(textModifier) {
-            // On a phone on its side large text leaves no height for a second line and the buttons.
-            DayCaption(shown, titleLines = if (room.isSpecified && largeText) 1 else TITLE_LINES, onShowAnother)
+            // On a phone on its side large text leaves no height for second lines and the buttons.
+            DayCaption(shown, brief = room.isSpecified && largeText, onShowAnother)
             ButtonPair(
                 firstLabel = "Send to TV",
                 secondLabel = "Adjust",
@@ -179,7 +178,7 @@ internal fun pictureWidth(pane: Int, height: Int): Int =
     (height * PANEL_ASPECT).roundToInt().coerceIn(pane / SMALLEST_PICTURE, pane)
 
 @Composable
-private fun DayCaption(shown: ShownPicture, titleLines: Int, onShowAnother: () -> Unit) {
+private fun DayCaption(shown: ShownPicture, brief: Boolean, onShowAnother: () -> Unit) {
     val artwork = shown.artwork
     Column {
         LabelRow(shown.label, onShowAnother)
@@ -196,9 +195,14 @@ private fun DayCaption(shown: ShownPicture, titleLines: Int, onShowAnother: () -
                 style = displayStyle(DesignTypeScale.title, FontWeight.Bold),
                 // Its own screen has all of it.
                 overflow = TextOverflow.Ellipsis,
-                maxLines = titleLines,
+                maxLines = if (brief) 1 else TITLE_LINES,
             )
-            SectionBlurb(artwork.byline)
+            BasicText(
+                text = artwork.byline,
+                style = sansStyle(DesignTypeScale.bodySmall, color = LocalDesignColors.current.TextSubtle),
+                overflow = TextOverflow.Ellipsis,
+                maxLines = if (brief) 1 else Int.MAX_VALUE,
+            )
         }
     }
 }
