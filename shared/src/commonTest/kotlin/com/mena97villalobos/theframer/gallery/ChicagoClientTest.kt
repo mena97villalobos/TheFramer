@@ -56,13 +56,12 @@ class ChicagoClientTest {
     }
 
     @Test
-    fun aSmallScanIsNotAskedForLargerThanItIs() = runTest {
-        val source = FakeSource(answer(record(1, width = 900, height = 700), record(2, width = 500, height = 700)))
+    fun aSmallScanIsAskedForInTheSizesTheServerAllowsToo() = runTest {
+        val artwork = ChicagoClient(FakeSource(answer(record(1, width = 500, height = 400))).http).works("x").single()
 
-        val (first, second) = ChicagoClient(source.http).works("x")
-
-        assertEquals("$IIIF/img-1/full/900,/0/default.jpg", first.previewUrl)
-        assertEquals("$IIIF/img-2/full/500,/0/default.jpg", second.thumbnailUrl)
+        assertEquals("$IIIF/img-1/full/600,/0/default.jpg", artwork.thumbnailUrl)
+        assertEquals("$IIIF/img-1/full/1200,/0/default.jpg", artwork.previewUrl)
+        assertEquals(500 to 400, artwork.width to artwork.height)
     }
 
     @Test

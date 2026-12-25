@@ -16,7 +16,12 @@ internal fun folded(text: String): String =
 class NgaCollection(private val artworks: List<Artwork> = NgaCuratedArtworks.artworks) :
     PagedCollection(ArtSource.Nga) {
     override suspend fun load(query: String, batch: Int): ArtPage {
-        val needle = folded(query)
-        return ArtPage(artworks.filter { needle in folded(it.title) || needle in folded(it.artist) }, hasMore = false)
+        val words = searchWords(query)
+        val found = when {
+            query.isEmpty() -> artworks
+            words.isEmpty() -> emptyList()
+            else -> artworks.filter { work -> words.all { it in searchText("${work.title} ${work.artist}") } }
+        }
+        return ArtPage(found, hasMore = false)
     }
 }
