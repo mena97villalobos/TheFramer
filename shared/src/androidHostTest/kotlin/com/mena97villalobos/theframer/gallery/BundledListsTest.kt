@@ -19,6 +19,7 @@ private fun asset(list: String): String = File("src/androidMain/assets/gallery/$
 class BundledListsTest {
     private val lists: List<Pair<String, (BundledRow) -> Artwork>> = listOf(
         NGA_DRAWINGS_LIST to ::ngaDrawing,
+        FINNISH_PAINTINGS_LIST to ::finnishPainting,
     )
 
     private fun parsed(list: String): JsonObject = Json.parseToJsonElement(asset(list)).jsonObject
