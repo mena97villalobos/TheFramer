@@ -180,7 +180,10 @@ class AstronomyArchiveTest {
 
         AstronomyArchive.eso(source.http).search("volcano", 0)
 
-        assertEquals(60_000, source.request.getCapabilityOrNull(HttpTimeoutCapability)?.requestTimeoutMillis)
+        val limits = source.request.getCapabilityOrNull(HttpTimeoutCapability)
+        assertEquals(60_000, limits?.requestTimeoutMillis)
+        // The server is silent all that while, which has a limit of its own.
+        assertEquals(60_000, limits?.socketTimeoutMillis)
     }
 
     @Test
