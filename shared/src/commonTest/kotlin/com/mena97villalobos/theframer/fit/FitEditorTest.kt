@@ -109,6 +109,18 @@ class FitEditorTest {
     }
 
     @Test
+    fun aTurnThatFailsSaysWhyAndTheNextTryBringsThePictureBack() = runTest {
+        val tooLarge = "This picture is too large for the phone to open."
+        val editor = FitEditor(photo, load = { source, _ -> opened(source) }, turn = { throw PictureProblem(tooLarge) })
+        editor.open()
+        editor.turnRight()
+        assertEquals(Opening.Failed(tooLarge), editor.opening)
+        assertEquals(0, editor.turns)
+        editor.open()
+        assertEquals(ExifOrientation.Normal, editor.image.original.orientation)
+    }
+
+    @Test
     fun aTurnedAndMovedPictureComesBackAsItWas() = runTest {
         val crop = CropState(zoom = 2.5, centerX = 1234.5, centerY = 678.25)
         val saver = FitEditor.saver(photo)

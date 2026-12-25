@@ -27,6 +27,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import com.mena97villalobos.designsystem.button.ButtonPair
 import com.mena97villalobos.designsystem.button.OutlineButton
 import com.mena97villalobos.designsystem.button.SolidButton
@@ -205,7 +208,8 @@ private fun OpeningFailed(reason: String, onRetry: () -> Unit, onBack: () -> Uni
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-            .padding(horizontal = screenGutter, vertical = DesignSpace.s16),
+            .padding(horizontal = screenGutter, vertical = DesignSpace.s16)
+            .semantics { liveRegion = LiveRegionMode.Polite },
     ) {
         EmptyState(
             title = "Could not open this picture",

@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
 import com.mena97villalobos.theframer.core.ImageSource
+import com.mena97villalobos.theframer.core.PictureProblem
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -56,25 +57,25 @@ internal class FitEditor(
     suspend fun open() {
         opening = Opening.Running()
         opening = catchingFailure {
-            explaining(NOT_OPENED) {
-                var image = load(source) { share -> opening = Opening.Running(share) }
-                repeat(turns) { image = turn(image) }
-                image
-            }
-        }.fold(
-            onSuccess = { Opening.Done(it) },
-            onFailure = { Opening.Failed(it.message ?: NOT_OPENED) },
-        )
+            var image = load(source) { share -> opening = Opening.Running(share) }
+            repeat(turns) { image = turn(image) }
+            image
+        }.fold(onSuccess = { Opening.Done(it) }, onFailure = ::failed)
     }
 
     /** Turns the picture a quarter to the right. The crop starts again: another part of the picture fits the TV now. */
     suspend fun turnRight() = turning.withLock {
         val image = (opening as? Opening.Done)?.image ?: return@withLock
-        val turned = turn(image)
-        opening = Opening.Done(turned)
-        turns = (turns + 1) % FULL_TURN
-        crop = null
+        catchingFailure { turn(image) }
+            .onSuccess {
+                opening = Opening.Done(it)
+                turns = (turns + 1) % FULL_TURN
+                crop = null
+            }
+            .onFailure { opening = failed(it) }
     }
+
+    private fun failed(failure: Throwable) = Opening.Failed((failure as? PictureProblem)?.message ?: NOT_OPENED)
 
     internal companion object {
         /** Saves what the user did to the picture from [source]. */

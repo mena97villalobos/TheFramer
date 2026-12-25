@@ -12,40 +12,38 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import com.mena97villalobos.theframer.core.ExportedImage
 import com.mena97villalobos.theframer.core.FramePanel
 import com.mena97villalobos.theframer.core.PictureProblem
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
 import java.io.File
 
 private const val JPEG_QUALITY = 92
 private const val JPEG_MIME = "image/jpeg"
 private const val PHOTOS_ALBUM = "TheFramer"
+
+/** The most pixels decoded at once, four bytes each: Android ends an app that takes much more memory. */
+private const val MAX_DECODED_PIXELS = 64_000_000L
 private const val NOT_PREPARED = "The picture could not be prepared. Try again."
 private const val NOT_SAVED = "Photos did not accept the picture. Try again."
 
 internal actual suspend fun exportCrop(original: OriginalImage, crop: PixelRect): ExportedImage =
-    withContext(Dispatchers.IO) {
-        explaining(NOT_PREPARED) {
-            val plan = planExport(crop, original.orientation, original.rawWidth, original.rawHeight)
-            // The download may be gone by now: Android empties the cache when it needs the room.
-            val region = decodeRegion(locate(original.source), plan)
-            val panel = try {
-                currentCoroutineContext().ensureActive()
-                region.onWhiteSheet(original.orientation, FramePanel.WIDTH, FramePanel.HEIGHT)
-            } finally {
-                region.recycle()
-            }
-            val file = try {
-                writeExport(panel)
-            } finally {
-                panel.recycle()
-            }
-            val note = ExportNote(original.source.credit, original.source)
-            writeNote(file, note)
-            pruneExports()
-            exportedImage(file, note)
+    pictureWork(NOT_PREPARED) {
+        // The download may be gone by now: Android empties the cache when it needs the room.
+        val region = decodeRegion(locate(original.source), original, crop)
+        val panel = try {
+            currentCoroutineContext().ensureActive()
+            region.onWhiteSheet(original.orientation, FramePanel.WIDTH, FramePanel.HEIGHT)
+        } finally {
+            region.recycle()
         }
+        val file = try {
+            writeExport(panel)
+        } finally {
+            panel.recycle()
+        }
+        val note = ExportNote(original.source.credit, original.source)
+        writeNote(file, note)
+        pruneExports()
+        exportedImage(file, note)
     }
 
 /** Writes [panel] to the exports folder. The file gets its name when it is complete; cancelled, it leaves nothing. */
@@ -64,28 +62,26 @@ private suspend fun writeExport(panel: Bitmap): File {
     return file
 }
 
-internal actual suspend fun saveToPhotos(image: ExportedImage) = withContext(Dispatchers.IO) {
-    explaining(NOT_SAVED) {
-        val source = File(image.path)
-        val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, source.name)
-            put(MediaStore.Images.Media.MIME_TYPE, JPEG_MIME)
-            put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/$PHOTOS_ALBUM")
-            put(MediaStore.Images.Media.IS_PENDING, 1)
-        }
-        val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        val item: Uri = resolver.insert(collection, values) ?: throw PictureProblem(NOT_SAVED)
-        try {
-            val output = resolver.openOutputStream(item) ?: throw PictureProblem(NOT_SAVED)
-            output.use { out -> source.inputStream().use { it.copyTo(out) } }
-            val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
-            resolver.update(item, done, null, null)
-        } catch (failure: Exception) {
-            resolver.delete(item, null, null)
-            throw failure
-        }
-        Unit
+internal actual suspend fun saveToPhotos(image: ExportedImage) = pictureWork(NOT_SAVED) {
+    val source = File(image.path)
+    val values = ContentValues().apply {
+        put(MediaStore.Images.Media.DISPLAY_NAME, source.name)
+        put(MediaStore.Images.Media.MIME_TYPE, JPEG_MIME)
+        put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/$PHOTOS_ALBUM")
+        put(MediaStore.Images.Media.IS_PENDING, 1)
     }
+    val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+    val item: Uri = resolver.insert(collection, values) ?: throw PictureProblem(NOT_SAVED)
+    try {
+        val output = resolver.openOutputStream(item) ?: throw PictureProblem(NOT_SAVED)
+        output.use { out -> source.inputStream().use { it.copyTo(out) } }
+        val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+        resolver.update(item, done, null, null)
+    } catch (failure: Exception) {
+        resolver.delete(item, null, null)
+        throw failure
+    }
+    Unit
 }
 
 internal actual fun LoadedImage.cropPreview(crop: PixelRect): Any {
@@ -94,10 +90,11 @@ internal actual fun LoadedImage.cropPreview(crop: PixelRect): Any {
 }
 
 /**
- * Decodes [ExportPlan.rawRect] at [ExportPlan.sampleSize], falling back to a whole-image decode for formats the region
- * decoder cannot read.
+ * Decodes the part of the picture at [uri] that [crop] needs, falling back to decoding all of it for formats the
+ * region decoder cannot read.
  */
-private fun decodeRegion(uri: Uri, plan: ExportPlan): Bitmap {
+private fun decodeRegion(uri: Uri, original: OriginalImage, crop: PixelRect): Bitmap {
+    val plan = planExport(crop, original.orientation, original.rawWidth, original.rawHeight)
     val rect = plan.rawRect.let { Rect(it.left, it.top, it.right, it.bottom) }
     val options = BitmapFactory.Options().apply {
         inSampleSize = plan.sampleSize
@@ -114,7 +111,10 @@ private fun decodeRegion(uri: Uri, plan: ExportPlan): Bitmap {
             }
         }
     }.getOrNull()
-    return viaRegion ?: decodeRegionFromWhole(uri, rect, options)
+    if (viaRegion != null) return viaRegion
+    val pixels = original.rawWidth.toLong() * original.rawHeight / (plan.sampleSize * plan.sampleSize)
+    if (pixels > MAX_DECODED_PIXELS) throw PictureProblem(TOO_LARGE)
+    return decodeRegionFromWhole(uri, rect, options)
 }
 
 private fun decodeRegionFromWhole(uri: Uri, rect: Rect, options: BitmapFactory.Options): Bitmap {
