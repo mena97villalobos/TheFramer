@@ -28,6 +28,7 @@ import com.mena97villalobos.designsystem.theme.LocalDesignColors
 import com.mena97villalobos.designsystem.theme.ProvideDesignTheme
 import com.mena97villalobos.designsystem.theme.ThemePresets
 import com.mena97villalobos.designsystem.tokens.DesignMotion
+import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.theframer.core.PlatformBackHandler
 import com.mena97villalobos.theframer.fit.FitEditorScreen
 import com.mena97villalobos.theframer.gallery.Artwork
@@ -80,7 +81,8 @@ private fun AppFrame(services: AppServices, onFindTv: () -> Unit, content: @Comp
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().inertBehindOverlays(overlays)) { content() }
             SendSheet(services.send, services.tv, onFindTv)
-            ToastHost(services.toasts.host)
+            // Clear of the buttons that several screens pin to the bottom edge.
+            ToastHost(services.toasts.host, bottomClearance = DesignSpace.s40 * 2)
             OverlayHostContent(overlays)
         }
     }
