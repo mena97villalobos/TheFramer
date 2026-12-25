@@ -24,9 +24,10 @@ import com.mena97villalobos.designsystem.theme.LocalDesignColors
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.theframer.kit.SheetHeader
 
-private const val HOW_IT_WORKS =
-    "Samsung does not publish how art mode works, so a TV update could stop sending from working. It has worked on a " +
-        "2026 Frame. Pictures go straight from this phone to the TV over your Wi-Fi."
+/** How sending works, here and in the settings. */
+internal const val SENDING_EXPLAINED =
+    "Pictures go straight from this phone to the TV over your Wi-Fi. Samsung does not publish how art mode works, so " +
+        "a TV update could stop this. It has worked on a 2026 Frame."
 
 /** The facts about the TV, how sending works, and the way to forget it. */
 @Composable
@@ -117,6 +118,6 @@ private fun TvFacts(state: TvUiState, name: String) {
 private fun HowItWorks(modifier: Modifier = Modifier) {
     Column(modifier, Arrangement.spacedBy(DesignSpace.s12)) {
         SectionLabel("How sending works")
-        SectionBlurb(HOW_IT_WORKS)
+        SectionBlurb(SENDING_EXPLAINED)
     }
 }
