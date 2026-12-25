@@ -162,7 +162,8 @@ private fun KeptFacts(image: ExportedImage, modifier: Modifier = Modifier) {
             if (byline.isNotEmpty()) SectionBlurb(byline)
             SectionBlurb(credit.source, subdued = true)
         }
-        if (image.savedAtMillis > 0) SectionBlurb("Made ${formatDateTime(image.savedAtMillis)}", subdued = true)
+        // Not "made": next to a painting that reads as the painting's own date.
+        if (image.savedAtMillis > 0) SectionBlurb("Kept ${formatDateTime(image.savedAtMillis)}", subdued = true)
     }
 }
 
