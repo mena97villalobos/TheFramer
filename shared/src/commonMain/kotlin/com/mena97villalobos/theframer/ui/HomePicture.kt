@@ -68,9 +68,9 @@ private val DayChoiceSaver = listSaver<DayChoice, Any>(
     restore = { DayChoice(day = it[0] as Long, skips = it[1] as Int) },
 )
 
-/** The picture of the day and the step to the next one. [artwork] is null when no picture is wide enough. */
+/** The picture on Home and the step to the next one. [shown] is null when no picture is wide enough. */
 @Stable
-internal class DayPicture(val artwork: Artwork?, val onShowAnother: () -> Unit)
+internal class DayPicture(val shown: ShownPicture?, val onShowAnother: () -> Unit)
 
 /**
  * The picture of the day out of [pictures]. Stepping to another one lasts as long as the app is open, and ends with the
@@ -84,21 +84,21 @@ internal fun rememberDayPicture(pictures: List<Artwork>): DayPicture {
         if (choice.day != today) choice = DayChoice(today)
     }
     val order = remember(pictures, choice.day) { picturesOfTheDay(pictures, choice.day) }
-    val artwork = if (order.isEmpty()) null else order[choice.skips % order.size]
-    return remember(artwork) { DayPicture(artwork) { choice = choice.copy(skips = choice.skips + 1) } }
+    val shown = shownPicture(order, choice.skips)
+    return remember(shown) { DayPicture(shown) { choice = choice.copy(skips = choice.skips + 1) } }
 }
 
-/** What the picture of the day leads to. */
+/** What the picture on Home leads to. */
 internal class DayPictureActions(val onOpen: () -> Unit, val onSend: () -> Unit, val onAdjust: () -> Unit)
 
 /**
- * [artwork] as the TV shows it, its name, and what to do with it. The picture runs to the edges, and [textModifier]
+ * [shown] as the TV shows it, its name, and what to do with it. The picture runs to the edges, and [textModifier]
  * keeps the rest off them. With a [room], the height it should all fit into, the picture is only as large as the name
  * and the buttons leave it.
  */
 @Composable
 internal fun DayPictureCard(
-    artwork: Artwork,
+    shown: ShownPicture,
     actions: DayPictureActions,
     onShowAnother: () -> Unit,
     modifier: Modifier = Modifier,
@@ -106,6 +106,7 @@ internal fun DayPictureCard(
     textModifier: Modifier = Modifier,
     room: Dp = Dp.Unspecified,
 ) {
+    val artwork = shown.artwork
     val view = remember(artwork.key) { TvViewState() }
     // Coming back is when the phone is likely to be online again.
     OnForeground { if (view.hasFailed) view.retry() }
@@ -114,7 +115,7 @@ internal fun DayPictureCard(
             TvView(
                 model = artwork.previewUrl,
                 // Its title is read with the caption below; this says what the tap opens.
-                contentDescription = "Picture of the day",
+                contentDescription = shown.label,
                 modifier = Modifier.clickable(
                     enabled = !view.hasFailed,
                     onClickLabel = "Open",
@@ -124,12 +125,12 @@ internal fun DayPictureCard(
                 standIn = artwork.thumbnailUrl,
                 state = view,
             )
-            if (view.hasFailed) OfflinePicture(view::retry, Modifier.matchParentSize())
+            if (view.hasFailed) OfflinePicture(shown.offlineLine, view::retry, Modifier.matchParentSize())
         }
     }
     val text: @Composable () -> Unit = {
         Column(textModifier) {
-            DayCaption(artwork, onShowAnother)
+            DayCaption(shown, onShowAnother)
             ButtonPair(
                 firstLabel = "Send to TV",
                 secondLabel = "Adjust",
@@ -178,11 +179,12 @@ internal fun pictureWidth(pane: Int, height: Int): Int =
     (height * PANEL_ASPECT).roundToInt().coerceIn(pane / SMALLEST_PICTURE, pane)
 
 @Composable
-private fun DayCaption(artwork: Artwork, onShowAnother: () -> Unit) {
+private fun DayCaption(shown: ShownPicture, onShowAnother: () -> Unit) {
+    val artwork = shown.artwork
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // The picture above already says it to a screen reader.
-            MonoLabel("Picture of the day", Modifier.weight(1f).clearAndSetSemantics {})
+            MonoLabel(shown.label, Modifier.weight(1f).clearAndSetSemantics {})
             // The button is wider than its glyph; moved so that the glyph ends where the buttons below do.
             GhostIconButton(FramerIcons.Shuffle, "Show another", onShowAnother, Modifier.offset(x = DesignSpace.s12))
         }
@@ -208,7 +210,7 @@ private fun DayCaption(artwork: Artwork, onShowAnother: () -> Unit) {
 
 /** In the picture's place when it is not on the phone and cannot be fetched. */
 @Composable
-private fun OfflinePicture(onRetry: () -> Unit, modifier: Modifier = Modifier) {
+private fun OfflinePicture(line: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     val colors = LocalDesignColors.current
     Column(
         modifier = modifier.background(colors.NeutralFill).padding(DesignSpace.s24),
@@ -216,7 +218,7 @@ private fun OfflinePicture(onRetry: () -> Unit, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.Center,
     ) {
         BasicText(
-            text = "The picture of the day needs an internet connection.",
+            text = line,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             style = sansStyle(DesignTypeScale.body, color = colors.TextSubtler).copy(textAlign = TextAlign.Center),
         )

@@ -41,7 +41,7 @@ internal class TvController(
     val pictures = TvPictureSender(keeper, platform, log)
 
     /** The pictures in My Photos. */
-    val library = TvLibraryController(keeper, log, scope, platform::imageDateNow)
+    val library = TvLibraryController(keeper, log, scope, platform::dayLabel)
 
     /** The slideshow settings. */
     val slideshow = TvSlideshowController(keeper, scope)

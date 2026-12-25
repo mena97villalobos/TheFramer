@@ -77,10 +77,10 @@ internal fun HomeScreen(
                     val gestureBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                     ScrollingPane(clearance = DesignSpace.s8) {
                         SendingBanner(services.send, Modifier.padding(start = screenGutter))
-                        today.artwork?.let { artwork ->
+                        today.shown?.let { shown ->
                             DayPictureCard(
-                                artwork = artwork,
-                                actions = artwork.actions(navigator, onSend),
+                                shown = shown,
+                                actions = shown.artwork.actions(navigator, onSend),
                                 onShowAnother = today.onShowAnother,
                                 modifier = Modifier.padding(start = screenGutter),
                                 pictureModifier = Modifier
@@ -100,10 +100,10 @@ internal fun HomeScreen(
         ScreenScaffold(modifier = modifier, topBar = { HomeBar(onSettings) }) {
             ScrollingPane {
                 SendingBanner(services.send, Modifier.padding(horizontal = screenGutter))
-                today.artwork?.let { artwork ->
+                today.shown?.let { shown ->
                     DayPictureCard(
-                        artwork = artwork,
-                        actions = artwork.actions(navigator, onSend),
+                        shown = shown,
+                        actions = shown.artwork.actions(navigator, onSend),
                         onShowAnother = today.onShowAnother,
                         textModifier = Modifier.padding(horizontal = screenGutter),
                     )

@@ -6,17 +6,16 @@ import android.content.pm.ApplicationInfo
 import com.mena97villalobos.theframer.core.AndroidAppContext
 import com.mena97villalobos.theframer.core.TextStore
 import com.mena97villalobos.theframer.core.createTextStore
+import com.mena97villalobos.theframer.core.formatDateTime
+import com.mena97villalobos.theframer.core.formatDay
 import com.mena97villalobos.theframer.core.shownTitle
 import com.mena97villalobos.theframer.fit.createExportFiles
 import com.mena97villalobos.theframer.tv.protocol.FrameTvClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.time.Instant
 import java.time.LocalDateTime
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 private const val PREFS_NAME = "theframer_tv"
 private const val TOKEN_PREFIX = "token:"
@@ -25,7 +24,6 @@ private const val LAST_PLAIN = "last_plain"
 private const val LAST_KEY = "last_key"
 private const val LAST_NAME = "last_name"
 private val EXIF_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss")
-private val SAVED_AT: DateTimeFormatter = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
 
 /** Tokens in private SharedPreferences, keyed by TV id or address. */
 internal class SharedPrefsTokenStore(private val prefs: SharedPreferences) : TvTokenStore {
@@ -83,12 +81,13 @@ private class AndroidTvPlatform(private val context: Context) : TvPlatform {
 
     override fun imageDateNow(): String = LocalDateTime.now().format(EXIF_DATE)
 
+    override fun dayLabel(year: Int, month: Int, day: Int): String? = formatDay(year, month, day)
+
     override suspend fun keptExports(): List<KeptExport> = createExportFiles().list().map { export ->
-        val savedAt = Instant.ofEpochMilli(export.savedAtMillis).atZone(ZoneId.systemDefault())
         KeptExport(
             path = export.path,
             savedAtMillis = export.savedAtMillis,
-            savedAtLabel = savedAt.format(SAVED_AT),
+            savedAtLabel = formatDateTime(export.savedAtMillis),
             title = export.credit?.title?.let(::shownTitle),
             artist = export.credit?.artist,
             hasNote = export.hasNote,

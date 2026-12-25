@@ -58,6 +58,9 @@ internal interface TvPlatform {
     /** Now, as `yyyy:MM:dd HH:mm:ss` in local time (the EXIF-style date `send_image` expects). */
     fun imageDateNow(): String
 
+    /** A day the way the app writes one; null when there is no such day. */
+    fun dayLabel(year: Int, month: Int, day: Int): String?
+
     /** The exports the app keeps, newest first. */
     suspend fun keptExports(): List<KeptExport>
 }

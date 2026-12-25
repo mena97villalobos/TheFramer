@@ -128,6 +128,13 @@ internal val wideWindow: Boolean
     @Composable @ReadOnlyComposable
     get() = LocalWindowInfo.current.containerSize.let { it.width > it.height }
 
+private const val SHEET_HEIGHT = 0.86f
+
+/** How much of the window's height a sheet may take: all of it on a phone on its side, which has little to give. */
+internal val sheetHeight: Float
+    @Composable @ReadOnlyComposable
+    get() = if (wideWindow) 1f else SHEET_HEIGHT
+
 /** Fills the screen while the TV waits for somebody to press Allow on it. */
 @Composable
 internal fun AllowPrompt(onCancel: () -> Unit, modifier: Modifier = Modifier) {

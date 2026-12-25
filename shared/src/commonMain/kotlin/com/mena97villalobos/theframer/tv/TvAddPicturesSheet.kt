@@ -36,7 +36,6 @@ import com.mena97villalobos.theframer.kit.Picture
 import com.mena97villalobos.theframer.kit.SheetHeader
 
 private const val PERCENT = 100
-private const val SHEET_HEIGHT = 0.86f
 
 /** The pictures kept on the phone, to send several at once. Closing it does not stop a send. */
 @Composable
@@ -45,7 +44,7 @@ internal fun AddPicturesSheet(state: TvBatchState, batch: TvBatchSendController,
     BottomSheet(
         onDismiss = onClose,
         paneTitle = "Add pictures",
-        heightFraction = if (wideWindow) 1f else SHEET_HEIGHT,
+        heightFraction = sheetHeight,
         wrapContent = state.exports.isEmpty(),
     ) {
         SheetHeader(title = "Add pictures", onClose = onClose)
