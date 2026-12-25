@@ -15,10 +15,18 @@ private const val KEY_MODE = "theme_mode"
 private class AndroidAppearanceStore(private val context: Context) : AppearanceStore {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    override fun load(): ThemeMode = ThemeMode.fromStored(prefs.getString(KEY_MODE, null))
+    override fun load(): ThemeMode {
+        val stored = prefs.getString(KEY_MODE, null) ?: return ThemeMode.System
+        // On a new phone the preference comes back from the backup and the system's own copy does not.
+        return ThemeMode.fromStored(stored).also(::tellSystem)
+    }
 
     override fun save(mode: ThemeMode) {
         prefs.edit().putString(KEY_MODE, mode.name).apply()
+        tellSystem(mode)
+    }
+
+    private fun tellSystem(mode: ThemeMode) {
         context.getSystemService(UiModeManager::class.java)?.setApplicationNightMode(
             when (mode) {
                 ThemeMode.System -> UiModeManager.MODE_NIGHT_AUTO

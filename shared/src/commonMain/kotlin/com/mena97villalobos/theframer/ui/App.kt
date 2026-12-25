@@ -51,6 +51,7 @@ fun App() {
     val stack = rememberSaveable(saver = RouteStackSaver) { newRouteStack() }
     ProvideDesignTheme(preset = ThemePresets.Classic, dark = mode.isDark(systemDark = isSystemInDarkTheme())) {
         AppFrame(services, onFindTv = { if (stack.last() != Route.Tv) stack.add(Route.Tv) }) {
+            SharedPictures(onOpen = { stack.add(Route.Fit(it)) }, onRefuse = { services.toasts.show(it) })
             RouteStack(stack) { route, navigator ->
                 RouteContent(route, services, navigator, themeMode = mode, onThemeMode = setMode)
             }

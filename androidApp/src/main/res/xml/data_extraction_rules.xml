@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Everything is backed up and moved to a new phone, except two things that do not belong there: the TV's pairing
+     token (theframer_tv, a secret the TV gave to this phone; a new one asks the TV again) and the exported pictures
+     (up to 20 files of several MB, enough to push the settings out of the 25 MB a cloud backup may have). -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="theframer_tv.xml" />
+        <exclude domain="file" path="exports/" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="theframer_tv.xml" />
+        <exclude domain="file" path="exports/" />
+    </device-transfer>
+</data-extraction-rules>

@@ -22,6 +22,7 @@ enum class ThemeMode {
 
 /** Where the chosen [ThemeMode] is kept between launches. */
 internal interface AppearanceStore {
+    /** The saved mode, or [ThemeMode.System]. A saved one is told to the platform again: call this once, at start. */
     fun load(): ThemeMode
 
     /** Saves [mode] and tells the platform, so the window and system bars it draws itself match. */
