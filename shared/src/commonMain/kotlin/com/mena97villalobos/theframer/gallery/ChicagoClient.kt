@@ -126,11 +126,21 @@ private const val IIIF = "https://www.artic.edu/iiif/2"
 private const val PAGES = "https://www.artic.edu/artworks"
 
 /**
- * The IIIF server's largest size, on the long side. It takes the sizes on a list of its own only (200, 400, 600, 843,
- * 1200 and 1686 px wide, and this one), answers 403 to any other and to a part of a picture, and sends a smaller scan
- * in the next size down (tried on 2026-12-25).
+ * The IIIF server's largest size, on the long side. It takes this one and a few [WIDTHS], and answers 403 to any other,
+ * to a part of a picture and to some scans that are narrower than the width asked for (tried on 2026-12-25).
  */
 private const val MAX_IMAGE_SIZE = 3000
+
+private const val MIDDLE_WIDTH = 843
+private const val NARROW_WIDTH = 400
+private const val NARROWEST_WIDTH = 200
+
+/** The widths the server knows, up to the one a preview needs. */
+private val WIDTHS = listOf(PREVIEW_WIDTH, MIDDLE_WIDTH, THUMBNAIL_WIDTH, NARROW_WIDTH, NARROWEST_WIDTH)
+
+/** The largest width the server knows that is no more than [wanted], nor than this scan's own. */
+private fun PixelSize.servedWidth(wanted: Int): Int =
+    WIDTHS.firstOrNull { it <= wanted && (width == 0 || it <= width) } ?: NARROWEST_WIDTH
 
 /** The artwork the record describes, or null when its image is missing or not free to use. */
 internal fun ChicagoArtworkDto.toArtworkOrNull(source: ArtSource): Artwork? {
@@ -150,9 +160,9 @@ internal fun ChicagoArtworkDto.toArtworkOrNull(source: ArtSource): Artwork? {
         medium = mediumDisplay.orEmpty(),
         dimensions = dimensions.orEmpty(),
         imageUrl = "$image/!$MAX_IMAGE_SIZE,$MAX_IMAGE_SIZE/0/default.jpg",
-        thumbnailUrl = "$image/$THUMBNAIL_WIDTH,/0/default.jpg",
+        thumbnailUrl = "$image/${size.servedWidth(THUMBNAIL_WIDTH)},/0/default.jpg",
         objectUrl = "$PAGES/$id",
-        previewUrl = "$image/$PREVIEW_WIDTH,/0/default.jpg",
+        previewUrl = "$image/${size.servedWidth(PREVIEW_WIDTH)},/0/default.jpg",
         width = size.width,
         height = size.height,
     )
