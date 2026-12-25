@@ -5,9 +5,12 @@ import io.ktor.client.plugins.HttpTimeoutCapability
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -184,6 +187,34 @@ class AstronomyArchiveTest {
         assertEquals(60_000, limits?.requestTimeoutMillis)
         // The server is silent all that while, which has a limit of its own.
         assertEquals(60_000, limits?.socketTimeoutMillis)
+    }
+
+    @Test
+    fun aSearchThatIsGivenUpGoesOnAndIsThereTheNextTime() = runTest {
+        val answered = CompletableDeferred<Unit>()
+        val source = FakeSource {
+            answered.await()
+            json("[${record()}]")
+        }
+        val archive = AstronomyArchive.eso(source.http)
+
+        assertNull(withTimeoutOrNull(4_000) { archive.search("volcano", 0) })
+        answered.complete(Unit)
+
+        assertEquals(listOf("potw1240a"), archive.search("volcano", 0).artworks.map { it.id })
+        assertEquals(1, source.requests.size)
+    }
+
+    @Test
+    fun aSearchThatFailedIsAskedForAgain() = runTest {
+        var isUp = false
+        val source = FakeSource { if (isUp) json("[${record()}]") else json("{}", HttpStatusCode.BadGateway) }
+        val archive = AstronomyArchive.eso(source.http)
+
+        assertFailsWith<GalleryFailure> { archive.search("volcano", 0) }
+        isUp = true
+
+        assertEquals(1, archive.search("volcano", 0).artworks.size)
     }
 
     @Test
