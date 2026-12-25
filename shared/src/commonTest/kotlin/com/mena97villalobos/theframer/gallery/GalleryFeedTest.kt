@@ -95,6 +95,18 @@ class GalleryFeedTest {
     }
 
     @Test
+    fun aSourceKnownToBeSlowIsWaitedForLonger() = runTest {
+        val slow = FakeCollection(Cleveland, listOf(pageOf(Cleveland, 1..2)), takes = 40_000, limitMillis = 45_000)
+        val feed = feedOf(slow)
+        feed.start()
+        wait(SOURCE_LIMIT_MS + 1_000)
+        assertEquals(setOf(Cleveland), feed.state.value.asking)
+        advanceUntilIdle()
+        assertEquals(ids(Cleveland, 1..2), feed.ids)
+        assertTrue(feed.state.value.failed.isEmpty())
+    }
+
+    @Test
     fun tryingAgainAsksOnlyTheSourceThatFailed() = runTest {
         val good = FakeCollection(Chicago, listOf(pageOf(Chicago, 1..3)))
         val bad = FakeCollection(Cleveland, emptyList())

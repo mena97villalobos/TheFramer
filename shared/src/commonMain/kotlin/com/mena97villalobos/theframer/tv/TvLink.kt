@@ -2,6 +2,7 @@ package com.mena97villalobos.theframer.tv
 
 import androidx.compose.runtime.Stable
 import com.mena97villalobos.theframer.core.ExportedImage
+import com.mena97villalobos.theframer.core.shownTitle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.SharingStarted
@@ -125,4 +126,4 @@ internal class ControllerTvLink(
     }
 }
 
-private fun ExportedImage.toOutgoing() = OutgoingPicture(path, credit?.title, credit?.artist)
+private fun ExportedImage.toOutgoing() = OutgoingPicture(path, credit?.title?.let(::shownTitle), credit?.artist)

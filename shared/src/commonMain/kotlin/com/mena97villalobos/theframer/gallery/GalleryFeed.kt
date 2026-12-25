@@ -23,7 +23,7 @@ internal const val FIRST_HANDFUL = 3
 /** How many it shows each time after that, before the others have their turn. */
 internal const val NEXT_HANDFUL = 6
 
-/** How long one source may take to answer before it counts as not answering. */
+/** How long a source may take to answer before it counts as not answering, unless it says otherwise. */
 internal const val SOURCE_LIMIT_MS = 20_000L
 
 /**
@@ -64,7 +64,7 @@ internal data class FeedState(
  * come, first a few from each and then more of each in turn, so nothing already on the screen ever moves.
  *
  * Sources that answer a page with one request go first, [QUICK_AT_ONCE] at a time; the others follow,
- * [HEAVY_AT_ONCE] at a time. One that fails, or takes longer than [SOURCE_LIMIT_MS], leaves the rest alone.
+ * [HEAVY_AT_ONCE] at a time. One that fails, or takes longer than its limit, leaves the rest alone.
  *
  * [scope] must run one coroutine at a time: that is what guards the state in here. The functions return at once, and
  * their effect shows in [state].
@@ -154,7 +154,7 @@ internal class GalleryFeed(
 
     private suspend fun answer(lane: Lane, page: Int): GalleryResult<ArtPage> {
         val answer = try {
-            withTimeout(SOURCE_LIMIT_MS) { lane.collection.page(request.query, page) }
+            withTimeout(lane.collection.limitMillis) { lane.collection.page(request.query, page) }
         } catch (_: TimeoutCancellationException) {
             GalleryResult.Failure(GalleryError.Timeout)
         }

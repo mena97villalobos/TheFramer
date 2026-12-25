@@ -28,7 +28,7 @@ class TvRowTest {
         val missing = away(TvPresence.NotFound)
         assertEquals("Turn it on, or check that the phone is on the same Wi-Fi.", missing.support)
         assertEquals(TvRowChip.NotFound, missing.chip)
-        assertEquals(TvRowWords(NAME, chip = TvRowChip.Asleep), away(TvPresence.Asleep))
+        assertEquals(TvRowWords(NAME, chip = TvRowChip.Ready), away(TvPresence.Asleep))
     }
 
     @Test

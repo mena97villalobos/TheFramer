@@ -19,6 +19,9 @@ interface ArtCollection {
     /** Whether a page costs one request. The others (one request per work) are asked last and never in a burst. */
     val quick: Boolean get() = true
 
+    /** How long a page may take, in milliseconds, before the source counts as not answering. */
+    val limitMillis: Long get() = SOURCE_LIMIT_MS
+
     /**
      * Page [page] (from 0) of what matches [query], or of the featured set when it is blank. A page past the last one
      * is empty.

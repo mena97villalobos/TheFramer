@@ -49,7 +49,12 @@ private fun moreCollections(): List<ArtCollection> = listOf(
     CommonsClient(galleryHttp, CommonsScope.Maps),
     BundledCollection(ArtSource.NgaDrawings, bundledWorks(NGA_DRAWINGS_LIST, ::ngaDrawing)),
     BundledCollection(ArtSource.Fng, bundledWorks(FINNISH_PAINTINGS_LIST, ::finnishPainting)),
-    BundledCollection(ArtSource.Eso, bundledWorks(ESO_LIST, ::esoPicture), AstronomyArchive.eso(galleryHttp)::search),
+    BundledCollection(
+        ArtSource.Eso,
+        bundledWorks(ESO_LIST, ::esoPicture),
+        AstronomyArchive.eso(galleryHttp)::search,
+        limitMillis = ESO_LIMIT_MS,
+    ),
     BundledCollection(
         ArtSource.EsaSpace,
         bundledWorks(ESA_LIST, ::esaPicture),

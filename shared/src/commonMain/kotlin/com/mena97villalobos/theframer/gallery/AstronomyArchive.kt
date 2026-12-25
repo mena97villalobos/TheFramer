@@ -24,6 +24,9 @@ internal const val ESA_LIST = "esa-webb-hubble.json"
 /** How long a search may take. ESO's took up to 44 s, Webb's 13 s (2026-12-25). */
 private const val SEARCH_LIMIT_MS = 60_000L
 
+/** How long a list waits for ESO: its answers took 14 to 43 s. */
+internal const val ESO_LIMIT_MS = 45_000L
+
 /** How many records the archives send at once; they take no other number. */
 private const val RECORDS = 100
 

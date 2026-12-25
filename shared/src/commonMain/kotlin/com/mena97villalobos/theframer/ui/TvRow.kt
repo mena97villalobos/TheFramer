@@ -27,7 +27,6 @@ internal data class TvRowWords(
 /** The one word on the TV's state. */
 internal enum class TvRowChip(val label: String, val tone: StatusTone) {
     Ready("Ready", StatusTone.Ok),
-    Asleep("Asleep", StatusTone.Neutral),
     NotFound("Not found", StatusTone.Warn),
 }
 
@@ -44,9 +43,8 @@ internal fun TvLinkStatus.rowWords(): TvRowWords = when (this) {
 
         TvPresence.Checking -> TvRowWords(name, busy = "Checking")
 
-        TvPresence.Awake -> TvRowWords(name, chip = TvRowChip.Ready)
-
-        TvPresence.Asleep -> TvRowWords(name, chip = TvRowChip.Asleep)
+        // Frames of 2025 are reported to say standby while they show art, and a picture can be sent either way.
+        TvPresence.Awake, TvPresence.Asleep -> TvRowWords(name, chip = TvRowChip.Ready)
 
         TvPresence.NotFound -> TvRowWords(
             title = name,

@@ -6,6 +6,7 @@ import android.content.pm.ApplicationInfo
 import com.mena97villalobos.theframer.core.AndroidAppContext
 import com.mena97villalobos.theframer.core.TextStore
 import com.mena97villalobos.theframer.core.createTextStore
+import com.mena97villalobos.theframer.core.shownTitle
 import com.mena97villalobos.theframer.fit.createExportFiles
 import com.mena97villalobos.theframer.tv.protocol.FrameTvClient
 import kotlinx.coroutines.Dispatchers
@@ -88,7 +89,7 @@ private class AndroidTvPlatform(private val context: Context) : TvPlatform {
             path = export.path,
             savedAtMillis = export.savedAtMillis,
             savedAtLabel = savedAt.format(SAVED_AT),
-            title = export.credit?.title,
+            title = export.credit?.title?.let(::shownTitle),
             artist = export.credit?.artist,
         )
     }

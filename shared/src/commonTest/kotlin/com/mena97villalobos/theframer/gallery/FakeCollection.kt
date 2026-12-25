@@ -11,6 +11,7 @@ internal class FakeCollection(
     private val pages: List<GalleryResult<ArtPage>>,
     private val takes: Long = 0,
     override val quick: Boolean = true,
+    override val limitMillis: Long = SOURCE_LIMIT_MS,
 ) : ArtCollection {
     val asked = mutableListOf<Int>()
     var running = 0

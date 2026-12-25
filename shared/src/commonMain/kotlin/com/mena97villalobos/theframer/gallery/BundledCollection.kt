@@ -5,12 +5,14 @@ package com.mena97villalobos.theframer.gallery
  * and only the source's image server is ever asked.
  *
  * With one, a query finds the works in the app first and then what the source itself has: some of these searches take
- * most of a minute, so the app's own matches are a batch of their own that does not wait for them.
+ * most of a minute, so the app's own matches are a batch of their own that does not wait for them, and [limitMillis]
+ * says how long such a source may take.
  */
 internal class BundledCollection(
     source: ArtSource,
     private val works: BundledWorks,
     private val search: (suspend (query: String, batch: Int) -> ArtPage)? = null,
+    override val limitMillis: Long = SOURCE_LIMIT_MS,
 ) : PagedCollection(source) {
     override suspend fun load(query: String, batch: Int): ArtPage {
         val own = works.find(query)
