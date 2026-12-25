@@ -32,7 +32,9 @@ private fun firstCollections(): List<ArtCollection> = listOfNotNull(
     smithsonianApiKey.takeIf { it.isNotBlank() }?.let { SmithsonianClient(galleryHttp, it) },
 )
 
-private fun moreCollections(): List<ArtCollection> = emptyList()
+private fun moreCollections(): List<ArtCollection> = listOf(
+    BundledCollection(ArtSource.NgaDrawings, bundledWorks(NGA_DRAWINGS_LIST, ::ngaDrawing)),
+)
 
 /** The sources the gallery offers, in picker order. */
 internal fun availableSources(): List<ArtSource> = ArtSource.entries.filter { it in collections }
