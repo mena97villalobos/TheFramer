@@ -16,10 +16,13 @@ import com.mena97villalobos.theframer.tv.TvLink
 import com.mena97villalobos.theframer.tv.TvLinkStatus
 import com.mena97villalobos.theframer.tv.TvPresence
 
+/** What is behind the row: it is the only way to the pictures on the TV. */
+private const val BEHIND_IT = "Its pictures and slideshow"
+
 /** What the row about the TV says. [busy] is what a screen reader hears for the spinner, null without one. */
 internal data class TvRowWords(
     val title: String,
-    val support: String? = null,
+    val support: String = BEHIND_IT,
     val chip: TvRowChip? = null,
     val busy: String? = null,
 )
@@ -36,7 +39,7 @@ internal fun TvLinkStatus.rowWords(): TvRowWords = when (this) {
     is TvLinkStatus.Ready -> TvRowWords(name, chip = TvRowChip.Ready)
 
     is TvLinkStatus.Connecting ->
-        TvRowWords(name, support = if (needsAllow) "Press Allow on the TV" else null, busy = "Connecting")
+        TvRowWords(name, support = if (needsAllow) "Press Allow on the TV" else BEHIND_IT, busy = "Connecting")
 
     is TvLinkStatus.Away -> when (presence) {
         TvPresence.Unknown -> TvRowWords(name)
