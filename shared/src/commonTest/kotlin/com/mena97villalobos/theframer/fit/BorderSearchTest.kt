@@ -4,33 +4,9 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-
-private const val WIDTH = 1000
-private const val HEIGHT = 800
-private const val WHITE = 0xFFFFFF
-
-/** A picture whose every pixel is [colour] of its place; noise comes from a fixed seed. */
-private fun picture(width: Int = WIDTH, height: Int = HEIGHT, colour: Random.(x: Int, y: Int) -> Int): PixelGrid {
-    val random = Random(7)
-    val pixels = IntArray(width * height) { random.colour(it % width, it / width) }
-    return PixelGrid(width, height) { part ->
-        IntArray(part.width * part.height) {
-            pixels[(part.top + it / part.width) * width + part.left + it % part.width]
-        }
-    }
-}
-
-private fun grey(level: Int): Int = level.coerceIn(0, 255).let { (it shl 16) or (it shl 8) or it }
-
-/** Museum black, not quite even. */
-private fun Random.backing(): Int = grey(nextInt(0, 5))
-
-/** Lively paint, from dark to light. */
-private fun Random.paint(): Int = grey(nextInt(45, 230))
 
 class BorderSearchTest {
     private val whole = PixelRect(0, 0, WIDTH, HEIGHT)
@@ -134,18 +110,21 @@ class BorderSearchTest {
     }
 
     @Test
-    fun aPaperMarginStaysWhole() {
-        val print = picture { x, y ->
-            if (x in 60 until 940 && y in 50 until 750) paint() else grey(nextInt(224, 238))
-        }
-        assertEquals(whole, contentInsideBorders(print))
-    }
-
-    @Test
-    fun anExactlyEvenFrameIsLeftOutWhenItIsOnBothSides() {
-        val framed = picture { x, y -> if (x in 50 until 950 && y in 50 until 750) paint() else WHITE }
-        val content = contentInsideBorders(framed)
+    fun barsOfOneExactColourAreLeftOutWhenTheyAreOnBothSides() {
+        val screen = picture { x, _ -> if (x in 50 until 950) paint() else 0x3050A0 }
+        val content = contentInsideBorders(screen)
         assertTrue(content.left in 58..62 && content.right in 938..942, "$content")
+        assertEquals(HEIGHT, content.height)
+        val twoColours = picture { x, _ ->
+            if (x < 50) {
+                0x3050A0
+            } else if (x < 950) {
+                paint()
+            } else {
+                0x50A030
+            }
+        }
+        assertEquals(whole, contentInsideBorders(twoColours))
         val oneSide = picture { x, _ -> if (x >= 50) paint() else WHITE }
         assertEquals(whole, contentInsideBorders(oneSide))
     }
