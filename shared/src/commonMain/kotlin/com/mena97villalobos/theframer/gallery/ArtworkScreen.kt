@@ -13,7 +13,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import com.mena97villalobos.designsystem.button.ButtonPair
@@ -25,6 +27,10 @@ import com.mena97villalobos.designsystem.component.SectionBlurb
 import com.mena97villalobos.designsystem.component.TopBar
 import com.mena97villalobos.designsystem.component.TopBarNavigation
 import com.mena97villalobos.designsystem.icons.DesignIcons
+import com.mena97villalobos.designsystem.overlay.Menu
+import com.mena97villalobos.designsystem.overlay.MenuItem
+import com.mena97villalobos.designsystem.overlay.menuAnchor
+import com.mena97villalobos.designsystem.overlay.rememberMenuAnchor
 import com.mena97villalobos.designsystem.theme.LocalDesignColors
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.theframer.fit.catchingFailure
@@ -55,6 +61,8 @@ internal fun ArtworkScreen(
     onSend: () -> Unit,
     onAdjust: () -> Unit,
     onSearch: (GalleryStart) -> Unit,
+    onSaveToPhotos: () -> Unit,
+    onShare: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     toasts: Toasts? = null,
@@ -85,6 +93,7 @@ internal fun ArtworkScreen(
                     // Next to the picture there is no height for it, and this bar has no title.
                     if (sideBySide) PictureSwitch(view, if (largeText) Modifier else Modifier.width(SwitchWidth))
                     SaveButton(artwork, saved, toasts)
+                    ArtworkMenu(onSaveToPhotos, onShare)
                 },
             )
         },
@@ -181,4 +190,22 @@ private fun SaveButton(artwork: Artwork, saved: SavedArtworks, toasts: Toasts?) 
         },
         tint = if (isSaved) colors.Accent else colors.Ink,
     )
+}
+
+/** What else can be done with the picture, as the TV would get it: keep a copy, or hand it to another app. */
+@Composable
+private fun ArtworkMenu(onSaveToPhotos: () -> Unit, onShare: () -> Unit) {
+    var isOpen by remember { mutableStateOf(false) }
+    val anchor = rememberMenuAnchor()
+    val choose: (() -> Unit) -> Unit = { action ->
+        isOpen = false
+        action()
+    }
+    GhostIconButton(FramerIcons.More, "More", { isOpen = true }, Modifier.menuAnchor(anchor))
+    if (isOpen) {
+        Menu(anchor, onDismiss = { isOpen = false }, paneTitle = "More") {
+            MenuItem("Save to Photos", { choose(onSaveToPhotos) }, icon = FramerIcons.Save)
+            MenuItem("Share", { choose(onShare) }, icon = FramerIcons.Share)
+        }
+    }
 }

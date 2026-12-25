@@ -33,6 +33,7 @@ import com.mena97villalobos.designsystem.theme.ThemePresets
 import com.mena97villalobos.designsystem.tokens.DesignMotion
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.theframer.core.PlatformBackHandler
+import com.mena97villalobos.theframer.core.rememberShareImage
 import com.mena97villalobos.theframer.fit.FitEditorScreen
 import com.mena97villalobos.theframer.gallery.Artwork
 import com.mena97villalobos.theframer.gallery.ArtworkScreen
@@ -152,6 +153,7 @@ private fun RouteContent(
 ) {
     val sendArtwork: (Artwork) -> Unit = { services.send.send(it.toSendRequest(services.oneTap)) }
     val openArtwork: (Artwork) -> Unit = { navigator.push(Route.Detail(it)) }
+    val share = rememberShareImage()
     when (route) {
         Route.Home -> HomeScreen(services = services, navigator = navigator, onSend = sendArtwork)
 
@@ -175,6 +177,8 @@ private fun RouteContent(
             onSend = { sendArtwork(route.artwork) },
             onAdjust = { navigator.push(route.artwork.toEditor()) },
             onSearch = { navigator.push(Route.Gallery(it)) },
+            onSaveToPhotos = { services.copyToPhotos(route.artwork) },
+            onShare = { services.withFileOf(route.artwork) { file -> share(file, route.artwork.shownTitle) } },
             onBack = navigator.pop,
             toasts = services.toasts,
         )
