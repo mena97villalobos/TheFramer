@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -15,7 +16,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.platform.LocalWindowInfo
 import com.mena97villalobos.designsystem.button.ButtonPair
 import com.mena97villalobos.designsystem.button.GhostIconButton
 import com.mena97villalobos.designsystem.button.OutlineButton
@@ -31,7 +31,17 @@ import com.mena97villalobos.theframer.fit.catchingFailure
 import com.mena97villalobos.theframer.kit.FramerIcons
 import com.mena97villalobos.theframer.kit.Toasts
 import com.mena97villalobos.theframer.kit.TvViewState
+import com.mena97villalobos.theframer.kit.landscape
+import com.mena97villalobos.theframer.kit.largeText
 import com.mena97villalobos.theframer.kit.screenGutter
+
+/** How much wider than the text beside it the picture is. */
+private const val PICTURE_SHARE = 1.2f
+
+private const val SWITCH_FACTOR = 7
+
+/** The picture's switch in the top bar, with some air around its longer label. */
+private val SwitchWidth = DesignSpace.s40 * SWITCH_FACTOR
 
 /**
  * One artwork as the TV would show it, with its facts, saving it, and the two things to do with it. On a phone held
@@ -49,7 +59,7 @@ internal fun ArtworkScreen(
     toasts: Toasts? = null,
 ) {
     val view = remember(artwork.key) { TvViewState() }
-    val sideBySide = LocalWindowInfo.current.containerSize.let { it.width > it.height }
+    val sideBySide = landscape
     val browser = LocalUriHandler.current
     val openPage: () -> Unit = {
         catchingFailure { browser.openUri(artwork.objectUrl) }
@@ -70,7 +80,11 @@ internal fun ArtworkScreen(
             TopBar(
                 title = "",
                 navigation = TopBarNavigation(DesignIcons.Back, "Back", onBack),
-                actions = { SaveButton(artwork, saved, toasts) },
+                actions = {
+                    // Next to the picture there is no height for it, and this bar has no title.
+                    if (sideBySide) PictureSwitch(view, if (largeText) Modifier else Modifier.width(SwitchWidth))
+                    SaveButton(artwork, saved, toasts)
+                },
             )
         },
         bottomBar = if (sideBySide) {
@@ -108,10 +122,7 @@ private fun CropNote(view: TvViewState) {
     view.crop?.let { cropNote(it.percent) }?.let { SectionBlurb(it) }
 }
 
-/**
- * The picture is as large as leaves room for its switch, and the text scrolls next to it. The buttons come before the
- * facts, to be in reach at once.
- */
+/** The text scrolls next to the picture. The buttons come before the facts, to be in reach at once. */
 @Composable
 private fun ArtworkBeside(
     artwork: Artwork,
@@ -123,13 +134,8 @@ private fun ArtworkBeside(
         modifier = Modifier.fillMaxSize().windowInsetsPadding(bodyInsets).padding(horizontal = screenGutter),
         horizontalArrangement = Arrangement.spacedBy(DesignSpace.s24),
     ) {
-        Column(
-            modifier = Modifier.weight(1f).padding(bottom = DesignSpace.s12),
-            verticalArrangement = Arrangement.spacedBy(DesignSpace.s12),
-        ) {
-            ArtworkPicture(artwork, view, Modifier.weight(1f, fill = false))
-            PictureSwitch(view)
-        }
+        // In large text the buttons need the width more than the picture does.
+        ArtworkPicture(artwork, view, Modifier.weight(if (largeText) 1f else PICTURE_SHARE))
         Column(
             modifier = Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(DesignSpace.s12),
