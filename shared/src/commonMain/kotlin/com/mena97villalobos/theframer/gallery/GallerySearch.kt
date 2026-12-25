@@ -37,6 +37,11 @@ internal class GallerySearch(first: FeedRequest, typed: String = first.query) {
 
     fun clear() = ask(request.copy(query = ""))
 
+    /** Drops text that was typed but not searched for. */
+    fun leaveUnsent() {
+        field = request.query
+    }
+
     /** Goes to all collections of [kind] with the same search; the kind on the screen stays as it is. */
     fun showKind(kind: GalleryKind) {
         if (kind != request.kind) ask(FeedRequest(kind, query = field.trim()))

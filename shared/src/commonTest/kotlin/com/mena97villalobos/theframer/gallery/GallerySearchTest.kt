@@ -60,6 +60,17 @@ class GallerySearchTest {
     }
 
     @Test
+    fun leavingTheSearchBarForgetsWhatWasOnlyTyped() {
+        val search = open()
+        search.type("monet")
+        search.submit()
+        search.type("hiroshi")
+        search.leaveUnsent()
+        search.showKind(GalleryKind.Drawings)
+        assertEquals("monet", search.request.query)
+    }
+
+    @Test
     fun aThemeSearchesAndTheSecondTapClears() {
         val search = open()
         search.showCollection(ArtSource.Chicago)

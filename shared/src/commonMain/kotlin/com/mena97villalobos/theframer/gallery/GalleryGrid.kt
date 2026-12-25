@@ -28,7 +28,6 @@ import coil3.annotation.ExperimentalCoilApi
 import coil3.compose.LocalPlatformContext
 import coil3.network.ConnectivityChecker
 import com.mena97villalobos.designsystem.component.SectionBlurb
-import com.mena97villalobos.designsystem.input.SearchField
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import kotlinx.coroutines.flow.first
 
@@ -38,8 +37,8 @@ private const val LOADING_TILES = 6
 private const val LOAD_AHEAD = 6
 
 /**
- * Everything under the gallery's top bar, as one scrolling grid: the search field, what to choose from, and the
- * pictures. [onAsk] runs a change of [search] and shows its answer from the start.
+ * Everything under the gallery's top bar, as one scrolling grid: the search field, which a low window has in the bar,
+ * what to choose from, and the pictures. [onAsk] runs a change of [search] and shows its answer from the start.
  */
 @Composable
 internal fun GalleryGrid(
@@ -56,6 +55,7 @@ internal fun GalleryGrid(
     LaunchedEffect(feed) { galleryFeeds.show(feed) }
     LoadAhead(feed, state, grid)
 
+    val isLow = lowWindow
     var choosing by rememberSaveable { mutableStateOf(false) }
     // Counts the tries to come back online: each makes the tiles anew, so that they ask for their pictures again.
     var attempt by remember { mutableIntStateOf(0) }
@@ -67,29 +67,24 @@ internal fun GalleryGrid(
     }
 
     ArtGrid(state = grid) {
-        wide("search") {
-            SearchField(
-                value = search.field,
-                onValueChange = search::type,
-                fieldName = "Search the gallery",
-                clearLabel = "Clear search",
-                modifier = Modifier.fillMaxWidth().focusRequester(searchFocus),
-                placeholder = "Search artists, titles, places",
-                onSearch = { onAsk { submit() } },
-            )
+        if (!isLow) {
+            wide("search") {
+                val field = Modifier.fillMaxWidth().focusRequester(searchFocus)
+                GallerySearchField(search.field, search::type, onSubmit = { onAsk { submit() } }, field)
+            }
         }
         wide("choices") {
             Column(verticalArrangement = Arrangement.spacedBy(DesignSpace.s4)) {
-                KindRow(request.kind, onSelect = { kind -> onAsk { showKind(kind) } })
-                ThemeRow(request, onSelect = { theme -> onAsk { toggle(theme) } })
-                CollectionRow(
-                    source = request.source,
-                    onChoose = { choosing = true },
+                GalleryChoices(
+                    request = request,
+                    onAsk = onAsk,
+                    onChooseCollection = { choosing = true },
                     onSurprise = if (state.artworks.isEmpty()) null else ({ onOpen(state.artworks.random()) }),
                 )
                 if (phase == FeedPhase.Loading || phase == FeedPhase.Pictures) {
                     SectionBlurb(
-                        text = state.resultsLine(request.kind),
+                        // Without the field over it, the line is where the search can be read.
+                        text = state.resultsLine(request.kind, query = if (isLow) request.query else ""),
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         subdued = true,
                     )

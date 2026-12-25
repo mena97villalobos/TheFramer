@@ -24,6 +24,15 @@ class GalleryTextTest {
     }
 
     @Test
+    fun theLineNamesTheSearchWhereNoFieldShowsIt() {
+        assertEquals("48 pictures for \"monet\"", FeedState(many).resultsLine(Paintings, "monet"))
+        val waiting = FeedState(asking = setOf(Met, Chicago))
+        assertEquals("Asking 2 museums for \"monet\"", waiting.resultsLine(Paintings, "monet"))
+        val both = FeedState(many, asking = setOf(Met))
+        assertEquals("48 pictures for \"monet\", asking 1 more museum", both.resultsLine(Paintings, "monet"))
+    }
+
+    @Test
     fun saysWhoDidNotAnswerAndHowManyWorksAreMissing() {
         assertNull(FeedState(many).notice(Paintings))
         val met = mapOf(Met to GalleryError.Server)

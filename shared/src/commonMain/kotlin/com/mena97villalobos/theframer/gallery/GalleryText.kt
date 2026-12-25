@@ -12,11 +12,12 @@ internal val GalleryKind.keeper: String
 
 private fun count(number: Int, noun: String): String = if (number == 1) "1 $noun" else "$number ${noun}s"
 
-/** The quiet line over the pictures: how many there are, and who is still being asked. */
-internal fun FeedState.resultsLine(kind: GalleryKind): String {
-    val pictures = count(artworks.size, "picture")
+/** The quiet line over the pictures: how many there are and who is still asked. It names a [query] it is given. */
+internal fun FeedState.resultsLine(kind: GalleryKind, query: String = ""): String {
+    val search = if (query.isBlank()) "" else " for \"$query\""
+    val pictures = count(artworks.size, "picture") + search
     return when {
-        artworks.isEmpty() -> "Asking ${count(asking.size, kind.keeper)}"
+        artworks.isEmpty() -> "Asking ${count(asking.size, kind.keeper)}$search"
         asking.isEmpty() -> pictures
         else -> "$pictures, asking ${count(asking.size, "more ${kind.keeper}")}"
     }

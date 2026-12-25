@@ -2,6 +2,7 @@ package com.mena97villalobos.theframer.gallery
 
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import com.mena97villalobos.designsystem.button.GhostIconButton
 import com.mena97villalobos.designsystem.chip.Pill
 import com.mena97villalobos.designsystem.chip.SelectChip
@@ -30,13 +32,53 @@ import com.mena97villalobos.theframer.kit.FramerIcons
 import com.mena97villalobos.theframer.kit.Glyph
 import com.mena97villalobos.theframer.kit.screenGutter
 
+/** How much wider than the collection the subjects are when they share a row. */
+private const val THEMES_SHARE = 1.6f
+private val NoMargin = 0.dp
+
+/**
+ * What to choose from, over the pictures: the kind, a subject and the collection, each in a row of its own. In a low
+ * window they share one row, and the kinds stand in the top bar.
+ */
+@Composable
+internal fun GalleryChoices(
+    request: FeedRequest,
+    onAsk: (GallerySearch.() -> Unit) -> Unit,
+    onChooseCollection: () -> Unit,
+    onSurprise: (() -> Unit)?,
+) {
+    val themes: @Composable (Modifier, Boolean) -> Unit = { place, isEdgeToEdge ->
+        ThemeRow(request, onSelect = { theme -> onAsk { toggle(theme) } }, place, isEdgeToEdge)
+    }
+    if (lowWindow) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(DesignSpace.s16),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            themes(Modifier.weight(THEMES_SHARE), false)
+            CollectionRow(request.source, onChooseCollection, onSurprise, Modifier.weight(1f))
+        }
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(DesignSpace.s4)) {
+            KindRow(request.kind, onSelect = { kind -> onAsk { showKind(kind) } })
+            themes(Modifier, true)
+            CollectionRow(request.source, onChooseCollection, onSurprise)
+        }
+    }
+}
+
 /** The kinds that have a source, as a row to choose from. */
 @Composable
-internal fun KindRow(selected: GalleryKind, onSelect: (GalleryKind) -> Unit, modifier: Modifier = Modifier) {
+internal fun KindRow(
+    selected: GalleryKind,
+    onSelect: (GalleryKind) -> Unit,
+    modifier: Modifier = Modifier,
+    isEdgeToEdge: Boolean = true,
+) {
     val kinds = remember { availableKinds() }
     val row = rememberLazyListState()
     LaunchedEffect(selected) { row.reveal(kinds.indexOf(selected)) }
-    ChipRow(row, modifier) {
+    ChipRow(row, modifier, isEdgeToEdge) {
         items(kinds, key = { it.name }) { kind ->
             SelectChip(text = kind.label, selected = kind == selected, onClick = { onSelect(kind) })
         }
@@ -45,11 +87,16 @@ internal fun KindRow(selected: GalleryKind, onSelect: (GalleryKind) -> Unit, mod
 
 /** Subjects to start from, those of the kind on the screen first; any other takes the gallery to its own kind. */
 @Composable
-internal fun ThemeRow(request: FeedRequest, onSelect: (GalleryTheme) -> Unit, modifier: Modifier = Modifier) {
+private fun ThemeRow(
+    request: FeedRequest,
+    onSelect: (GalleryTheme) -> Unit,
+    modifier: Modifier = Modifier,
+    isEdgeToEdge: Boolean = true,
+) {
     val themes = remember(request.kind) { themesFor(request.kind, availableSources()) }
     // The order changes with the kind, so the row starts again from its beginning.
     key(request.kind) {
-        ChipRow(rememberLazyListState(), modifier) {
+        ChipRow(rememberLazyListState(), modifier, isEdgeToEdge) {
             items(themes, key = { it.label }) { theme ->
                 // Squarer than the kinds above, to read as another sort of choice.
                 Pill(
@@ -65,7 +112,7 @@ internal fun ThemeRow(request: FeedRequest, onSelect: (GalleryTheme) -> Unit, mo
 
 /** Which collection the pictures come from, and one of them at random; [onSurprise] is null while there is none. */
 @Composable
-internal fun CollectionRow(
+private fun CollectionRow(
     source: ArtSource?,
     onChoose: () -> Unit,
     onSurprise: (() -> Unit)?,
@@ -95,13 +142,19 @@ internal fun CollectionRow(
     }
 }
 
-/** A row of chips that scrolls sideways, from one edge of the screen to the other. */
+/** A row of chips that scrolls sideways: from one edge of the screen to the other, or in the space it is given. */
 @Composable
-private fun ChipRow(state: LazyListState, modifier: Modifier = Modifier, content: LazyListScope.() -> Unit) {
+private fun ChipRow(
+    state: LazyListState,
+    modifier: Modifier = Modifier,
+    isEdgeToEdge: Boolean = true,
+    content: LazyListScope.() -> Unit,
+) {
+    val margin = if (isEdgeToEdge) screenGutter else NoMargin
     LazyRow(
-        modifier = modifier.bleed(screenGutter).fillMaxWidth().selectableGroup(),
+        modifier = modifier.bleed(margin).fillMaxWidth().selectableGroup(),
         state = state,
-        contentPadding = PaddingValues(horizontal = screenGutter),
+        contentPadding = PaddingValues(horizontal = margin),
         horizontalArrangement = Arrangement.spacedBy(DesignSpace.s8),
         content = content,
     )
