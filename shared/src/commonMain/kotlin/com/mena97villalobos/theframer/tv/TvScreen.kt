@@ -29,11 +29,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import com.mena97villalobos.designsystem.button.TextActionButton
 import com.mena97villalobos.designsystem.component.InfoBanner
-import com.mena97villalobos.designsystem.component.MeterBar
+import com.mena97villalobos.designsystem.component.LoadingSpinner
 import com.mena97villalobos.designsystem.component.SectionBlurb
 import com.mena97villalobos.designsystem.icons.DesignIcons
 import com.mena97villalobos.designsystem.theme.StatusTone
 import com.mena97villalobos.designsystem.theme.displayStyle
+import com.mena97villalobos.designsystem.tokens.DesignIconSize
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.designsystem.tokens.DesignTypeScale
 import com.mena97villalobos.theframer.core.ImageSource
@@ -175,7 +176,7 @@ internal fun WaitingForTv(title: String, line: String?, onCancel: () -> Unit, mo
                 style = displayStyle(DesignTypeScale.title, FontWeight.Bold),
             )
             line?.let { SectionBlurb(it) }
-            MeterBar(caption = null, fraction = null, modifier = Modifier.fillMaxWidth())
+            LoadingSpinner(contentDescription = null, size = DesignIconSize.bar)
             TextActionButton(text = "Cancel", onClick = onCancel, modifier = Modifier.align(Alignment.End))
         }
     }
