@@ -4,13 +4,15 @@ package com.mena97villalobos.theframer.gallery
 private const val LARGE_CUT_PERCENT = 60
 
 /**
- * The title as the app shows it. Museums put a title they gave themselves in square brackets ("[Landscape]"); the
- * museum's exact words stay in the details and in the credit.
+ * The title as the app shows it. Museums put a title they gave themselves in square brackets ("[Landscape]"), and NASA
+ * writes two hyphens for a pause ("Seagull Nebula -- Running Chicken"). The source's exact words stay in the details
+ * and in the credit.
  */
 internal val Artwork.shownTitle: String
     get() {
         val inner = title.trim().removeSurrounding("[", "]")
-        return if (inner.isBlank() || '[' in inner || ']' in inner) title else inner
+        val clean = if (inner.isBlank() || '[' in inner || ']' in inner) title else inner
+        return clean.replace(" -- ", ": ")
     }
 
 /** Who made it and when. For some sources the first part is the whole credit their licence asks for. */
