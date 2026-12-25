@@ -1,7 +1,6 @@
 package com.mena97villalobos.theframer.tv
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -68,9 +67,11 @@ internal fun TvPicturesScreen(
     var sheet by rememberSaveable { mutableStateOf(TvSheet.None) }
     val name = state.last?.displayName ?: UNNAMED_TV
     val connected = state.connection is ConnectionState.Connected
-    // What was read once stays on screen through a dropped connection; only then is there something to act on.
-    val shown = library.loaded != null
+    // What was read once stays on screen through a dropped connection.
+    val shown = library.listing.isAnswer
     val wide = wideWindow
+    // In the top bar of a phone on its side, where a row of its own would cost the grid a third of its height.
+    val parts: @Composable (Modifier) -> Unit = { SegmentedPicker(PARTS, part, { part = it }, it, fillsWidth = !wide) }
     ToastWhenDone(library.notice, toasts, controller.library::clearNotice)
     ToastWhenDone(slideshow.notice, toasts, controller.slideshow::clearNotice)
     ToastWhenDone(batch.notice, toasts) {
@@ -84,12 +85,9 @@ internal fun TvPicturesScreen(
                 title = name,
                 navigation = TopBarNavigation(DesignIcons.Back, "Back", onBack),
                 actions = {
-                    if (wide && part == TvPart.Pictures && shown) {
-                        CircleIconButton(
-                            icon = DesignIcons.Plus,
-                            contentDescription = "Add pictures",
-                            onClick = { sheet = TvSheet.AddPictures },
-                        )
+                    if (wide && shown) {
+                        parts(Modifier)
+                        if (part == TvPart.Pictures) AddPicturesIcon(connected) { sheet = TvSheet.AddPictures }
                     }
                     MoreMenu(connected, controller, onDetails = { sheet = TvSheet.Details })
                 },
@@ -97,9 +95,6 @@ internal fun TvPicturesScreen(
         },
         bottomBar = tvBar(part, library, slideshow, controller, connected) { sheet = TvSheet.AddPictures },
     ) {
-        val parts: @Composable () -> Unit = {
-            SegmentedPicker(PARTS, part, { part = it }, Modifier.fillMaxWidth())
-        }
         Column(
             Modifier
                 .fillMaxSize()
@@ -108,7 +103,9 @@ internal fun TvPicturesScreen(
             if (shown) {
                 ConnectionBanner(state.connection, name, actions)
                 if (sheet != TvSheet.AddPictures) BatchBanner(batch, onOpen = { sheet = TvSheet.AddPictures })
-                if (!wide) PinnedParts(parts)
+                if (!wide) {
+                    parts(Modifier.fillMaxWidth().padding(horizontal = screenGutter).padding(bottom = DesignSpace.s8))
+                }
                 TvPartContent(
                     part = part,
                     library = library,
@@ -116,10 +113,9 @@ internal fun TvPicturesScreen(
                     controller = controller,
                     connected = connected,
                     onAdd = { sheet = TvSheet.AddPictures },
-                    header = if (wide) parts else null,
                 )
             } else {
-                NotShown(state.connection, library.listing, name, actions, controller.library, onFindAnother)
+                NotShown(state.connection, name, actions, onFindAnother)
             }
         }
     }
@@ -129,6 +125,9 @@ internal fun TvPicturesScreen(
         TvSheet.Details -> TvDetailsSheet(state, controller, onClose = { sheet = TvSheet.None })
     }
 }
+
+/** Whether the TV answered with its pictures, or with a list that cannot be read: its slideshow works without one. */
+private val LibraryListing.isAnswer: Boolean get() = this is LibraryListing.Loaded || this is LibraryListing.Failed
 
 /** The bar for what is on screen; null where there is nothing to do, or no room for one on a phone on its side. */
 @Composable
@@ -142,17 +141,17 @@ private fun tvBar(
 ): (@Composable ColumnScope.() -> Unit)? {
     val selecting = part == TvPart.Pictures && library.selected.isNotEmpty()
     return when {
-        library.loaded == null || (wideWindow && !selecting) -> null
+        !library.listing.isAnswer || (wideWindow && !selecting) -> null
+
         selecting -> ({ SelectionBar(library, connected, controller.library) })
+
         part == TvPart.Slideshow -> ({ ApplyBar(slideshow, connected, controller.slideshow) })
+
+        // The empty grid has the same button in its middle.
+        library.loaded?.pictures?.isEmpty() == true -> null
+
         else -> ({ AddPicturesBar(connected, onAdd) })
     }
-}
-
-/** The two parts, above what they switch between. */
-@Composable
-private fun PinnedParts(content: @Composable () -> Unit) {
-    Box(Modifier.padding(horizontal = screenGutter).padding(bottom = DesignSpace.s8)) { content() }
 }
 
 @Composable
@@ -163,13 +162,28 @@ private fun ColumnScope.TvPartContent(
     controller: TvController,
     connected: Boolean,
     onAdd: () -> Unit,
-    header: (@Composable () -> Unit)?,
 ) {
     val fill = Modifier.weight(1f).fillMaxWidth()
-    when (part) {
-        TvPart.Pictures -> TvPictureGrid(library, controller.library, connected, onAdd, header, fill)
-        TvPart.Slideshow -> SlideshowForm(slideshow, controller.slideshow, connected, header, fill)
+    val failed = library.listing as? LibraryListing.Failed
+    when {
+        part == TvPart.Slideshow -> SlideshowForm(slideshow, controller.slideshow, connected, fill)
+
+        failed != null -> WayOut(
+            title = "Could not read the pictures on the TV",
+            body = failed.message,
+            action = "Try again",
+            onAction = controller.library::refresh,
+            modifier = fill,
+        )
+
+        else -> TvPictureGrid(library, controller.library, connected, onAdd, fill)
     }
+}
+
+/** Add pictures on a phone on its side, where there is no bar for it. */
+@Composable
+private fun AddPicturesIcon(connected: Boolean, onAdd: () -> Unit) {
+    CircleIconButton(DesignIcons.Plus, "Add pictures", onAdd, enabled = connected)
 }
 
 @Composable
@@ -261,10 +275,8 @@ private fun BatchBanner(batch: TvBatchState, onOpen: () -> Unit) {
 @Composable
 private fun NotShown(
     connection: ConnectionState,
-    listing: LibraryListing,
     name: String,
     actions: TvActions,
-    library: TvLibraryController,
     onFindAnother: () -> Unit,
 ) {
     when (connection) {
@@ -274,27 +286,9 @@ private fun NotShown(
             WaitingForTv("Connecting to $name", line = null, onCancel = actions::cancel)
         }
 
-        is ConnectionState.Connected -> if (listing is LibraryListing.Failed) {
-            WayOut("Could not read the pictures on the TV", listing.message, "Try again", library::refresh)
-        } else {
-            LoadingPictures()
-        }
+        is ConnectionState.Connected -> LoadingPictures()
 
-        is ConnectionState.Failed -> WayOut(
-            title = when (connection.problem) {
-                ConnectProblem.NotFound -> "$name did not answer"
-                ConnectProblem.NotPaired -> "$name needs your OK again"
-                ConnectProblem.Other -> "Could not connect to $name"
-            },
-            body = when (connection.problem) {
-                ConnectProblem.NotFound -> NOT_FOUND_HELP
-                ConnectProblem.NotPaired -> "It does not know this phone any more. Connect, then press Allow on the TV."
-                ConnectProblem.Other -> connection.message
-            },
-            action = if (connection.problem == ConnectProblem.NotPaired) "Connect" else "Try again",
-            onAction = actions::reconnect,
-            onFindAnother = onFindAnother,
-        )
+        is ConnectionState.Failed -> FailedToConnect(connection, name, actions, onFindAnother)
 
         is ConnectionState.Dropped, ConnectionState.Disconnected -> WayOut(
             title = "$name is not connected",
@@ -307,15 +301,44 @@ private fun NotShown(
 }
 
 @Composable
+private fun FailedToConnect(
+    failed: ConnectionState.Failed,
+    name: String,
+    actions: TvActions,
+    onFindAnother: () -> Unit,
+) {
+    val (title, body) = when (failed.problem) {
+        ConnectProblem.NotFound -> "$name did not answer" to NOT_FOUND_HELP
+
+        ConnectProblem.Moved ->
+            "$name has another address now" to "Something else answers where it was. Look for the TV again."
+
+        ConnectProblem.NotPaired ->
+            "$name needs your OK again" to
+                "It does not know this phone any more. Connect, then press Allow on the TV."
+
+        ConnectProblem.Other -> "Could not connect to $name" to failed.message
+    }
+    WayOut(
+        title = title,
+        body = body,
+        action = if (failed.problem == ConnectProblem.NotPaired) "Connect" else "Try again",
+        onAction = actions::reconnect,
+        onFindAnother = onFindAnother,
+    )
+}
+
+@Composable
 private fun WayOut(
     title: String,
     body: String,
     action: String,
     onAction: () -> Unit,
+    modifier: Modifier = Modifier,
     onFindAnother: (() -> Unit)? = null,
 ) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))

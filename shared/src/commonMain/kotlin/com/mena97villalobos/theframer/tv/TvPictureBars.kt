@@ -39,48 +39,27 @@ internal fun AddPicturesBar(connected: Boolean, onAdd: () -> Unit) {
     )
 }
 
-/** The bar under the grid for the selected pictures. It is pinned, so the tiles never move when a selection starts. */
+/**
+ * The bar under the grid for the selected pictures. It is pinned, so the tiles never move when a selection starts. On a
+ * phone on its side it is one row, which leaves the grid its room.
+ */
 @Composable
 internal fun SelectionBar(state: TvLibraryState, connected: Boolean, library: TvLibraryController) {
     var confirming by rememberSaveable { mutableStateOf(false) }
     val enabled = connected && !state.busy
-    val danger = LocalDesignColors.current.Danger
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = screenGutter, vertical = DesignSpace.s8),
-        verticalArrangement = Arrangement.spacedBy(DesignSpace.s4),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            BasicText(
-                text = "${state.selected.size} selected",
-                modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
-                style = sansStyle(DesignTypeScale.body, FontWeight.Medium),
-            )
-            TextActionButton("Clear", library::clearSelection)
+    val padding = Modifier.fillMaxWidth().padding(horizontal = screenGutter, vertical = DesignSpace.s8)
+    val add = { library.setInSlideshow(state.selected, inSlideshow = true) }
+    val delete = { confirming = true }
+    if (wideWindow) {
+        Row(padding, Arrangement.spacedBy(DesignSpace.s16), Alignment.CenterVertically) {
+            SelectedCount(state.selected.size, library::clearSelection, Modifier.weight(1f))
+            SelectionActions(enabled, add, delete, Modifier.weight(1f))
         }
-        ButtonPair(
-            firstLabel = "Add to slideshow",
-            secondLabel = "Delete",
-            first = { label, sized ->
-                OutlineButton(
-                    text = label,
-                    onClick = { library.setInSlideshow(state.selected, inSlideshow = true) },
-                    modifier = sized,
-                    enabled = enabled,
-                    contentPadX = DesignSpace.s12,
-                )
-            },
-            second = { label, sized ->
-                OutlineButton(
-                    text = label,
-                    onClick = { confirming = true },
-                    modifier = sized,
-                    enabled = enabled,
-                    borderColor = danger,
-                    textColor = danger,
-                    contentPadX = DesignSpace.s12,
-                )
-            },
-        )
+    } else {
+        Column(padding, Arrangement.spacedBy(DesignSpace.s4)) {
+            SelectedCount(state.selected.size, library::clearSelection)
+            SelectionActions(enabled, add, delete)
+        }
     }
     if (confirming) {
         DeleteDialog(
@@ -92,6 +71,42 @@ internal fun SelectionBar(state: TvLibraryState, connected: Boolean, library: Tv
             onDismiss = { confirming = false },
         )
     }
+}
+
+@Composable
+private fun SelectedCount(count: Int, onClear: () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        BasicText(
+            text = "$count selected",
+            modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+            style = sansStyle(DesignTypeScale.body, FontWeight.Medium),
+        )
+        TextActionButton("Clear", onClear)
+    }
+}
+
+@Composable
+private fun SelectionActions(enabled: Boolean, onAdd: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
+    val danger = LocalDesignColors.current.Danger
+    ButtonPair(
+        firstLabel = "Add to slideshow",
+        secondLabel = "Delete",
+        first = { label, sized ->
+            OutlineButton(label, onAdd, sized, enabled = enabled, contentPadX = DesignSpace.s12)
+        },
+        second = { label, sized ->
+            OutlineButton(
+                text = label,
+                onClick = onDelete,
+                modifier = sized,
+                enabled = enabled,
+                borderColor = danger,
+                textColor = danger,
+                contentPadX = DesignSpace.s12,
+            )
+        },
+        modifier = modifier,
+    )
 }
 
 /** Asks before [what] goes from the TV. */

@@ -25,6 +25,7 @@ import com.mena97villalobos.designsystem.settings.SettingsGroup
 import com.mena97villalobos.designsystem.settings.SettingsSwitchRow
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.theframer.kit.BusyMessage
+import com.mena97villalobos.theframer.kit.largeText
 import com.mena97villalobos.theframer.kit.screenGutter
 
 private val SOURCES = listOf(
@@ -33,13 +34,12 @@ private val SOURCES = listOf(
     Segment(SlideshowSource.Picked, "My picks"),
 )
 
-/** The TV's slideshow: what it runs now, and what to change. [header] goes first and scrolls along. */
+/** The TV's slideshow: what it runs now, and what to change. */
 @Composable
 internal fun SlideshowForm(
     state: TvSlideshowState,
     slideshow: TvSlideshowController,
     connected: Boolean,
-    header: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -49,7 +49,6 @@ internal fun SlideshowForm(
             .navigationBarsPadding(),
         verticalArrangement = Arrangement.spacedBy(DesignSpace.s16),
     ) {
-        header?.invoke()
         // The first answer fills the form in, so there is nothing to choose from before it.
         if (state.loading && state.reported == null && !state.edited) {
             BusyMessage("Asking the TV about its slideshow", Modifier.fillMaxWidth())
@@ -60,7 +59,7 @@ internal fun SlideshowForm(
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
         state.notice?.takeIf { it.tone != NoticeTone.Done }?.let { NoticeBanner(it) }
-        SegmentedPicker(SOURCES, state.choice.source, { source -> slideshow.choose { it.copy(source = source) } })
+        SourcePicker(state.choice.source) { source -> slideshow.choose { it.copy(source = source) } }
         SectionBlurb(
             text = when (state.choice.source) {
                 SlideshowSource.Picked -> "Pictures you added here, and any marked as favourite on the TV."
@@ -73,6 +72,24 @@ internal fun SlideshowForm(
         if (wideWindow) {
             ApplyButton(state, connected, slideshow, Modifier.fillMaxWidth())
         }
+    }
+}
+
+/** Three equal parts, or chips where large text would cut the words. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SourcePicker(selected: SlideshowSource, onSelect: (SlideshowSource) -> Unit) {
+    if (largeText) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(DesignSpace.s8),
+            verticalArrangement = Arrangement.spacedBy(DesignSpace.s8),
+        ) {
+            SOURCES.forEach { (source, label) ->
+                SelectChip(label, source == selected, { onSelect(source) }, role = Role.RadioButton)
+            }
+        }
+    } else {
+        SegmentedPicker(SOURCES, selected, onSelect)
     }
 }
 

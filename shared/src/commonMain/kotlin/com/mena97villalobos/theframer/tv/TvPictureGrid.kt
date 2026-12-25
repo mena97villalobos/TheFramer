@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -46,12 +47,14 @@ import com.mena97villalobos.designsystem.theme.LocalDesignColors
 import com.mena97villalobos.designsystem.theme.LocalDesignMetrics
 import com.mena97villalobos.designsystem.theme.StatusTone
 import com.mena97villalobos.designsystem.theme.sansStyle
+import com.mena97villalobos.designsystem.tokens.DesignIconSize
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.designsystem.tokens.DesignTypeScale
 import com.mena97villalobos.theframer.core.PlatformBackHandler
 import com.mena97villalobos.theframer.kit.Glyph
 import com.mena97villalobos.theframer.kit.PANEL_ASPECT
 import com.mena97villalobos.theframer.kit.Picture
+import com.mena97villalobos.theframer.kit.largeText
 import com.mena97villalobos.theframer.kit.screenGutter
 
 private const val PORTRAIT_COLUMNS = 2
@@ -84,7 +87,6 @@ internal fun TvPictureGrid(
     library: TvLibraryController,
     connected: Boolean,
     onAdd: () -> Unit,
-    header: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val listing = state.loaded ?: return
@@ -103,7 +105,6 @@ internal fun TvPictureGrid(
         horizontalArrangement = Arrangement.spacedBy(DesignSpace.s12),
         verticalArrangement = Arrangement.spacedBy(DesignSpace.s12),
     ) {
-        header?.let { wideItem("parts", it) }
         state.notice?.takeIf { it.tone != NoticeTone.Done }?.let { notice ->
             wideItem("notice") { NoticeBanner(notice) }
         }
@@ -224,16 +225,24 @@ private fun PictureTile(
         selecting = selecting,
         onClickLabel = if (selecting) "Select" else "Open",
         onLongClickLabel = "Select several",
-        badge = if (picture.inSlideshow) {
-            {
-                StatusChip(StatusTone.Info, "Slideshow", Modifier.padding(DesignSpace.s4), icon = DesignIcons.Star)
-            }
-        } else {
-            null
-        },
+        badge = if (picture.inSlideshow) ({ SlideshowBadge() }) else null,
         modifier = modifier.fillMaxWidth().aspectRatio(PANEL_ASPECT),
     ) {
         TvThumbnail(picture, thumbnail, thumbnailsDone, Modifier.fillMaxSize())
+    }
+}
+
+/** The mark of a picture in the slideshow: in words, or the star alone where large text would cut the word. */
+@Composable
+private fun SlideshowBadge() {
+    val inset = Modifier.padding(DesignSpace.s4)
+    if (largeText) {
+        val colors = LocalDesignColors.current
+        Box(inset.clip(CircleShape).background(colors.InverseSurface).padding(DesignSpace.s6)) {
+            Glyph(DesignIcons.Star, "In the slideshow", size = DesignIconSize.inline, tint = colors.OnInverseSurface)
+        }
+    } else {
+        StatusChip(StatusTone.Info, "Slideshow", inset, icon = DesignIcons.Star)
     }
 }
 
@@ -243,9 +252,11 @@ internal fun TvThumbnail(picture: TvPicture, bytes: ByteArray?, done: Boolean, m
     val title = picture.displayTitle
     if (bytes != null) {
         val context = LocalPlatformContext.current
-        // Named for the memory cache, which has no key for bytes, so scrolling back does not decode it again.
+        // Named for the memory cache, which has no key for bytes, so scrolling back does not decode it again. By its
+        // content and not by its id alone, which the TV may give to another picture one day.
         val request = remember(picture.contentId, bytes) {
-            ImageRequest.Builder(context).data(bytes).memoryCacheKey("tv:${picture.contentId}").build()
+            val key = "tv:${picture.contentId}:${bytes.contentHashCode()}"
+            ImageRequest.Builder(context).data(bytes).memoryCacheKey(key).build()
         }
         Picture(request, title, modifier)
     } else {

@@ -39,6 +39,8 @@ internal data class FrameTvTimeouts(
     val presenceMillis: Long = 3_000,
     /** After a broken transfer, how long to wait for the TV to say why. */
     val refusalMillis: Long = 1_000,
+    /** Between the TV's answer to an upload and its word that the picture is in My Photos. */
+    val settleMillis: Long = 3_000,
 )
 
 @OptIn(ExperimentalUuidApi::class)

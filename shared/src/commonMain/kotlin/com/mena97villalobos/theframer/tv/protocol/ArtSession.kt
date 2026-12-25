@@ -40,6 +40,9 @@ private sealed interface SessionEvent {
 
 private const val INBOX_BUFFER = 256
 
+/** The event that says a picture is in My Photos. */
+private const val IMAGE_ADDED = "image_added"
+
 /** An open art channel. Replies are matched on `request_id`, then `id`; pushed events have neither. */
 internal class ArtSession(
     private val session: DefaultClientWebSocketSession,
@@ -117,9 +120,16 @@ internal class ArtSession(
                 val added = inbox.awaitFor(outgoing, timeouts.imageAddedMillis, acceptIdless = true) { reply ->
                     val contentId = reply.string("content_id")
                     val stale = reply.correlationId == null && contentId != null && contentId in known
-                    contentId != null && !stale && (reply.event == "send_image" || reply.event == "image_added")
+                    contentId != null && !stale && (reply.event == "send_image" || reply.event == IMAGE_ADDED)
                 }
                 val contentId = added?.string("content_id") ?: findUnconfirmed(imageDate)
+                // Newer TVs answer the request first and announce the picture after. The reference libraries show a
+                // picture only then, and so does this: before it, the TV may not know the id yet.
+                if (added?.event == "send_image") {
+                    inbox.awaitFor(outgoing, timeouts.settleMillis, acceptIdless = true) {
+                        it.event == IMAGE_ADDED && it.string("content_id") == contentId
+                    }
+                }
                 contentId?.also(known::add) ?: throw FrameTvException.UploadNotConfirmed()
             } finally {
                 confirming = false
@@ -141,7 +151,7 @@ internal class ArtSession(
 
     /** Hands [message] to whoever waits for it. A picture announced outside an upload is known from then on. */
     private suspend fun take(message: ArtReply) {
-        if (!confirming && message.event == "image_added" && message.correlationId == null) {
+        if (!confirming && message.event == IMAGE_ADDED && message.correlationId == null) {
             message.string("content_id")?.let(known::add)
         }
         events.emit(SessionEvent.Reply(message))

@@ -2,6 +2,7 @@ package com.mena97villalobos.theframer.tv
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -34,47 +35,25 @@ internal fun TvPictureSheet(
     onClose: () -> Unit,
 ) {
     var confirming by rememberSaveable { mutableStateOf(false) }
-    val enabled = connected && !state.busy
-    val danger = LocalDesignColors.current.Danger
+    val body: @Composable (Modifier) -> Unit = { PictureAndSupport(picture, thumbnail, it) }
+    val actions: @Composable (Modifier) -> Unit = {
+        PictureActions(picture, state, library, connected, onDelete = { confirming = true }, modifier = it)
+    }
     BottomSheet(onDismiss = onClose, wrapContent = true, scrollable = true, paneTitle = picture.displayTitle) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(bottom = DesignSpace.s24),
             verticalArrangement = Arrangement.spacedBy(DesignSpace.s16),
         ) {
             SheetHeader(title = picture.displayTitle, onClose = onClose)
-            SectionCard {
-                TvThumbnail(picture, thumbnail, done = true, Modifier.fillMaxWidth().aspectRatio(PANEL_ASPECT))
+            if (wideWindow) {
+                Row(horizontalArrangement = Arrangement.spacedBy(DesignSpace.s16)) {
+                    body(Modifier.weight(1f))
+                    actions(Modifier.weight(1f))
+                }
+            } else {
+                body(Modifier)
+                actions(Modifier)
             }
-            // The title says when it was sent for a picture without a name of its own.
-            if (picture.title != null) {
-                val support = listOfNotNull(picture.artist, picture.sentOn?.let { "sent $it" }).joinToString(", ")
-                if (support.isNotEmpty()) SectionBlurb(support, subdued = true)
-            }
-            if (!connected) SectionBlurb("Connect to the TV to change this picture.")
-            state.notice?.takeIf { it.tone != NoticeTone.Done }?.let { NoticeBanner(it) }
-            SolidButton(
-                text = "Show on the TV",
-                onClick = { library.show(picture.contentId) },
-                enabled = enabled,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            SettingsGroup {
-                SettingsSwitchRow(
-                    title = "In the slideshow",
-                    support = "Adds it to the TV's favourites, which My picks goes through.",
-                    checked = picture.inSlideshow,
-                    onCheckedChange = { library.setInSlideshow(setOf(picture.contentId), it) },
-                    enabled = enabled,
-                )
-            }
-            OutlineButton(
-                text = "Delete from the TV",
-                onClick = { confirming = true },
-                enabled = enabled,
-                borderColor = danger,
-                textColor = danger,
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
     }
     if (confirming) {
@@ -85,6 +64,60 @@ internal fun TvPictureSheet(
                 library.delete(setOf(picture.contentId))
             },
             onDismiss = { confirming = false },
+        )
+    }
+}
+
+@Composable
+private fun PictureAndSupport(picture: TvPicture, thumbnail: ByteArray?, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(DesignSpace.s16)) {
+        SectionCard {
+            TvThumbnail(picture, thumbnail, done = true, Modifier.fillMaxWidth().aspectRatio(PANEL_ASPECT))
+        }
+        // The title says when it was sent for a picture without a name of its own.
+        if (picture.title != null) {
+            val support = listOfNotNull(picture.artist, picture.sentOn?.let { "sent $it" }).joinToString(", ")
+            if (support.isNotEmpty()) SectionBlurb(support, subdued = true)
+        }
+    }
+}
+
+@Composable
+private fun PictureActions(
+    picture: TvPicture,
+    state: TvLibraryState,
+    library: TvLibraryController,
+    connected: Boolean,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val enabled = connected && !state.busy
+    val danger = LocalDesignColors.current.Danger
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(DesignSpace.s16)) {
+        if (!connected) SectionBlurb("Connect to the TV to change this picture.")
+        state.notice?.takeIf { it.tone != NoticeTone.Done }?.let { NoticeBanner(it) }
+        SolidButton(
+            text = "Show on the TV",
+            onClick = { library.show(picture.contentId) },
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        SettingsGroup {
+            SettingsSwitchRow(
+                title = "In the slideshow",
+                support = "Adds it to the TV's favourites, which My picks goes through.",
+                checked = picture.inSlideshow,
+                onCheckedChange = { library.setInSlideshow(setOf(picture.contentId), it) },
+                enabled = enabled,
+            )
+        }
+        OutlineButton(
+            text = "Delete from the TV",
+            onClick = onDelete,
+            enabled = enabled,
+            borderColor = danger,
+            textColor = danger,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }

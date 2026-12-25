@@ -8,6 +8,9 @@ internal sealed class FrameTvException(message: String) : Exception(message) {
     /** The TV could not be reached at all: wrong address, TV off, not on this network. */
     class Unreachable(what: String) : FrameTvException("Could not reach $what")
 
+    /** Something else answers at the address the TV had: the router gave it to another device. */
+    class OtherDevice : FrameTvException("Another device has the TV's address")
+
     /** `ms.channel.timeOut` while pairing, or no answer in time: Allow was not pressed. */
     class PairingTimedOut : FrameTvException("The TV did not allow the connection in time")
 

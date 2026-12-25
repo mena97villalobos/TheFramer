@@ -295,16 +295,29 @@ class TvControllerTest {
     }
 
     @Test
-    fun lookingNoticesThatAnotherDeviceHasTheTvsAddress() = runBlocking {
-        pairedEarlier()
-        platform.tokens.last = platform.tokens.last?.copy(tvKey = "uuid:another-tv")
-        platform.tokens.tokens["uuid:another-tv"] = "555"
-        val controller = controller()
+    fun anotherDeviceAtTheTvsAddressIsNeverPairedWith() = runBlocking {
+        val release = TestPlatform(jpeg, isDebugBuild = false)
+        release.tokens.last = RememberedTv(HOST, plain = false, tvKey = "uuid:another-tv", name = "Living room")
+        release.tokens.tokens["uuid:another-tv"] = "555"
+        val controller = controller(release)
         controller.check()
         controller.awaitState { it.presence == TvPresence.NotFound }
-        controller.connectToLast(ConnectMode.Quiet)
-        assertEquals(ConnectProblem.NotFound, controller.awaitFailed().problem)
+        // Not even when the user asks for the TV: it is looked for by its id, and this is not it.
+        controller.connectToLast(ConnectMode.Asked)
+        assertEquals(ConnectProblem.Moved, controller.awaitFailed().problem)
+        assertEquals(1, release.searches.get())
         assertTrue(tv.remoteTokens.isEmpty(), "the token of one TV was shown to another")
+        controller.close()
+    }
+
+    @Test
+    fun theFakeTvIsTheSameOneAfterARestart() = runBlocking {
+        pairedEarlier()
+        platform.tokens.last = platform.tokens.last?.copy(tvKey = "uuid:its-id-before-the-restart")
+        val controller = controller()
+        controller.connectToLast(ConnectMode.Asked)
+        controller.awaitConnected()
+        assertEquals(tv.deviceId, platform.tokens.last?.tvKey)
         controller.close()
     }
 

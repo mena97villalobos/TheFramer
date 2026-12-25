@@ -96,6 +96,8 @@ class FakeFrameTv(
         val contentListText: String? = null,
         val answerThumbnails: Boolean = true,
         val refuseSelectOf: Set<String> = emptySet(),
+        /** Refuses to show an upload before its `image_added` went out: the TV does not know the id until then. */
+        val refuseEarlySelect: Boolean = false,
         /** Whether the TV has brightness and colour tone for art, and whether it does what it is told with them. */
         val hasLookSettings: Boolean = true,
         val takesLookSettings: Boolean = true,
@@ -128,6 +130,7 @@ class FakeFrameTv(
     private val pendingUploads = ConcurrentHashMap<String, PendingUpload>()
     private val artSessions: MutableSet<DefaultWebSocketServerSession> = ConcurrentHashMap.newKeySet()
     private val mutedSessions: MutableSet<DefaultWebSocketServerSession> = ConcurrentHashMap.newKeySet()
+    private val announced: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private var nextContent = 49
 
     /** The TV's id, as its device info gives it. */
@@ -376,7 +379,8 @@ class FakeFrameTv(
             "select_image" -> {
                 val contentId = inner["content_id"]?.jsonPrimitive?.content.orEmpty()
                 selected += contentId
-                if (contentId in behaviour.refuseSelectOf) {
+                val early = behaviour.refuseEarlySelect && contentId !in announced
+                if (early || contentId in behaviour.refuseSelectOf) {
                     sendError(requestId, "-4", dataText)
                 } else if (behaviour.answerSelect) {
                     sendD2d(
@@ -549,9 +553,11 @@ class FakeFrameTv(
             // The confirmation arrives after the client has moved on, as reported for some TVs.
             scope.launch {
                 delay(lateBy)
+                announced += contentId
                 pending.session.sendD2d(imageAdded)
             }
         } else {
+            announced += contentId
             pending.session.sendD2d(imageAdded)
         }
     }

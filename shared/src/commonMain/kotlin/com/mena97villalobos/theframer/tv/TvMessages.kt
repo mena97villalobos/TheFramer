@@ -36,6 +36,9 @@ internal fun Throwable.userMessage(): String = when (this) {
 private fun FrameTvException.tvMessage(): String = when (this) {
     is FrameTvException.Unreachable -> "The TV did not answer. $NOT_FOUND_HELP"
 
+    is FrameTvException.OtherDevice ->
+        "Another device answers at the TV's address now. Open the TV's screen and look for the TV again."
+
     is FrameTvException.PairingTimedOut ->
         "Nobody pressed Allow on the TV in time. Try again and press Allow within 30 seconds."
 

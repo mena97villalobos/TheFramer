@@ -172,17 +172,21 @@ private fun initialState(platform: TvPlatform): TvUiState {
     )
 }
 
+/** Whether the TV was not where it used to be. */
+private val ConnectProblem.meansAway: Boolean
+    get() = this == ConnectProblem.NotFound || this == ConnectProblem.Moved
+
 /** What this state says about whether the TV is there; [before] when it says nothing. */
 private fun ConnectionState.presence(before: TvPresence): TvPresence = when {
     this is ConnectionState.Connected -> TvPresence.Awake
     this is ConnectionState.Dropped -> TvPresence.Unknown
-    this is ConnectionState.Failed && problem == ConnectProblem.NotFound -> TvPresence.NotFound
+    this is ConnectionState.Failed && problem.meansAway -> TvPresence.NotFound
     else -> before
 }
 
 /** This state after a look at the TV, which gave [info]. A TV that is there again is not "not found" any more. */
 private fun TvUiState.seen(info: TvDeviceInfo?): TvUiState {
-    val outdated = info != null && (connection as? ConnectionState.Failed)?.problem == ConnectProblem.NotFound
+    val outdated = info != null && (connection as? ConnectionState.Failed)?.problem?.meansAway == true
     return copy(
         presence = info.toPresence(),
         connection = if (outdated) ConnectionState.Disconnected else connection,
