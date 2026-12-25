@@ -12,14 +12,14 @@ internal val GalleryKind.keeper: String
 
 private fun count(number: Int, noun: String): String = if (number == 1) "1 $noun" else "$number ${noun}s"
 
-/** The quiet line over the pictures: how many there are, "so far" as long as more can come, and who is still asked. */
-internal fun FeedState.resultsLine(kind: GalleryKind): String {
-    val pictures = count(artworks.size, "picture") + if (isComplete) "" else " so far"
-    return when {
-        artworks.isEmpty() -> "Asking ${count(asking.size, kind.keeper)}"
-        asking.isEmpty() -> pictures
-        else -> "$pictures, asking ${count(asking.size, "more ${kind.keeper}")}"
-    }
+/**
+ * How many pictures there are, "so far" as long as more can come, or who is asked while there is none. After that the
+ * last row of the list says that more museums are being asked.
+ */
+internal fun FeedState.resultsLine(kind: GalleryKind): String = when {
+    artworks.isEmpty() -> "Asking ${count(asking.size, kind.keeper)}"
+    isComplete -> count(artworks.size, "picture")
+    else -> "${count(artworks.size, "picture")} so far"
 }
 
 /** What did not come while the rest did, as whole sentences; null when everything came. */

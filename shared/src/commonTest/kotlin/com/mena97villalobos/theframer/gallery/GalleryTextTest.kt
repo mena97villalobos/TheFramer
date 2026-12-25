@@ -15,15 +15,16 @@ class GalleryTextTest {
     private val complete = FeedState(many, isComplete = true)
 
     @Test
-    fun theLineOverThePicturesCountsThemAndWhoIsStillAsked() {
+    fun theCountSaysWhetherMoreCanCome() {
         assertEquals("48 pictures", complete.resultsLine(Paintings))
         assertEquals("48 pictures so far", FeedState(many).resultsLine(Paintings))
         assertEquals("1 picture", FeedState(one, isComplete = true).resultsLine(Paintings))
+    }
+
+    @Test
+    fun withoutPicturesItSaysWhoIsAsked() {
         assertEquals("Asking 2 museums", FeedState(asking = setOf(Met, Chicago)).resultsLine(Paintings))
-        val waiting = FeedState(many, asking = setOf(Met))
-        assertEquals("48 pictures so far, asking 1 more museum", waiting.resultsLine(Paintings))
-        val space = FeedState(many, asking = setOf(ArtSource.Eso, ArtSource.Nasa))
-        assertEquals("48 pictures so far, asking 2 more archives", space.resultsLine(Space))
+        assertEquals("Asking 1 archive", FeedState(asking = setOf(ArtSource.Eso)).resultsLine(Space))
     }
 
     @Test
