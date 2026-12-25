@@ -1,44 +1,14 @@
 package com.mena97villalobos.theframer.gallery
 
 import io.ktor.client.HttpClient
-import io.ktor.client.HttpClientConfig
 import io.ktor.client.call.body
-import io.ktor.client.plugins.HttpTimeout
-import io.ktor.client.plugins.UserAgent
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.http.HttpStatusCode
-import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
-import kotlinx.serialization.json.Json
-
-private const val REQUEST_TIMEOUT_MS = 15_000L
-private const val CONNECT_TIMEOUT_MS = 8_000L
-
-/**
- * The User-Agent of every gallery request, image downloads included: the HTTP library's own, "okhttp/<version>" on
- * Android. The Art Institute of Chicago's image server answers Ktor's default ("Ktor client"), curl's and a browser's
- * with a Cloudflare challenge page instead of the image (seen on 2026-12-20), and lets OkHttp's through.
- */
-internal expect val galleryUserAgent: String
-
-/** The one HTTP client every museum shares: JSON, with timeouts and [galleryUserAgent], on the default engine. */
-fun createGalleryHttpClient(): HttpClient = HttpClient { configureGalleryClient() }
-
-internal fun HttpClientConfig<*>.configureGalleryClient() {
-    install(UserAgent) { agent = galleryUserAgent }
-    install(ContentNegotiation) {
-        json(Json { ignoreUnknownKeys = true })
-    }
-    install(HttpTimeout) {
-        requestTimeoutMillis = REQUEST_TIMEOUT_MS
-        connectTimeoutMillis = CONNECT_TIMEOUT_MS
-    }
-}
 
 /**
  * Which part of The Met a [MetClient] reads: the [source] it reports, the filters every search sends, and the search
