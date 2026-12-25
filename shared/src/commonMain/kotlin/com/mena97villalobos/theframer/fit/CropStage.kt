@@ -57,8 +57,8 @@ internal fun zoomLabel(state: CropState): String = "Zoom ${oneDecimal(state.zoom
 
 /**
  * The TV's 16:9 frame, as large as the space allows, with the crop of [image] in it. Dragging, pinching and a double
- * tap work on the whole stage, which is more room for two fingers than the frame. While the user moves the picture, or
- * [showRest] says so, what lies outside the crop shows dimmed around the frame.
+ * tap, which fits the picture again ([onFit]), work on the whole stage: that is more room for two fingers than the
+ * frame. While the user moves the picture, or [showRest] says so, what lies outside the crop shows dimmed around it.
  *
  * [crop] is read at gesture and draw time, so fast gestures never work from a stale state and recompose nothing.
  */
@@ -67,6 +67,7 @@ internal fun CropStage(
     image: LoadedImage,
     crop: () -> CropState,
     onCropChange: (CropState) -> Unit,
+    onFit: () -> Unit,
     onReset: () -> Unit,
     enabled: Boolean,
     showRest: Boolean,
@@ -81,7 +82,7 @@ internal fun CropStage(
         label = "rest of the picture",
     )
     val gestures = if (enabled) {
-        Modifier.cropGestures(geometry, crop, onCropChange, onReset, onMove = { isMoving = it })
+        Modifier.cropGestures(geometry, crop, onCropChange, onFit, onMove = { isMoving = it })
     } else {
         Modifier
     }
@@ -172,12 +173,12 @@ private fun Modifier.cropGestures(
     geometry: CropGeometry,
     crop: () -> CropState,
     onCropChange: (CropState) -> Unit,
-    onReset: () -> Unit,
+    onFit: () -> Unit,
     onMove: (Boolean) -> Unit,
 ): Modifier {
     val currentCrop by rememberUpdatedState(crop)
     val currentOnCropChange by rememberUpdatedState(onCropChange)
-    val currentOnReset by rememberUpdatedState(onReset)
+    val currentOnFit by rememberUpdatedState(onFit)
     val currentOnMove by rememberUpdatedState(onMove)
     return this
         .pointerInput(geometry) {
@@ -209,5 +210,5 @@ private fun Modifier.cropGestures(
                 )
             }
         }
-        .pointerInput(geometry) { detectTapGestures(onDoubleTap = { currentOnReset() }) }
+        .pointerInput(geometry) { detectTapGestures(onDoubleTap = { currentOnFit() }) }
 }

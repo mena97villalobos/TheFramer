@@ -66,9 +66,14 @@ class PaperMarginsTest {
 
     @Test
     fun sandAroundAPoolIsNotPaper() {
-        // Pale and even from afar, with straight banks, but every grain is another tone.
+        // Pale and even from afar, with straight banks, but most grains are lighter or darker than the rest.
         val sand = picture { x, y ->
-            if (x in 60 until 940 && y in 60 until 740) ink() else grey(210 + nextInt(-26, 27))
+            val grain = when (nextInt(10)) {
+                in 0..2 -> -21
+                in 3..5 -> 21
+                else -> 0
+            }
+            if (x in 60 until 940 && y in 60 until 740) ink() else grey(210 + grain)
         }
         assertEquals(whole, contentInsideBorders(sand))
     }

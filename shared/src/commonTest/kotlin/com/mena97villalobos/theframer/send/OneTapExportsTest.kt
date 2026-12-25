@@ -1,5 +1,6 @@
 package com.mena97villalobos.theframer.send
 
+import com.mena97villalobos.theframer.core.ArtworkCredit
 import com.mena97villalobos.theframer.core.ImageSource
 import com.mena97villalobos.theframer.fit.ExifOrientation
 import com.mena97villalobos.theframer.fit.ExportLibrary
@@ -15,18 +16,25 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 
-private val skaters = ImageSource.Local("https://example.test/skaters.jpg")
-private val niagara = ImageSource.Local("https://example.test/niagara.jpg")
+private fun artwork(title: String) = ImageSource.Remote(
+    url = "https://example.test/$title.jpg",
+    credit = ArtworkCredit(title, "Artist", "1889", "Museum", "https://example.test/$title", "CC0"),
+)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class OneTapExportsTest {
+    private val skaters = artwork("skaters")
+    private val niagara = artwork("niagara")
     private val folder = MemoryExports()
     private var opened = 0
 
     private fun TestScope.library() = ExportLibrary(folder, this, folder::write)
 
-    private fun cropOf(source: ImageSource) =
-        PictureCrop(OriginalImage(source, 4000, 3000, ExifOrientation.Normal), PixelRect(0, 375, 4000, 2250))
+    private fun cropOf(source: ImageSource, isDefault: Boolean = true) = PictureCrop(
+        original = OriginalImage(source, 4000, 3000, ExifOrientation.Normal, bytes = 5_000_000),
+        rect = PixelRect(0, 375, 4000, 2250),
+        isDefault = isDefault,
+    )
 
     private fun oneTap(library: ExportLibrary) = OneTapExports(library) { source ->
         opened++
@@ -51,10 +59,29 @@ class OneTapExportsTest {
     }
 
     @Test
+    fun afterARestartItIsStillTheSameFile() = runTest {
+        val first = oneTap(library()).fileFor(skaters)
+        val library = library()
+        // The museum has corrected its credit in the meantime.
+        val corrected = skaters.copy(credit = skaters.credit.copy(date = "c. 1889"))
+        assertEquals(first, oneTap(library).fileFor(corrected))
+        assertEquals(listOf(first), library.exports.value)
+        assertEquals(1, folder.written)
+        assertEquals(1, opened)
+    }
+
+    @Test
     fun theEditorSendsTheSameFileWhileTheCropIsNotMoved() = runTest {
         val library = library()
         val sent = oneTap(library).fileFor(skaters)
         assertEquals(sent, library.fileFor(cropOf(skaters)))
+    }
+
+    @Test
+    fun aCropTheUserChoseIsNotTakenForTheDefault() = runTest {
+        val library = library()
+        val chosen = library.fileFor(cropOf(skaters, isDefault = false).copy(rect = PixelRect(900, 900, 1600, 900)))
+        assertNotEquals(chosen, oneTap(library).fileFor(skaters))
     }
 
     @Test

@@ -67,6 +67,16 @@ private object AndroidExportFiles : ExportFiles {
         }
     }
 
+    override suspend fun reuse(matches: (ExportNote) -> Boolean): ExportedImage? = withContext(Dispatchers.IO) {
+        val dir = exportsDir()
+        val kept = newestFiles(dir.exportedJpegs(), EXPORTS_KEPT).map { File(dir, it.name) }
+        kept.firstOrNull { matches(readNote(it)) }?.let { file ->
+            // Otherwise the next export could push it out right after it was sent.
+            file.setLastModified(System.currentTimeMillis())
+            exportedImage(file, readNote(file))
+        }
+    }
+
     override suspend fun delete(path: String) = withContext(Dispatchers.IO) {
         val file = File(path)
         // Only files of ours: the path comes back from saved state.

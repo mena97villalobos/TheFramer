@@ -42,6 +42,16 @@ class ExportLibraryTest {
     }
 
     @Test
+    fun afterARestartTheSameCropIsStillTheSameFile() = runTest {
+        val first = library().fileFor(crop)
+        val another = library().fileFor(crop.copy(rect = PixelRect(0, 500, 4000, 2250)))
+        assertEquals(first, library().fileFor(crop))
+        assertEquals(2, folder.written)
+        // And it is the newest again, so that it does not make room for the next one.
+        assertEquals(listOf(first, another), folder.list())
+    }
+
+    @Test
     fun savingAndSendingAtTheSameMomentMakeOneFile() = runTest {
         val written = CompletableDeferred<Unit>()
         val library = library { written.await() }

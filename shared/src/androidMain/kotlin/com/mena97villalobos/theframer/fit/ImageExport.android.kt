@@ -41,7 +41,7 @@ internal actual suspend fun exportCrop(crop: PictureCrop): ExportedImage =
         } finally {
             panel.recycle()
         }
-        val note = ExportNote(source.credit, source)
+        val note = ExportNote(crop)
         writeNote(file, note)
         pruneExports()
         exportedImage(file, note)

@@ -7,18 +7,13 @@ import com.mena97villalobos.theframer.fit.ExportLibrary
 import com.mena97villalobos.theframer.fit.PictureCrop
 import com.mena97villalobos.theframer.fit.defaultCropOf
 
-/**
- * What "Send to TV" sends of an artwork nobody adjusted. Its default crop is remembered since the app started, so that
- * sending it again does not open the picture again; [library] keeps the file.
- */
+/** What "Send to TV" sends of an artwork nobody adjusted. */
 @Stable
 class OneTapExports internal constructor(
     private val library: ExportLibrary,
     private val defaultCrop: suspend (ImageSource) -> PictureCrop = ::defaultCropOf,
 ) {
-    private val crops = mutableMapOf<ImageSource, PictureCrop>()
-
-    /** The default crop of [source] as a file, which joins the kept exports. */
-    suspend fun fileFor(source: ImageSource): ExportedImage =
-        library.fileFor(crops.getOrPut(source) { defaultCrop(source) })
+    /** The default crop of [artwork] as a file. While the file is kept, the picture is not even opened again. */
+    suspend fun fileFor(artwork: ImageSource.Remote): ExportedImage =
+        library.defaultFileOf(artwork) ?: library.fileFor(defaultCrop(artwork))
 }

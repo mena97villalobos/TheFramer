@@ -24,8 +24,11 @@ internal data class OriginalImage(
     val height: Int get() = orientation.orientedHeight(rawWidth, rawHeight)
 }
 
-/** A part of a full-size picture: [rect], in the pixels of [original] once it is turned. */
-internal data class PictureCrop(val original: OriginalImage, val rect: PixelRect)
+/**
+ * A part of a full-size picture: [rect], in the pixels of [original] once it is turned. [isDefault] when it is what the
+ * picture is sent as when nobody adjusts it.
+ */
+internal data class PictureCrop(val original: OriginalImage, val rect: PixelRect, val isDefault: Boolean = false)
 
 /** A picture opened for the editor: a [preview] to draw, smaller and already the right way up, and its [original]. */
 internal class LoadedImage(val preview: ImageBitmap, val original: OriginalImage) {

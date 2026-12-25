@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import com.mena97villalobos.theframer.core.AndroidAppContext
 import com.mena97villalobos.theframer.core.ArtworkCredit
+import com.mena97villalobos.theframer.core.ImageSource
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import kotlin.io.path.createTempDirectory
@@ -11,6 +12,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class ExportFilesTest {
     private val files: File = createTempDirectory("files").toFile()
@@ -35,6 +37,37 @@ class ExportFilesTest {
     private fun export(name: String, note: ExportNote?): File = File(exportsDir(), name).apply {
         writeBytes(byteArrayOf(1))
         note?.let { writeNote(this, it) }
+    }
+
+    private val painting = OriginalImage(
+        source = ImageSource.Remote("https://example.test/skiffs.jpg", credit),
+        rawWidth = 4000,
+        rawHeight = 3000,
+        orientation = ExifOrientation.Normal,
+        bytes = 5_000_000,
+    )
+    private val crop = PictureCrop(painting, PixelRect(0, 375, 4000, 2250), isDefault = true)
+
+    @Test
+    fun theFolderRemembersWhatEachFileShows() = runBlocking {
+        val old = export("frame-0.jpg", ExportNote(credit, painting.source))
+        val sent = export("frame-1.jpg", ExportNote(crop))
+        val moved = export("frame-2.jpg", ExportNote(crop.copy(rect = PixelRect(0, 0, 4000, 2250), isDefault = false)))
+        listOf(old, sent, moved).forEachIndexed { index, file -> file.setLastModified(1_000_000L * (index + 1)) }
+        // A new instance each time, as after a restart of the app.
+        assertEquals(sent.path, createExportFiles().reuse { it.shows(crop) }?.path)
+        assertEquals(sent.path, createExportFiles().list().first().path, "it is the newest again")
+        val artwork = painting.source as ImageSource.Remote
+        assertEquals(sent.path, createExportFiles().reuse { it.isDefaultOf(artwork) }?.path)
+        createExportFiles().delete(sent.path)
+        assertNull(createExportFiles().reuse { it.shows(crop) })
+    }
+
+    @Test
+    fun aFileThatMadeRoomForNewerOnesIsForgotten() = runBlocking {
+        export("frame-0.jpg", ExportNote(crop)).setLastModified(1_000_000L)
+        repeat(EXPORTS_KEPT) { export("frame-${it + 1}.jpg", ExportNote(credit, source = null)) }
+        assertNull(createExportFiles().reuse { it.shows(crop) })
     }
 
     @Test
