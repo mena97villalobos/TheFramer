@@ -6,6 +6,13 @@ import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.jsonArray
@@ -26,6 +33,9 @@ private const val RECORDS = 100
  *
  * ESA's Hubble archive runs it too, but its robots.txt asks programs not to search it. Its pictures come only from the
  * list in the app.
+ *
+ * An answer can take longer than a list waits for one source. A search that is given up goes on, and asking again finds
+ * it on its way or answered.
  */
 internal class AstronomyArchive(
     private val http: HttpClient,
@@ -35,7 +45,22 @@ internal class AstronomyArchive(
     /** What stands before the number in the address of a later page. */
     private val laterPage: String,
 ) {
+    /** For the whole process, as the collections are. A search that fails ends nothing but itself. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val lock = Mutex()
+    private val searches = RecentMap<Pair<String, Int>, Deferred<ArtPage>>(REMEMBERED_SEARCHES)
+
     suspend fun search(query: String, batch: Int): ArtPage {
+        val key = query to batch
+        val answer = lock.withLock {
+            // One that failed counts as cancelled, and is asked for again.
+            val known = searches[key]?.takeUnless { it.isCancelled }
+            known ?: scope.async { ask(query, batch) }.also { searches[key] = it }
+        }
+        return answer.await()
+    }
+
+    private suspend fun ask(query: String, batch: Int): ArtPage {
         val number = batch + 1
         val response = http.get(if (number == 1) records else "$records$laterPage/$number/") {
             parameter("search", query)
