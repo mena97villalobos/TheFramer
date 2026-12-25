@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The icon in one colour, for the launcher's themed icons: only its shape counts, the system picks the colour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#000000"
+        android:fillType="evenOdd"
+        android:pathData="M26,37h56v34h-56z M29.8,40.8v26.4h48.4v-26.4z" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M60.5,51.5m-4.2,0a4.2,4.2 0,1 1,8.4 0a4.2,4.2 0,1 1,-8.4 0" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M28,61.8C36,54.5 45,54.5 52,59C61,64.5 70,63.5 80,57.6V69H28z" />
+</vector>

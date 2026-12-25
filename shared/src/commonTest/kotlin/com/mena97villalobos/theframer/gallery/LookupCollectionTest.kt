@@ -189,6 +189,17 @@ class LookupCollectionTest {
     }
 
     @Test
+    fun aSearchThatFindsAFeaturedWorkShowsTheAppsOwnRecord() = runTest {
+        val featured = work(2, width = 3840, height = 2160)
+        val collection = NumberedCollection(1..3, listOf(featured)) { number, _ -> work(number, width = 0, height = 0) }
+
+        val works = collection.works("sea")
+
+        assertEquals(featured, works[1])
+        assertEquals(listOf(1, 3), collection.lookups)
+    }
+
+    @Test
     fun aFeaturedSetThatComesWithTheAppAsksForNothing() = runTest {
         val featured = (1..42).map { work(it) }
         val collection = NumberedCollection(100..110, featured) { number, _ -> work(number) }

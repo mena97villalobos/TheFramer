@@ -1,17 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A picture frame (16:9) with a mountain and sun: the launcher icon's foreground. -->
+<!-- The launcher icon's foreground: a 16:9 picture in an ink frame, hanging on the paper-coloured background. All of
+     it lies in the 66 dp circle no launcher shape cuts. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- The shadow the frame throws on the wall. -->
     <path
-        android:fillColor="#E8D9B5"
-        android:pathData="M28,38h52v32h-52z M32,42v24h44v-24z" android:fillType="evenOdd" />
+        android:fillColor="#26231F"
+        android:fillAlpha="0.10"
+        android:pathData="M27.5,38h53v35.6h-53z" />
     <path
-        android:fillColor="#E8D9B5"
-        android:pathData="M34,64l12,-13l8,8l6,-5l14,10z" />
+        android:fillColor="#26231F"
+        android:fillAlpha="0.10"
+        android:pathData="M26.8,38h54.4v34.4h-54.4z" />
     <path
-        android:fillColor="#E8D9B5"
-        android:pathData="M66,48m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+        android:fillColor="#26231F"
+        android:pathData="M26,37h56v34h-56z" />
+    <!-- Sky, sun, far hills, near hill. -->
+    <path
+        android:fillColor="#F4E3BF"
+        android:pathData="M29.5,40.5h49v27h-49z" />
+    <path
+        android:fillColor="#E0A04A"
+        android:pathData="M61,52.5m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    <path
+        android:fillColor="#7FA596"
+        android:pathData="M29.5,57.5C36,51.5 41.5,50.5 47,54.5C54,59.5 60,58.5 66,55.5C71,53 75,53 78.5,54.8V67.5H29.5z" />
+    <path
+        android:fillColor="#1B4D3E"
+        android:pathData="M29.5,62.5C37,58 45,58.5 52,61.5C61,65.3 70,64.5 78.5,60.5V67.5H29.5z" />
 </vector>

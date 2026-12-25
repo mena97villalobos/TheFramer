@@ -11,8 +11,11 @@ import kotlinx.serialization.json.contentOrNull
 
 /** A WebSocket text frame from the TV, decoded. */
 internal sealed interface TvFrame {
-    /** `ms.channel.connect`: the token, if the TV sent one at the top level or for our client entry. */
-    data class Connected(val token: String?) : TvFrame
+    /**
+     * `ms.channel.connect`: our [token], if the TV sent one at the top level or with our client entry. Without one,
+     * [strayToken] is what it listed for a client that may be this app or another device.
+     */
+    data class Connected(val token: String?, val strayToken: String? = null) : TvFrame
 
     /** `ms.channel.ready`, sent on the art channel after connect. */
     data object Ready : TvFrame
@@ -73,7 +76,7 @@ internal fun parseTvFrame(text: String, ownName: String = encodeClientName()): T
     parseObjectOrNull(text.trim())?.let { root -> classifyFrame(root, ownName) }
 
 private fun classifyFrame(root: JsonObject, ownName: String): TvFrame = when (val event = root.string("event")) {
-    "ms.channel.connect" -> TvFrame.Connected(extractToken(root["data"] as? JsonObject, ownName))
+    "ms.channel.connect" -> readTokens(root["data"] as? JsonObject, ownName)
 
     "ms.channel.ready" -> TvFrame.Ready
 
@@ -87,24 +90,26 @@ private fun classifyFrame(root: JsonObject, ownName: String): TvFrame = when (va
     else -> TvFrame.Other(event)
 }
 
-private data class ClientToken(val name: String?, val isHost: Boolean, val token: String)
+private data class ClientToken(val id: String?, val name: String?, val isHost: Boolean, val token: String)
 
 /**
  * The token from `ms.channel.connect` data: top-level `token` (int or string) first, then
- * `clients[].attributes.token` for the entry carrying our name, then any non-host client's token.
+ * `clients[].attributes.token` of the entry with our name, or with the id the TV gave this connection.
  */
-internal fun extractToken(data: JsonObject?, ownName: String): String? {
+private fun readTokens(data: JsonObject?, ownName: String): TvFrame.Connected {
     val topLevel = data?.string("token")?.takeIf { it.isNotBlank() }
-    val clients = (data?.get("clients") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
-    return topLevel ?: clientTokens(clients).let { tokens ->
-        tokens.firstOrNull { it.name == ownName }?.token ?: tokens.firstOrNull { !it.isHost }?.token
-    }
+    val ownId = data?.string("id")
+    val listed = clientTokens((data?.get("clients") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject })
+    val own = listed.firstOrNull { it.name == ownName } ?: listed.firstOrNull { ownId != null && it.id == ownId }
+    val token = topLevel ?: own?.token
+    return TvFrame.Connected(token, strayToken = listed.firstOrNull { token == null && !it.isHost }?.token)
 }
 
 private fun clientTokens(clients: List<JsonObject>): List<ClientToken> = clients.mapNotNull { client ->
     val attributes = client["attributes"].decodeNestedObject()
     attributes?.string("token")?.takeIf { it.isNotBlank() }?.let { token ->
         ClientToken(
+            id = client.string("id"),
             name = attributes.string("name") ?: client.string("deviceName"),
             isHost = (client["isHost"] as? JsonPrimitive)?.booleanOrNull == true,
             token = token,

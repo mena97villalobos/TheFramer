@@ -3,13 +3,6 @@ package com.mena97villalobos.theframer.tv.protocol
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonPrimitive
 
-/** Everything the TV lists, in every folder. A favourite appears twice: in its own folder and in Favourites. */
-internal suspend fun ArtSession.contentList(): List<TvArtItem> {
-    val reply = request("get_content_list", timeoutMillis = timeouts.listMillis)
-        ?: throw FrameTvException.NoReply("get_content_list")
-    return parseContentList(reply)
-}
-
 /**
  * The thumbnails of [contentIds], keyed by content id. Pictures the TV has no thumbnail for are left out, so the map
  * can be smaller than the list.

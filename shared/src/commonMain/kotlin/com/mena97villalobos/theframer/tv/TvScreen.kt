@@ -1,61 +1,48 @@
 package com.mena97villalobos.theframer.tv
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import com.mena97villalobos.designsystem.button.OutlineButton
-import com.mena97villalobos.designsystem.button.SolidButton
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import com.mena97villalobos.designsystem.button.TextActionButton
 import com.mena97villalobos.designsystem.component.InfoBanner
-import com.mena97villalobos.designsystem.component.ListRow
-import com.mena97villalobos.designsystem.component.LoadingSpinner
-import com.mena97villalobos.designsystem.component.RowDivider
-import com.mena97villalobos.designsystem.component.ScreenScaffold
+import com.mena97villalobos.designsystem.component.MeterBar
 import com.mena97villalobos.designsystem.component.SectionBlurb
-import com.mena97villalobos.designsystem.component.SectionCard
-import com.mena97villalobos.designsystem.component.SectionLabel
-import com.mena97villalobos.designsystem.component.TopBar
-import com.mena97villalobos.designsystem.component.TopBarNavigation
 import com.mena97villalobos.designsystem.icons.DesignIcons
-import com.mena97villalobos.designsystem.input.DesignTextField
-import com.mena97villalobos.designsystem.input.FormField
-import com.mena97villalobos.designsystem.settings.SettingsGroup
-import com.mena97villalobos.designsystem.settings.SettingsSwitchRow
-import com.mena97villalobos.designsystem.theme.LocalDesignColors
 import com.mena97villalobos.designsystem.theme.StatusTone
-import com.mena97villalobos.designsystem.theme.sansStyle
+import com.mena97villalobos.designsystem.theme.displayStyle
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.designsystem.tokens.DesignTypeScale
 import com.mena97villalobos.theframer.kit.Toasts
+import com.mena97villalobos.theframer.kit.screenGutter
 
-private const val DISCLAIMER =
-    "Sending art uses Samsung's undocumented local API. It works on a 2026 Frame (art API 6.0.0.0) and, by the " +
-        "open-source samsungtvws project, on 2024-2025 Frames; a TV update could change it. The first time, press " +
-        "Allow on the TV when it asks."
-
-private const val DEVELOPER_TOGGLE_HELP =
-    "Debug builds only. Uses ws:// and http:// instead of the TV's TLS port, for the fake TV on the computer " +
-        "(10.0.2.2 from the emulator)."
-
-private const val PAIRING_HINT = "Press Allow on your TV now. It waits about 30 seconds."
-
-/** Find and pair the Frame, and look after the pictures on it. [controller] is the app's one connection. */
+/**
+ * What is on the TV and its slideshow, or finding and pairing a TV when none was. [controller] is the app's one
+ * connection: it stays open when this screen goes, and so does whatever it is sending.
+ */
 @Composable
 internal fun TvScreen(
     controller: TvController,
@@ -65,217 +52,135 @@ internal fun TvScreen(
 ) {
     val state by controller.state.collectAsState()
     val access = rememberLocalNetworkAccess()
-    // Debug builds never search on their own: on an emulator the search could leave through the host's network.
-    // Release builds search on open only when local network access is already granted, so no prompt pops up unasked.
-    LaunchedEffect(controller) { if (!state.developerOptionsAvailable && access.granted) controller.search() }
     val actions = remember(controller, access) { TvActions(controller, access) }
-    ScreenScaffold(
-        modifier = modifier,
-        keyboardAware = true,
-        topBar = { TopBar(title = "Your TV", navigation = TopBarNavigation(DesignIcons.Back, "Back", onBack)) },
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(DesignSpace.s16),
-            verticalArrangement = Arrangement.spacedBy(DesignSpace.s16),
-        ) {
-            TvScreenContent(state, controller, actions)
+    // Whoever came to connect their first TV came from somewhere, and goes back there once it is connected.
+    val firstTv = rememberSaveable { state.last == null }
+    var finding by rememberSaveable { mutableStateOf(firstTv) }
+    val connected = state.connection is ConnectionState.Connected
+    LaunchedEffect(controller) {
+        controller.batch.loadExports()
+        controller.connectToLast(ConnectMode.Quiet)
+    }
+    // Read here and not at every connect, so that a picture sent from another screen does not wait for thumbnails.
+    LaunchedEffect(controller, connected) {
+        if (connected) {
+            controller.library.refresh()
+            controller.slideshow.load()
         }
     }
-}
-
-@Composable
-private fun TvScreenContent(state: TvUiState, controller: TvController, actions: TvActions) {
-    InfoBanner(tone = StatusTone.Info, icon = DesignIcons.Info, text = DISCLAIMER)
-    val connected = state.connection as? ConnectionState.Connected
-    if (connected == null) {
-        FindTvSection(state, controller, actions)
+    if (state.last == null || finding) {
+        ConnectScreen(
+            state = state,
+            finder = controller.finder,
+            actions = actions,
+            onConnect = { name ->
+                toasts.show("Connected to $name")
+                finding = false
+                if (firstTv) onBack()
+            },
+            onBack = { if (firstTv || state.last == null) onBack() else finding = false },
+            modifier = modifier,
+        )
     } else {
-        ConnectedSection(connected)
-    }
-    ConnectionStatus(state.connection)
-    if (connected != null) ConnectedLibrary(controller)
-    ForgetButton(state, controller)
-}
-
-/** The sections that need a connected TV: send several, the pictures on it, and its slideshow. */
-@Composable
-private fun ConnectedLibrary(controller: TvController) {
-    val library by controller.library.state.collectAsState()
-    val slideshow by controller.slideshow.state.collectAsState()
-    val batch by controller.batch.state.collectAsState()
-    var overlay by remember { mutableStateOf(LibraryOverlay()) }
-    BatchSendSection(batch, controller.batch)
-    LibrarySection(library, controller.library, overlay) { overlay = it }
-    SlideshowSection(slideshow, controller.slideshow)
-}
-
-@Composable
-private fun FindTvSection(state: TvUiState, controller: TvController, actions: TvActions) {
-    Column(verticalArrangement = Arrangement.spacedBy(DesignSpace.s16)) {
-        val busy = state.connection is ConnectionState.Reaching || state.connection is ConnectionState.Pairing
-        SectionLabel("TVs on this network")
-        SectionCard {
-            Column {
-                when (val discovery = state.discovery) {
-                    DiscoveryState.Idle -> SectionBlurb(
-                        "Tap Search to look for Samsung TVs on this Wi-Fi, or enter the TV's address below.",
-                        Modifier.padding(DesignSpace.s16),
-                    )
-
-                    DiscoveryState.Searching -> SearchingRow()
-
-                    is DiscoveryState.Failed -> SectionBlurb(discovery.message, Modifier.padding(DesignSpace.s16))
-
-                    is DiscoveryState.Done ->
-                        DiscoveredList(discovery.tvs, enabled = !busy, onPick = actions::connect)
-                }
-            }
-        }
-        OutlineButton(
-            text = if (state.discovery == DiscoveryState.Idle) "Search" else "Search again",
-            onClick = actions::search,
-            enabled = state.discovery != DiscoveryState.Searching,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        FormField(
-            label = "TV address",
-            helper = "The IP address shown on the TV under Settings > Connection > Network > Network status.",
-        ) {
-            DesignTextField(
-                value = state.hostInput,
-                onValueChange = controller::onHostInput,
-                textStyle = sansStyle(DesignTypeScale.body),
-                placeholder = "192.168.1.20",
-                keyboardType = KeyboardType.Uri,
-                autoCorrect = false,
-                imeAction = ImeAction.Go,
-                keyboardActions = KeyboardActions(onGo = { actions.connect(state.hostInput) }),
-                enabled = !busy,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        if (state.developerOptionsAvailable) {
-            SettingsGroup {
-                SettingsSwitchRow(
-                    title = "Developer: plain connection (fake TV)",
-                    support = DEVELOPER_TOGGLE_HELP,
-                    checked = state.plainConnection,
-                    onCheckedChange = controller::onPlainConnection,
-                )
-            }
-        }
-        SolidButton(
-            text = "Connect",
-            onClick = { actions.connect(state.hostInput) },
-            enabled = !busy && state.hostInput.isNotBlank(),
-            modifier = Modifier.fillMaxWidth(),
+        TvPicturesScreen(
+            state = state,
+            controller = controller,
+            toasts = toasts,
+            actions = actions,
+            onFindAnother = {
+                controller.finder.reset()
+                finding = true
+            },
+            onBack = onBack,
+            modifier = modifier,
         )
     }
 }
 
-/** Search and connect, each behind the local network permission. */
-private class TvActions(private val controller: TvController, private val access: LocalNetworkAccess) {
-    fun search() = access.runWithAccess(onDenied = { controller.onLocalNetworkDenied() }) { controller.search() }
+/** What reaches the network, each behind the phone's permission for it. */
+internal class TvActions(private val controller: TvController, private val access: LocalNetworkAccess) {
+    /** Whether a search can start without Android asking the user something first. */
+    val granted: Boolean get() = access.granted
+
+    /** Whether the app may search as soon as the screen opens: never in a debug build, which may be on an emulator. */
+    val searchesAlone: Boolean get() = granted && !controller.state.value.developerOptionsAvailable
+
+    fun search() = access.runWithAccess(onDenied = controller.finder::onLocalNetworkDenied, controller.finder::search)
 
     fun connect(host: String) =
-        access.runWithAccess(onDenied = { controller.onLocalNetworkDenied(host) }) { controller.connect(host) }
+        access.runWithAccess(onDenied = controller.finder::onLocalNetworkDenied) { controller.connect(host) }
+
+    /** Connects to the TV used last, because the user asked for it. */
+    fun reconnect() = access.runWithAccess(onDenied = controller::onLocalNetworkDenied) {
+        controller.connectToLast(ConnectMode.Asked)
+    }
+
+    fun cancel() = controller.cancelConnect()
+
+    fun usePlainConnection(enabled: Boolean) = controller.onPlainConnection(enabled)
 }
 
-@Composable
-private fun SearchingRow() {
-    Row(
-        modifier = Modifier.padding(DesignSpace.s16),
-        horizontalArrangement = Arrangement.spacedBy(DesignSpace.s12),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        LoadingSpinner(contentDescription = null)
-        SectionBlurb("Looking for Samsung TVs...")
-    }
-}
+/** Whether the window is wider than it is high: a phone on its side, where a bar at the bottom costs too much. */
+internal val wideWindow: Boolean
+    @Composable @ReadOnlyComposable
+    get() = LocalWindowInfo.current.containerSize.let { it.width > it.height }
 
+/** Fills the screen while the TV waits for somebody to press Allow on it. */
 @Composable
-private fun DiscoveredList(tvs: List<DiscoveredTv>, enabled: Boolean, onPick: (String) -> Unit) {
-    if (tvs.isEmpty()) {
-        SectionBlurb(
-            "No Samsung TV answered. Check that the TV is on and on the same Wi-Fi, or enter its address below.",
-            Modifier.padding(DesignSpace.s16),
-        )
-        return
-    }
-    // Rows pad themselves by DesignSpace.s4, so this inset puts their text 16dp in, in line with the card's blurbs.
-    Column(Modifier.padding(horizontal = DesignSpace.s12, vertical = DesignSpace.s4)) {
-        tvs.forEachIndexed { index, tv ->
-            if (index > 0) RowDivider()
-            DiscoveredRow(tv, enabled, onPick)
-        }
-    }
-}
-
-@Composable
-private fun DiscoveredRow(tv: DiscoveredTv, enabled: Boolean, onPick: (String) -> Unit) {
-    val info = tv.info
-    val support = when {
-        info == null -> "${tv.host} - did not answer device info"
-        info.frameTvSupport -> "${tv.host} - The Frame, ${info.modelName ?: info.model ?: "unknown model"}"
-        else -> "${tv.host} - not a Frame (no art mode)"
-    }
-    ListRow(
-        title = info?.name ?: "Samsung TV",
-        support = support,
-        onClick = { onPick(tv.host) },
-        onClickLabel = "Connect",
-        enabled = enabled,
+internal fun AllowPrompt(onCancel: () -> Unit, modifier: Modifier = Modifier) {
+    WaitingForTv(
+        title = "Press Allow on the TV",
+        line = "It waits about 30 seconds.",
+        onCancel = onCancel,
+        modifier = modifier,
     )
 }
 
+/** Fills the screen while the app is reaching the TV: [title], a [line] when there is more to say, and a way out. */
 @Composable
-private fun ConnectionStatus(connection: ConnectionState) {
-    when (connection) {
-        is ConnectionState.Reaching -> Waiting("Reaching the TV at ${connection.host}...")
-
-        is ConnectionState.Pairing -> if (connection.needsAllow) {
-            InfoBanner(
-                tone = StatusTone.Warn,
-                icon = DesignIcons.Warning,
-                title = "Waiting for the TV",
-                text = PAIRING_HINT,
+internal fun WaitingForTv(title: String, line: String?, onCancel: () -> Unit, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = screenGutter, vertical = DesignSpace.s24),
+            verticalArrangement = Arrangement.spacedBy(DesignSpace.s16),
+        ) {
+            BasicText(
+                text = title,
+                modifier = Modifier.semantics {
+                    heading()
+                    liveRegion = LiveRegionMode.Polite
+                },
+                style = displayStyle(DesignTypeScale.title, FontWeight.Bold),
             )
-        } else {
-            Waiting("Pairing with the TV...")
+            line?.let { SectionBlurb(it) }
+            MeterBar(caption = null, fraction = null, modifier = Modifier.fillMaxWidth())
+            TextActionButton(text = "Cancel", onClick = onCancel, modifier = Modifier.align(Alignment.End))
         }
-
-        is ConnectionState.Failed -> InfoBanner(
-            tone = StatusTone.Danger,
-            icon = DesignIcons.Warning,
-            title = "Could not connect",
-            text = connection.message,
-        )
-
-        is ConnectionState.Connected, ConnectionState.Disconnected -> Unit
     }
 }
 
+/** A result line in the tone the controller gave it, announced when it appears. */
 @Composable
-internal fun Waiting(text: String) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(DesignSpace.s12),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        LoadingSpinner(contentDescription = null)
-        SectionBlurb(text)
+internal fun NoticeBanner(notice: TvNotice, modifier: Modifier = Modifier) {
+    val (tone, icon) = when (notice.tone) {
+        NoticeTone.Done -> StatusTone.Ok to DesignIcons.Check
+        NoticeTone.Unsure -> StatusTone.Info to DesignIcons.Info
+        NoticeTone.Failed -> StatusTone.Danger to DesignIcons.Warning
     }
+    InfoBanner(tone, icon, notice.message, modifier, liveRegion = LiveRegionMode.Polite)
 }
 
+/** Says a [notice] of something done as a toast and clears it; the other tones stay on screen until the next action. */
 @Composable
-private fun ForgetButton(state: TvUiState, controller: TvController) {
-    val known = state.connection !is ConnectionState.Disconnected || state.hostInput.isNotBlank()
-    if (!known) return
-    val danger = LocalDesignColors.current.Danger
-    OutlineButton(
-        text = "Forget this TV",
-        onClick = controller::forget,
-        borderColor = danger,
-        textColor = danger,
-        modifier = Modifier.fillMaxWidth(),
-    )
+internal fun ToastWhenDone(notice: TvNotice?, toasts: Toasts, onSay: () -> Unit) {
+    val say by rememberUpdatedState(onSay)
+    LaunchedEffect(notice) {
+        if (notice?.tone == NoticeTone.Done) {
+            toasts.show(notice.message)
+            say()
+        }
+    }
 }

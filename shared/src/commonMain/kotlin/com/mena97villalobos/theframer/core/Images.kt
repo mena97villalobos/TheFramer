@@ -5,7 +5,10 @@ import kotlinx.serialization.Serializable
 /** Where the picture the fit editor works on comes from. */
 @Serializable
 sealed interface ImageSource {
-    /** A photo the user picked with the Photo Picker: a `content://` URI string. */
+    /**
+     * The user's own picture: a `content://` URI string for a photo picked with the Photo Picker, a `file://` one for
+     * the app's copy of a picture another app shared.
+     */
     @Serializable
     data class Local(val uri: String) : ImageSource
 
@@ -38,6 +41,21 @@ data class ExportedImage(
     /** The picture it was made from, when that can be opened again to adjust it. */
     val source: ImageSource? = null,
 )
+
+/** What the user's own photo is called: it has no title of its own. */
+internal const val OWN_PHOTO_TITLE = "Your photo"
+
+/**
+ * [title] as the app shows it: museums put a title they gave themselves in square brackets ("[Landscape]"). The credit
+ * keeps the museum's exact words.
+ */
+internal fun shownTitle(title: String): String {
+    val inner = title.trim().removeSurrounding("[", "]")
+    return if (inner.isBlank() || '[' in inner || ']' in inner) title else inner
+}
+
+/** [title] in the middle of a sentence, where the stand-in for an untitled photo is not a name. */
+internal fun titleInSentence(title: String): String = if (title == OWN_PHOTO_TITLE) "your photo" else title
 
 /** The Samsung The Frame (2026) panel: 16:9 UHD. Everything the editor exports has exactly this size. */
 object FramePanel {

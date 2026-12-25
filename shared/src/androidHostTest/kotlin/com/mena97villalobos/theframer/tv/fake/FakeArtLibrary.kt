@@ -43,11 +43,18 @@ class FakeArtLibrary internal constructor(
     /** Content ids in My Photos, oldest first. */
     val photos: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
+    /** The date each upload was sent with, which the TV keeps as it came; other pictures have [DEFAULT_DATE]. */
+    val dates: MutableMap<String, String> = Collections.synchronizedMap(mutableMapOf())
+
     /** Content ids marked as favourites. */
     val favourites: MutableSet<String> = Collections.synchronizedSet(linkedSetOf())
 
     /** Every `delete_image_list` request's ids, in order. */
     val deleteRequests: MutableList<List<String>> = Collections.synchronizedList(mutableListOf())
+
+    /** Brightness and colour tone, by the TV's names for them. */
+    val look: MutableMap<String, Int> =
+        Collections.synchronizedMap(mutableMapOf("brightness" to 0, "color_temperature" to 3))
 
     /** The slideshow as last set: minutes or "off", folder and type. */
     @Volatile
@@ -81,12 +88,65 @@ class FakeArtLibrary internal constructor(
     internal suspend fun handle(request: String, requestId: String, inner: JsonObject, reply: Reply): Boolean {
         when (request) {
             "get_content_list" -> reply.send(contentList(requestId))
-            "get_thumbnail_list" -> reply.send(thumbnailList(requestId, inner))
+
+            "get_thumbnail_list" -> if (behaviour().answerThumbnails) reply.send(thumbnailList(requestId, inner))
+
             "delete_image_list" -> delete(requestId, inner)?.let { reply.send(it) }
+
             "change_favorite" -> reply.send(changeFavourite(requestId, inner))
-            else -> return handleSlideshow(request, requestId, inner, reply)
+
+            else -> return handleLook(request, requestId, inner, reply) ||
+                handleSlideshow(request, requestId, inner, reply)
         }
         return true
+    }
+
+    /**
+     * Brightness and colour tone, from art API 4 on. The reply is the one recorded from a 2022 Frame, down to its
+     * numbers in strings; that the setters answer with the new value is an assumption.
+     */
+    private suspend fun handleLook(request: String, requestId: String, inner: JsonObject, reply: Reply): Boolean {
+        val item = LOOK_SETTERS[request]
+        val current = behaviour()
+        if (item != null && current.hasLookSettings && current.takesLookSettings) {
+            look[item] = inner["value"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0
+            reply.send(
+                buildJsonObject {
+                    put("event", request)
+                    put("request_id", requestId)
+                    put("value", look.getValue(item).toString())
+                },
+            )
+        }
+        val asked = request == "get_artmode_settings"
+        if (asked && current.hasLookSettings) reply.send(lookSettings(requestId))
+        return asked || item != null
+    }
+
+    private fun lookSettings(requestId: String): JsonObject {
+        fun number(item: String, min: Int, max: Int) = buildJsonObject {
+            put("item", item)
+            put("value", look.getValue(item).toString())
+            put("min", min.toString())
+            put("max", max.toString())
+        }
+        val timer = buildJsonObject {
+            put("item", "motion_timer")
+            put("value", "off")
+            put("valid_values", """["off", "5", "15"]""")
+        }
+        return buildJsonObject {
+            put("event", "get_artmode_settings")
+            put("request_id", requestId)
+            put(
+                "data",
+                buildJsonArray {
+                    add(number("brightness", 0, 10))
+                    add(number("color_temperature", -5, 5))
+                    add(timer)
+                }.toString(),
+            )
+        }
     }
 
     private suspend fun handleSlideshow(request: String, requestId: String, inner: JsonObject, reply: Reply): Boolean {
@@ -123,7 +183,7 @@ class FakeArtLibrary internal constructor(
         return buildJsonObject {
             put("event", "get_content_list")
             put("request_id", requestId)
-            put("content_list", encodeList(items))
+            put("content_list", behaviour().contentListText ?: encodeList(items))
         }
     }
 
@@ -135,7 +195,7 @@ class FakeArtLibrary internal constructor(
         put("portrait_matte_id", "none")
         put("width", PANEL_WIDTH)
         put("height", PANEL_HEIGHT)
-        put("image_date", if (contentId.startsWith("MY")) "2026:12:19 12:00:00" else "")
+        put("image_date", if (contentId.startsWith("MY")) dates[contentId] ?: DEFAULT_DATE else "")
         put("content_type", if (contentId.startsWith("MY")) "mobile" else "server")
     }
 
@@ -279,8 +339,14 @@ class FakeArtLibrary internal constructor(
         /** The Art Store picture every listing includes. */
         const val STORE_ART = "SAM-S0397"
 
+        /** The date of a picture that did not come from an upload. */
+        const val DEFAULT_DATE = "2026:12:19 12:00:00"
+
         /** The intervals the fake art API 6 offers, as the reference project lists them. */
         val INTERVALS = listOf("3", "15", "60", "720", "1440", "10080")
+
+        private val LOOK_SETTERS =
+            mapOf("set_brightness" to "brightness", "set_color_temperature" to "color_temperature")
 
         private const val BACKLOG = 8
         private const val KEY_LENGTH = 8

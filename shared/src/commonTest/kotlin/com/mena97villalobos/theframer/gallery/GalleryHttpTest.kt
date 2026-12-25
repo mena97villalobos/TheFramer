@@ -1,6 +1,13 @@
 package com.mena97villalobos.theframer.gallery
 
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.network.sockets.SocketTimeoutException
+import io.ktor.client.request.HttpResponseData
+import io.ktor.client.request.get
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
@@ -8,6 +15,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 @Serializable
 private data class Record(val name: String = "", val width: Int = 0)
@@ -75,4 +83,38 @@ class GalleryHttpTest {
         assertEquals(GalleryResult.Failure(GalleryError.Malformed), FakeSource("<html>").records())
         assertEquals(GalleryResult.Failure(GalleryError.Network), offline.records())
     }
+
+    @Test
+    fun aPictureTheServerIsSlowToDrawIsAskedForAgain() = runTest {
+        val source = PictureServer { attempt ->
+            if (attempt == 1) throw SocketTimeoutException("silent") else respond("picture")
+        }
+
+        assertEquals("picture", source.http.get(URL).bodyAsText())
+        assertEquals(2, source.requests)
+    }
+
+    @Test
+    fun aPictureThatIsNotThereIsAskedForOnceAndABrokenServerThreeTimes() = runTest {
+        val missing = PictureServer { respond("", HttpStatusCode.NotFound) }
+        val broken = PictureServer { respond("", HttpStatusCode.InternalServerError) }
+
+        assertEquals(HttpStatusCode.NotFound, missing.http.get(URL).status)
+        assertEquals(HttpStatusCode.InternalServerError, broken.http.get(URL).status)
+        assertEquals(1 to 3, missing.requests to broken.requests)
+    }
+
+    @Test
+    fun withoutAConnectionAPictureFailsAtOnce() = runTest {
+        val offline = PictureServer { throw java.io.IOException("offline") }
+
+        assertFailsWith<java.io.IOException> { offline.http.get(URL) }
+        assertEquals(1, offline.requests)
+    }
+}
+
+/** An image server that answers each attempt, counted from 1, as [answer] says. */
+private class PictureServer(answer: suspend MockRequestHandleScope.(attempt: Int) -> HttpResponseData) {
+    var requests = 0
+    val http = HttpClient(MockEngine { answer(++requests) }) { configureImageClient() }
 }

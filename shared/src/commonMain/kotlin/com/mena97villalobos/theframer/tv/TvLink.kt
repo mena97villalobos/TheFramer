@@ -2,7 +2,6 @@ package com.mena97villalobos.theframer.tv
 
 import androidx.compose.runtime.Stable
 import com.mena97villalobos.theframer.core.ExportedImage
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.SharingStarted
@@ -11,7 +10,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** What the last look at a TV that is not connected found. */
+/**
+ * What the last look at a TV that is not connected found. [Asleep] is what the TV calls standby. It can be sent to all
+ * the same, and Frames of 2025 are reported to say standby while they show art.
+ */
 enum class TvPresence { Unknown, Checking, Awake, Asleep, NotFound }
 
 /** Where the app stands with the TV, for the screens that only need a line about it. */
@@ -93,76 +95,34 @@ internal class ControllerTvLink(
     scope: CoroutineScope,
 ) : TvLink {
     override val status: StateFlow<TvLinkStatus> = controller.state
-        .map { it.toLinkStatus(platform.tokens.lastTv()) }
-        .stateIn(scope, SharingStarted.Eagerly, controller.state.value.toLinkStatus(platform.tokens.lastTv()))
+        .map { it.toLinkStatus() }
+        .stateIn(scope, SharingStarted.Eagerly, controller.state.value.toLinkStatus())
 
-    override fun connectToLastTv() {
-        val last = platform.tokens.lastTv() ?: return
-        if (controller.state.value.connection is ConnectionState.Connected) return
-        controller.connect(last.host)
-    }
+    override fun check() = controller.check()
 
-    override suspend fun deliver(image: ExportedImage, onStep: (TvStep) -> Unit): TvOutcome = coroutineScope {
-        val steps = launch { controller.state.collect { state -> state.toStep()?.let(onStep) } }
-        try {
-            connected() ?: uploaded(image) ?: shown()
-        } catch (cancelled: CancellationException) {
-            controller.work?.cancel()
-            throw cancelled
-        } finally {
-            steps.cancel()
-        }
-    }
+    override fun connectToLastTv() = controller.connectToLast(ConnectMode.Quiet)
 
-    /** Null once connected; otherwise why not. */
-    private suspend fun connected(): TvOutcome? {
-        controller.work?.join()
-        if (controller.state.value.connection !is ConnectionState.Connected) {
-            if (platform.tokens.lastTv() == null) return TvOutcome.NoTv
-            connectToLastTv()
-            controller.work?.join()
-        }
-        return when (val connection = controller.state.value.connection) {
-            is ConnectionState.Connected -> null
-            is ConnectionState.Failed -> TvOutcome.Failed(connection.message, onTv = false)
-            else -> TvOutcome.NoTv
-        }
-    }
+    override suspend fun deliver(image: ExportedImage, onStep: (TvStep) -> Unit): TvOutcome = when {
+        platform.tokens.lastTv() == null -> TvOutcome.NoTv
 
-    /** Null once uploaded; otherwise why not. */
-    private suspend fun uploaded(image: ExportedImage): TvOutcome? {
-        controller.send(image)
-        controller.work?.join()
-        return (controller.state.value.send as? SendState.Failed)?.let { TvOutcome.Failed(it.message, onTv = false) }
-    }
+        !platform.localNetworkGranted -> TvOutcome.Failed(LOCAL_NETWORK_NEEDED, onTv = false)
 
-    private suspend fun shown(): TvOutcome {
-        controller.showNow()
-        controller.work?.join()
-        return when (val send = controller.state.value.send) {
-            is SendState.Shown -> if (send.confirmed) TvOutcome.Shown else TvOutcome.Unconfirmed
-            is SendState.Failed -> TvOutcome.Failed(send.message, onTv = true)
-            else -> TvOutcome.Unconfirmed
+        else -> coroutineScope {
+            val waits = launch {
+                controller.state.collect { state ->
+                    (state.connection as? ConnectionState.Connecting)?.let { onStep(TvStep.Connecting(it.needsAllow)) }
+                }
+            }
+            try {
+                // The TV may be busy with something else first, such as the thumbnails of its screen.
+                val connected = controller.state.value.connection is ConnectionState.Connected
+                onStep(if (connected) TvStep.Sending(null) else TvStep.Connecting(needsAllow = false))
+                controller.pictures.deliver(image.toOutgoing(), onStep)
+            } finally {
+                waits.cancel()
+            }
         }
     }
 }
 
-private fun TvUiState.toStep(): TvStep? = when (val now = connection) {
-    is ConnectionState.Reaching -> TvStep.Connecting(needsAllow = false)
-
-    is ConnectionState.Pairing -> TvStep.Connecting(now.needsAllow)
-
-    else -> when (val sending = send) {
-        is SendState.Uploading -> TvStep.Sending(sending.fraction)
-        is SendState.Selecting -> TvStep.Showing
-        else -> null
-    }
-}
-
-private fun TvUiState.toLinkStatus(last: RememberedTv?): TvLinkStatus = when (val now = connection) {
-    is ConnectionState.Connected -> TvLinkStatus.Ready(now.info.name ?: now.host)
-    is ConnectionState.Reaching -> TvLinkStatus.Connecting(now.host, needsAllow = false)
-    is ConnectionState.Pairing -> TvLinkStatus.Connecting(now.host, now.needsAllow)
-    is ConnectionState.Failed -> TvLinkStatus.Away(now.host, now.message)
-    ConnectionState.Disconnected -> last?.let { TvLinkStatus.Away(it.host) } ?: TvLinkStatus.None
-}
+private fun ExportedImage.toOutgoing() = OutgoingPicture(path, credit?.title, credit?.artist)

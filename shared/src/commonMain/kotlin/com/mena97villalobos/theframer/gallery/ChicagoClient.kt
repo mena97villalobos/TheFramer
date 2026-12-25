@@ -5,7 +5,6 @@ import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.parameter
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlin.math.min
 
 /** Which works of the Art Institute of Chicago a [ChicagoClient] reads, and which of them it shows first. */
 class ChicagoScope private constructor(
@@ -126,7 +125,11 @@ private fun HttpRequestBuilder.matching(words: String) {
 private const val IIIF = "https://www.artic.edu/iiif/2"
 private const val PAGES = "https://www.artic.edu/artworks"
 
-/** The IIIF server's largest size, on the long side. */
+/**
+ * The IIIF server's largest size, on the long side. It takes the sizes on a list of its own only (200, 400, 600, 843,
+ * 1200 and 1686 px wide, and this one), answers 403 to any other and to a part of a picture, and sends a smaller scan
+ * in the next size down (tried on 2026-12-25).
+ */
 private const val MAX_IMAGE_SIZE = 3000
 
 /** The artwork the record describes, or null when its image is missing or not free to use. */
@@ -147,16 +150,13 @@ internal fun ChicagoArtworkDto.toArtworkOrNull(source: ArtSource): Artwork? {
         medium = mediumDisplay.orEmpty(),
         dimensions = dimensions.orEmpty(),
         imageUrl = "$image/!$MAX_IMAGE_SIZE,$MAX_IMAGE_SIZE/0/default.jpg",
-        thumbnailUrl = "$image/${size.widthUpTo(THUMBNAIL_WIDTH)},/0/default.jpg",
+        thumbnailUrl = "$image/$THUMBNAIL_WIDTH,/0/default.jpg",
         objectUrl = "$PAGES/$id",
-        previewUrl = "$image/${size.widthUpTo(PREVIEW_WIDTH)},/0/default.jpg",
+        previewUrl = "$image/$PREVIEW_WIDTH,/0/default.jpg",
         width = size.width,
         height = size.height,
     )
 }
-
-/** [wanted], or this width when it is smaller: a IIIF server refuses to enlarge. */
-internal fun PixelSize.widthUpTo(wanted: Int): Int = if (width > 0) min(width, wanted) else wanted
 
 @Serializable
 internal data class ChicagoPageDto(

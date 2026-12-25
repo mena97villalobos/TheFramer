@@ -33,7 +33,8 @@ private enum class PicturePhase { Loading, Shown, Failed }
 
 /**
  * A picture from [model] (a URL, a file or bytes) in a quiet well of the size [modifier] gives it: the well pulses
- * while the picture loads, and shows a plain glyph when it does not come.
+ * while the picture loads, and shows a plain glyph when it does not come. A screen that can offer more than the glyph
+ * learns it from [onFail].
  */
 @Composable
 internal fun Picture(
@@ -42,6 +43,7 @@ internal fun Picture(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
     onShow: (AsyncImagePainter.State.Success) -> Unit = {},
+    onFail: () -> Unit = {},
 ) {
     var phase by remember(model) { mutableStateOf(PicturePhase.Loading) }
     val colors = LocalDesignColors.current
@@ -61,6 +63,7 @@ internal fun Picture(
                     else -> PicturePhase.Loading
                 }
                 if (state is AsyncImagePainter.State.Success) onShow(state)
+                if (state is AsyncImagePainter.State.Error) onFail()
             },
         )
     }

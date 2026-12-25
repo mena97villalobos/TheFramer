@@ -10,13 +10,14 @@ import com.mena97villalobos.theframer.tv.protocol.SocketSecurer
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.websocket.WebSockets
+import io.ktor.network.sockets.Socket
 import io.ktor.network.tls.tls
 import java.security.SecureRandom
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import javax.net.ssl.SSLContext
 import javax.net.ssl.X509TrustManager
-import kotlin.coroutines.coroutineContext
+import kotlin.coroutines.CoroutineContext
 
 /**
  * Accepts any certificate. The Frame serves a self-signed certificate on 8002 and on its upload socket, and both
@@ -54,10 +55,8 @@ internal fun createTvHttpClient(): HttpClient {
 
 /** Wraps the D2D upload socket in TLS with certificate checks off, for `secured: true` connections. */
 internal object TrustAllSocketSecurer : SocketSecurer {
-    override suspend fun secure(socket: io.ktor.network.sockets.Socket, host: String): io.ktor.network.sockets.Socket =
-        socket.tls(coroutineContext) {
-            trustManager = TvTrustManager
-        }
+    override suspend fun secure(socket: Socket, context: CoroutineContext): Socket =
+        socket.tls(context) { trustManager = TvTrustManager }
 }
 
 /** The Android D2D sender: ktor-network TCP, TLS through [TrustAllSocketSecurer]. */

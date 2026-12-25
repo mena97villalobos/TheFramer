@@ -1,6 +1,5 @@
 package com.mena97villalobos.theframer.tv.protocol
 
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -49,44 +48,15 @@ private const val SHUFFLE_TYPE = "shuffleslideshow"
 private const val ORDERED_TYPE = "slideshow"
 private const val FIRST_SLIDESHOW_API_MAJOR = 4
 
-private val libraryJson = Json { ignoreUnknownKeys = true }
-
-private val HTML_ENTITIES = listOf(
-    "&#34;" to "\"",
-    "&quot;" to "\"",
-    "&#39;" to "'",
-    "&apos;" to "'",
-    "&lt;" to "<",
-    "&gt;" to ">",
-    "&amp;" to "&",
-)
-
 /**
- * A JSON array the TV sends inside a string (`content_list`, `slideshow_interval`). An empty string is an empty list;
- * art API 6.0 is reported to send some of these with HTML entities (`&#34;` for a quote), which are decoded and tried
- * again.
+ * The items of a `get_content_list` reply. Entries without a content id are dropped. A reply without a list, or with
+ * one that cannot be read, is a failure: taken for an empty TV, it would confirm a delete that never happened.
  */
-internal fun parseNestedArray(value: JsonElement?): List<JsonElement> {
-    if (value is JsonArray) return value
-    val text = (value as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim().orEmpty()
-    // The parser takes `&#34;3&#34;` in an array as a bare value, so an encoded list is decoded before parsing.
-    val decoded = if ('"' !in text && '&' in text) decodeHtmlEntities(text) else text
-    return if (text.isEmpty()) {
-        emptyList()
-    } else {
-        parseArrayOrNull(decoded) ?: parseArrayOrNull(decodeHtmlEntities(text)).orEmpty()
-    }
-}
-
-private fun parseArrayOrNull(text: String): List<JsonElement>? =
-    runCatching { libraryJson.parseToJsonElement(text) as? JsonArray }.getOrNull()
-
-private fun decodeHtmlEntities(text: String): String =
-    HTML_ENTITIES.fold(text) { decoded, (entity, character) -> decoded.replace(entity, character) }
-
-/** The items of a `get_content_list` reply. Entries without a content id are dropped. */
-internal fun parseContentList(reply: ArtReply): List<TvArtItem> =
-    parseNestedArray(reply.body["content_list"]).mapNotNull { element ->
+internal fun parseContentList(reply: ArtReply): List<TvArtItem> {
+    val list = parseNestedArray(
+        reply.body["content_list"],
+    ) ?: throw FrameTvException.Protocol("unreadable content_list")
+    return list.mapNotNull { element ->
         val item = element as? JsonObject
         val contentId = item?.string("content_id")?.takeIf { it.isNotBlank() }
         if (item == null || contentId == null) {
@@ -101,6 +71,7 @@ internal fun parseContentList(reply: ArtReply): List<TvArtItem> =
             )
         }
     }
+}
 
 /** A `get_slideshow_status` (or `get_auto_rotation_status`) reply. */
 internal fun parseSlideshowStatus(reply: ArtReply): SlideshowStatus {
@@ -115,7 +86,7 @@ internal fun parseSlideshowStatus(reply: ArtReply): SlideshowStatus {
 
 /** The minutes a `get_available_slideshow_intervals` reply offers, in the TV's order. */
 internal fun parseSlideshowIntervals(reply: ArtReply): List<Int> =
-    parseNestedArray(reply.body["slideshow_interval"]).mapNotNull { element ->
+    parseNestedArray(reply.body["slideshow_interval"]).orEmpty().mapNotNull { element ->
         (element as? JsonPrimitive)?.content?.trim()?.toIntOrNull()?.takeIf { it > 0 }
     }
 

@@ -1,13 +1,19 @@
 package com.mena97villalobos.theframer.gallery
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
 private var smithsonianApiKey: String = ""
 
 /**
  * Sets what the gallery needs from the app before its first use: the Smithsonian Open Access key (api.data.gov).
- * Blank leaves the Smithsonian out of the picker.
+ * Blank leaves the Smithsonian out of the picker. The collections are built right away, away from the main thread, so
+ * that no screen waits for their HTTP client.
  */
 fun configureGallery(smithsonianApiKey: String) {
     com.mena97villalobos.theframer.gallery.smithsonianApiKey = smithsonianApiKey
+    CoroutineScope(Dispatchers.Default).launch { availableSources() }
 }
 
 /**
@@ -26,15 +32,30 @@ private fun firstCollections(): List<ArtCollection> = listOfNotNull(
     NgaCollection(),
     ClevelandClient(galleryHttp, ClevelandScope.Drawings),
     ChicagoClient(galleryHttp, ChicagoScope.Drawings),
+    RijksmuseumClient(galleryHttp, RijksmuseumScope.Prints),
     MetClient(galleryHttp, MetScope.Photographs),
     ChicagoClient(galleryHttp, ChicagoScope.Photographs),
+    ClevelandClient(galleryHttp, ClevelandScope.Photographs),
     NasaClient(galleryHttp),
     WellcomeClient(galleryHttp),
     // SmkClient is left out while api.smk.dk accepts no connections (2026-12-25). Add it back here when it answers.
     smithsonianApiKey.takeIf { it.isNotBlank() }?.let { SmithsonianClient(galleryHttp, it) },
 )
 
-private fun moreCollections(): List<ArtCollection> = emptyList()
+private fun moreCollections(): List<ArtCollection> = listOf(
+    MiaClient(galleryHttp),
+    BundledCollection(ArtSource.NgaDrawings, bundledWorks(NGA_DRAWINGS_LIST, ::ngaDrawing)),
+    BundledCollection(ArtSource.Fng, bundledWorks(FINNISH_PAINTINGS_LIST, ::finnishPainting)),
+    BundledCollection(ArtSource.Eso, bundledWorks(ESO_LIST, ::esoPicture), AstronomyArchive.eso(galleryHttp)::search),
+    BundledCollection(
+        ArtSource.EsaSpace,
+        bundledWorks(ESA_LIST, ::esaPicture),
+        AstronomyArchive.webb(galleryHttp)::search,
+    ),
+    BundledCollection(ArtSource.NasaEarth, bundledWorks(EARTH_LIST, ::earthPicture), NasaEarth(galleryHttp)::search),
+    BundledCollection(ArtSource.LocPhotographs, bundledWorks(CONGRESS_PHOTOGRAPHS_LIST, ::congressPhotograph)),
+    BundledCollection(ArtSource.LocMaps, bundledWorks(CONGRESS_MAPS_LIST, ::congressMap)),
+)
 
 /** The sources the gallery offers, in picker order. */
 internal fun availableSources(): List<ArtSource> = ArtSource.entries.filter { it in collections }
