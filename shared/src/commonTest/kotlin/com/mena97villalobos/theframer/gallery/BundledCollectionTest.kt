@@ -1,5 +1,6 @@
 package com.mena97villalobos.theframer.gallery
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -53,6 +54,26 @@ class BundledCollectionTest {
         // The one the app has itself is not shown twice.
         assertEquals(listOf("live0", "live1"), ids(collection.pageOf("sea", page = 1)))
         assertEquals(listOf("sea" to 0, "sea" to 1), asked)
+    }
+
+    @Test
+    fun aSlowSourceIsAskedOnceForTheTopUpAndTheNextPage() = runTest {
+        val answered = CompletableDeferred<Unit>()
+        val source = FakeSource {
+            answered.await()
+            json("[]")
+        }
+        val archive = AstronomyArchive.eso(source.http)
+        val collection = BundledCollection(ArtSource.Eso, works, archive::search)
+
+        // One work of its own is few, so the page waits a moment for the archive, which is not that quick.
+        val first = collection.pageOf("house")
+        assertEquals(listOf("house"), ids(first))
+        assertEquals(true, first.hasMore)
+
+        answered.complete(Unit)
+        assertEquals(ArtPage(emptyList(), hasMore = false), collection.pageOf("house", page = 1))
+        assertEquals(1, source.requests.size)
     }
 
     @Test
