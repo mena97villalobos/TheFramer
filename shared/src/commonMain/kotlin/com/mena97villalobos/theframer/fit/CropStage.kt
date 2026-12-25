@@ -100,7 +100,7 @@ internal fun CropStage(
         }
         // The picture is drawn on the whole stage; this is the frame a screen reader finds.
         Box(
-            Modifier.width(frameWidth).aspectRatio(PANEL_ASPECT).semantics {
+            Modifier.width(frameWidth).aspectRatio(PANEL_ASPECT).keepsEdgeDrags().semantics {
                 contentDescription = "Preview of the TV screen. Drag to move, pinch or use the zoom buttons."
                 stateDescription = zoomLabel(crop())
                 if (enabled) customActions = cropActions(geometry, crop, onCropChange, onReset)

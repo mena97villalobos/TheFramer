@@ -78,8 +78,10 @@ internal fun FitEditorScreen(
                 isSaving = isSaving,
                 onSend = { image?.let { onSend(editor.sendRequest(it, exports)) } },
                 onSave = {
-                    isSaving = true
-                    image?.let { editor.saveToPhotos(it, exports, toasts, onEnd = { isSaving = false }) }
+                    image?.let {
+                        isSaving = true
+                        editor.saveToPhotos(it, exports, toasts, onEnd = { isSaving = false })
+                    }
                 },
             )
         }
