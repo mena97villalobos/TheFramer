@@ -2,6 +2,7 @@ package com.mena97villalobos.theframer.tv
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,6 +12,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -33,12 +35,18 @@ import com.mena97villalobos.theframer.kit.Picture
 import com.mena97villalobos.theframer.kit.SheetHeader
 
 private const val PERCENT = 100
+private const val SHEET_HEIGHT = 0.86f
 
 /** The pictures kept on the phone, to send several at once. Closing it does not stop a send. */
 @Composable
 internal fun AddPicturesSheet(state: TvBatchState, batch: TvBatchSendController, onClose: () -> Unit) {
     LaunchedEffect(batch) { batch.loadExports() }
-    BottomSheet(onDismiss = onClose, paneTitle = "Add pictures", wrapContent = state.exports.isEmpty()) {
+    BottomSheet(
+        onDismiss = onClose,
+        paneTitle = "Add pictures",
+        heightFraction = if (wideWindow) 1f else SHEET_HEIGHT,
+        wrapContent = state.exports.isEmpty(),
+    ) {
         SheetHeader(title = "Add pictures", onClose = onClose)
         if (state.exports.isEmpty()) {
             EmptyState(
@@ -56,6 +64,7 @@ internal fun AddPicturesSheet(state: TvBatchState, batch: TvBatchSendController,
 @Composable
 private fun ExportGrid(state: TvBatchState, batch: TvBatchSendController, modifier: Modifier = Modifier) {
     val sending = state.progress != null
+    val wide = wideWindow
     LazyVerticalGrid(
         columns = pictureColumns(),
         modifier = modifier,
@@ -63,17 +72,9 @@ private fun ExportGrid(state: TvBatchState, batch: TvBatchSendController, modifi
         verticalArrangement = Arrangement.spacedBy(DesignSpace.s12),
     ) {
         state.notice?.let { notice -> wideItem("notice") { NoticeBanner(notice) } }
-        wideItem("help") { SectionBlurb("Select the pictures to send.") }
-        wideItem("slideshow") {
-            SettingsGroup {
-                SettingsSwitchRow(
-                    title = "Add to the slideshow",
-                    support = "To the pictures My picks goes through.",
-                    checked = state.addToSlideshow,
-                    onCheckedChange = batch::setAddToSlideshow,
-                    enabled = !sending,
-                )
-            }
+        if (!wide) {
+            wideItem("help") { SectionBlurb("Select the pictures to send.") }
+            wideItem("slideshow") { SlideshowSwitch(state, batch) }
         }
         items(state.exports, key = { it.path }) { export ->
             ExportTile(
@@ -111,19 +112,45 @@ private fun ExportTile(export: KeptExport, selected: Boolean, onClick: () -> Uni
 }
 
 @Composable
+private fun SlideshowSwitch(state: TvBatchState, batch: TvBatchSendController, modifier: Modifier = Modifier) {
+    SettingsGroup(modifier) {
+        SettingsSwitchRow(
+            title = "Add to the slideshow",
+            support = "To the pictures My picks goes through.",
+            checked = state.addToSlideshow,
+            onCheckedChange = batch::setAddToSlideshow,
+            enabled = state.progress == null,
+        )
+    }
+}
+
+/** The button or the progress; beside the switch on a phone on its side, so that the pictures keep their room. */
+@Composable
 private fun SendBar(state: TvBatchState, batch: TvBatchSendController) {
-    val progress = state.progress
     val padding = Modifier.fillMaxWidth().padding(top = DesignSpace.s12, bottom = DesignSpace.s16)
+    if (wideWindow) {
+        Row(padding, Arrangement.spacedBy(DesignSpace.s16), Alignment.CenterVertically) {
+            SlideshowSwitch(state, batch, Modifier.weight(1f))
+            SendAction(state, batch, Modifier.weight(1f))
+        }
+    } else {
+        SendAction(state, batch, padding)
+    }
+}
+
+@Composable
+private fun SendAction(state: TvBatchState, batch: TvBatchSendController, modifier: Modifier = Modifier) {
+    val progress = state.progress
     if (progress == null) {
         val count = state.selected.size
         SolidButton(
             text = if (count == 0) "Send pictures" else "Send ${pictureCount(count)}",
             onClick = batch::sendSelected,
             enabled = count > 0,
-            modifier = padding,
+            modifier = modifier,
         )
     } else {
-        Column(padding.keepScreenOn(), verticalArrangement = Arrangement.spacedBy(DesignSpace.s4)) {
+        Column(modifier.keepScreenOn(), verticalArrangement = Arrangement.spacedBy(DesignSpace.s4)) {
             val percent = progress.fraction?.let { ", ${(it * PERCENT).toInt()}%" }.orEmpty()
             MeterBar(progress.line + percent, progress.fraction)
             TextActionButton("Cancel", batch::cancel)

@@ -1,7 +1,6 @@
 package com.mena97villalobos.theframer.tv
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -70,8 +69,9 @@ internal fun TvPicturesScreen(
     val connected = state.connection is ConnectionState.Connected
     // What was read once stays on screen through a dropped connection.
     val shown = library.listing.isAnswer
-    val canAdd = shown && connected
     val wide = wideWindow
+    // In the top bar of a phone on its side, where a row of its own would cost the grid a third of its height.
+    val parts: @Composable (Modifier) -> Unit = { SegmentedPicker(PARTS, part, { part = it }, it, fillsWidth = !wide) }
     ToastWhenDone(library.notice, toasts, controller.library::clearNotice)
     ToastWhenDone(slideshow.notice, toasts, controller.slideshow::clearNotice)
     ToastWhenDone(batch.notice, toasts) {
@@ -85,12 +85,9 @@ internal fun TvPicturesScreen(
                 title = name,
                 navigation = TopBarNavigation(DesignIcons.Back, "Back", onBack),
                 actions = {
-                    if (wide && part == TvPart.Pictures && canAdd) {
-                        CircleIconButton(
-                            icon = DesignIcons.Plus,
-                            contentDescription = "Add pictures",
-                            onClick = { sheet = TvSheet.AddPictures },
-                        )
+                    if (wide && shown) {
+                        parts(Modifier)
+                        if (part == TvPart.Pictures) AddPicturesIcon(connected) { sheet = TvSheet.AddPictures }
                     }
                     MoreMenu(connected, controller, onDetails = { sheet = TvSheet.Details })
                 },
@@ -98,9 +95,6 @@ internal fun TvPicturesScreen(
         },
         bottomBar = tvBar(part, library, slideshow, controller, connected) { sheet = TvSheet.AddPictures },
     ) {
-        val parts: @Composable () -> Unit = {
-            SegmentedPicker(PARTS, part, { part = it }, Modifier.fillMaxWidth())
-        }
         Column(
             Modifier
                 .fillMaxSize()
@@ -109,7 +103,9 @@ internal fun TvPicturesScreen(
             if (shown) {
                 ConnectionBanner(state.connection, name, actions)
                 if (sheet != TvSheet.AddPictures) BatchBanner(batch, onOpen = { sheet = TvSheet.AddPictures })
-                if (!wide) PinnedParts(parts)
+                if (!wide) {
+                    parts(Modifier.fillMaxWidth().padding(horizontal = screenGutter).padding(bottom = DesignSpace.s8))
+                }
                 TvPartContent(
                     part = part,
                     library = library,
@@ -117,7 +113,6 @@ internal fun TvPicturesScreen(
                     controller = controller,
                     connected = connected,
                     onAdd = { sheet = TvSheet.AddPictures },
-                    header = if (wide) parts else null,
                 )
             } else {
                 NotShown(state.connection, name, actions, onFindAnother)
@@ -159,12 +154,6 @@ private fun tvBar(
     }
 }
 
-/** The two parts, above what they switch between. */
-@Composable
-private fun PinnedParts(content: @Composable () -> Unit) {
-    Box(Modifier.padding(horizontal = screenGutter).padding(bottom = DesignSpace.s8)) { content() }
-}
-
 @Composable
 private fun ColumnScope.TvPartContent(
     part: TvPart,
@@ -173,12 +162,11 @@ private fun ColumnScope.TvPartContent(
     controller: TvController,
     connected: Boolean,
     onAdd: () -> Unit,
-    header: (@Composable () -> Unit)?,
 ) {
     val fill = Modifier.weight(1f).fillMaxWidth()
     val failed = library.listing as? LibraryListing.Failed
     when {
-        part == TvPart.Slideshow -> SlideshowForm(slideshow, controller.slideshow, connected, header, fill)
+        part == TvPart.Slideshow -> SlideshowForm(slideshow, controller.slideshow, connected, fill)
 
         failed != null -> WayOut(
             title = "Could not read the pictures on the TV",
@@ -186,11 +174,16 @@ private fun ColumnScope.TvPartContent(
             action = "Try again",
             onAction = controller.library::refresh,
             modifier = fill,
-            header = header,
         )
 
-        else -> TvPictureGrid(library, controller.library, connected, onAdd, header, fill)
+        else -> TvPictureGrid(library, controller.library, connected, onAdd, fill)
     }
+}
+
+/** Add pictures on a phone on its side, where there is no bar for it. */
+@Composable
+private fun AddPicturesIcon(connected: Boolean, onAdd: () -> Unit) {
+    CircleIconButton(DesignIcons.Plus, "Add pictures", onAdd, enabled = connected)
 }
 
 @Composable
@@ -343,7 +336,6 @@ private fun WayOut(
     onAction: () -> Unit,
     modifier: Modifier = Modifier,
     onFindAnother: (() -> Unit)? = null,
-    header: (@Composable () -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
@@ -353,7 +345,6 @@ private fun WayOut(
             .padding(horizontal = screenGutter, vertical = DesignSpace.s16),
         verticalArrangement = Arrangement.spacedBy(DesignSpace.s16),
     ) {
-        header?.invoke()
         EmptyState(
             title = title,
             body = body,
