@@ -1,8 +1,6 @@
 package com.mena97villalobos.theframer.fit
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -43,6 +41,8 @@ import com.mena97villalobos.designsystem.theme.LocalDesignColors
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.theframer.core.FramePanel
 import com.mena97villalobos.theframer.core.ImageSource
+import com.mena97villalobos.theframer.core.OWN_PHOTO_TITLE
+import com.mena97villalobos.theframer.core.shownTitle
 import com.mena97villalobos.theframer.kit.PANEL_ASPECT
 import com.mena97villalobos.theframer.kit.Picture
 import com.mena97villalobos.theframer.kit.Toasts
@@ -119,9 +119,8 @@ private fun OpenEditor(
     actions: @Composable () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val slides = remember { MutableInteractionSource() }
-    val isSliding by slides.collectIsDraggedAsState()
     val crop = { editor.cropOf(image) }
+    val reset: () -> Unit = { scope.launch { editor.reset() } }
     EditorPanes(
         wide = wide,
         stage = { slot ->
@@ -129,9 +128,9 @@ private fun OpenEditor(
                 image = image,
                 crop = crop,
                 onCropChange = { editor.crop = it },
-                onReset = { editor.crop = null },
+                onFit = { editor.crop = null },
+                onReset = reset,
                 enabled = enabled,
-                showRest = isSliding,
                 modifier = slot,
             )
         },
@@ -141,11 +140,10 @@ private fun OpenEditor(
                 state = crop(),
                 onCropChange = { editor.crop = it },
                 onRotate = { scope.launch { editor.turnRight() } },
-                onReset = { editor.crop = null },
+                onReset = reset,
                 enabled = enabled,
-                canReset = editor.crop != null,
-                note = if (image.geometry.isSoft(crop())) CropNote.Soft else CropNote.None,
-                slides = slides,
+                canReset = !editor.isUntouched,
+                note = image.geometry.noteAt(crop(), editor.isUntouched),
             )
         },
         actions = actions,
@@ -201,7 +199,6 @@ private fun OpeningTools(source: ImageSource, share: Float?) {
             caption = if (source is ImageSource.Remote) "Getting the full picture" else "Opening the photo",
             share = share,
         ),
-        slides = remember { MutableInteractionSource() },
     )
 }
 
@@ -228,23 +225,25 @@ private fun OpeningFailed(reason: String, onRetry: () -> Unit, onBack: () -> Uni
 private fun FitEditor.cropOf(image: LoadedImage): CropState =
     crop?.let(image.geometry::clamp) ?: image.geometry.initial()
 
-/** Sends the crop as it is now. The request holds on to the file's address only, not to the open picture. */
-private fun FitEditor.sendRequest(image: LoadedImage, exports: ExportLibrary): SendRequest {
+/** The crop as it is now, without holding on to the open picture. */
+private fun FitEditor.pictureCrop(image: LoadedImage): PictureCrop {
     val rect = image.geometry.cropRect(cropOf(image))
-    val original = image.original
-    val title = original.source.credit?.title ?: "Your photo"
-    return SendRequest(title, preview = image.cropPreview(rect)) {
-        exportCrop(original, rect).also { exports.refresh() }
-    }
+    val isDefault = turns == 0 && rect == image.geometry.cropRect(image.geometry.initial())
+    return PictureCrop(image.original, rect, isDefault)
+}
+
+private fun FitEditor.sendRequest(image: LoadedImage, exports: ExportLibrary): SendRequest {
+    val crop = pictureCrop(image)
+    val title = crop.original.source.credit?.let { shownTitle(it.title) } ?: OWN_PHOTO_TITLE
+    return SendRequest(title, preview = image.cropPreview(crop.rect)) { exports.fileFor(crop) }
 }
 
 /** Saves the crop as it is now, also when the editor is closed meanwhile; the toast says how it went. */
 private fun FitEditor.saveToPhotos(image: LoadedImage, exports: ExportLibrary, toasts: Toasts, onEnd: () -> Unit) {
-    val rect = image.geometry.cropRect(cropOf(image))
-    val original = image.original
+    val crop = pictureCrop(image)
     exports.keepGoing {
-        catchingFailure { saveToPhotos(exportCrop(original, rect)) }
-            .onSuccess { toasts.show("Saved to Photos") }
+        catchingFailure { saveToPhotos(exports.fileFor(crop)) }
+            .onSuccess { toasts.show("Saved to Photos, in the album TheFramer") }
             .onFailure { toasts.show(it.message ?: "Photos did not accept the picture. Try again.") }
         onEnd()
     }

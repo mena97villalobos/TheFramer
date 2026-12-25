@@ -25,13 +25,14 @@ private const val MAX_DECODED_PIXELS = 64_000_000L
 private const val NOT_PREPARED = "The picture could not be prepared. Try again."
 private const val NOT_SAVED = "Photos did not accept the picture. Try again."
 
-internal actual suspend fun exportCrop(original: OriginalImage, crop: PixelRect): ExportedImage =
+internal actual suspend fun exportCrop(crop: PictureCrop): ExportedImage =
     pictureWork(NOT_PREPARED) {
+        val source = crop.original.source
         // The download may be gone by now: Android empties the cache when it needs the room.
-        val region = decodeRegion(locate(original.source), original, crop)
+        val region = decodeRegion(locate(source), crop)
         val panel = try {
             currentCoroutineContext().ensureActive()
-            region.onWhiteSheet(original.orientation, FramePanel.WIDTH, FramePanel.HEIGHT)
+            region.onWhiteSheet(crop.original.orientation, FramePanel.WIDTH, FramePanel.HEIGHT)
         } finally {
             region.recycle()
         }
@@ -40,7 +41,7 @@ internal actual suspend fun exportCrop(original: OriginalImage, crop: PixelRect)
         } finally {
             panel.recycle()
         }
-        val note = ExportNote(original.source.credit, original.source)
+        val note = ExportNote(crop)
         writeNote(file, note)
         pruneExports()
         exportedImage(file, note)
@@ -93,8 +94,9 @@ internal actual fun LoadedImage.cropPreview(crop: PixelRect): Any {
  * Decodes the part of the picture at [uri] that [crop] needs, falling back to decoding all of it for formats the
  * region decoder cannot read.
  */
-private fun decodeRegion(uri: Uri, original: OriginalImage, crop: PixelRect): Bitmap {
-    val plan = planExport(crop, original.orientation, original.rawWidth, original.rawHeight)
+private fun decodeRegion(uri: Uri, crop: PictureCrop): Bitmap {
+    val original = crop.original
+    val plan = planExport(crop.rect, original.orientation, original.rawWidth, original.rawHeight)
     val rect = plan.rawRect.let { Rect(it.left, it.top, it.right, it.bottom) }
     val options = BitmapFactory.Options().apply {
         inSampleSize = plan.sampleSize

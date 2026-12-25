@@ -15,11 +15,11 @@ can be added later (see `CLAUDE.md`).
   with the stored pairing, uploads it and asks the TV to show it. A sheet says which step it is at; close it and the
   work goes on. A picture the TV already has is shown again and not uploaded twice. Sending replaces what is on the
   screen without asking.
-- **Adjust.** Pan and pinch the picture inside a 16:9 frame, or use the zoom slider, Rotate and Reset. The picture
-  always covers the frame, so nothing you send has margins. The black a museum photographed a canvas on, and the blank
-  paper around a print, a map or an old photograph, are left out of the first crop. Photos taken sideways are turned
-  upright from their EXIF tag. The editor says so when the chosen part has fewer than 2560 pixels across and may look
-  soft.
+- **Adjust.** Drag and pinch the picture inside a 16:9 frame, or use the arrows, the zoom slider, Rotate and Reset. What
+  the TV will cut off shows dimmed around the frame. The picture always covers the frame, so nothing you send has
+  margins. The black a museum photographed a canvas on, and the blank paper around a print, a map or an old photograph,
+  are left out of the first crop. Photos taken sideways are turned upright from their EXIF tag. The editor says so when
+  the chosen part has fewer than 2560 pixels across and may look soft.
 - **Your own photos.** Choose one with the system Photo Picker (no storage permission), or share one picture to
   TheFramer from any app. A picture the app made can be shared, saved to Photos (in the album TheFramer) or deleted.
 - **Gallery.** Paintings, drawings and prints, photographs, space, and maps. It asks every collection of a kind at once

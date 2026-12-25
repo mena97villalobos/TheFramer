@@ -18,8 +18,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 
-/** How much wider the picture's side of a wide screen is than the side with the tools. */
-private const val STAGE_SHARE = 1.6f
+/**
+ * How much wider the picture's side of a wide screen is than the side with the tools. A phone on its side is so low
+ * that the picture does not need more, and this leaves the tools the width for both buttons next to each other.
+ */
+private const val STAGE_SHARE = 1.4f
 
 /** The picture with its tools: under it, or on a [wide] screen, which is low, beside it together with the [actions]. */
 @Composable

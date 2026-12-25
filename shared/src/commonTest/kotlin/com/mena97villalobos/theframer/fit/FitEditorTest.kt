@@ -14,8 +14,10 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** A bitmap of [width] by [height] grey pixels. */
 private class GreyBitmap(override val width: Int, override val height: Int) : ImageBitmap {
@@ -106,6 +108,26 @@ class FitEditorTest {
         repeat(2) { editor.turnRight() }
         assertEquals(0, editor.turns)
         assertEquals(ExifOrientation.Normal, editor.image.original.orientation)
+    }
+
+    @Test
+    fun resettingUndoesTheTurnsAndTheCrop() = runTest {
+        val editor = editor(turns = 1, crop = CropState(2.0, 1000.0, 900.0))
+        editor.open()
+        assertFalse(editor.isUntouched)
+        editor.reset()
+        assertEquals(ExifOrientation.Normal, editor.image.original.orientation)
+        assertEquals(0, editor.turns)
+        assertNull(editor.crop)
+        assertTrue(editor.isUntouched)
+        // A turn alone is something to undo, and so is a crop alone.
+        editor.turnRight()
+        assertFalse(editor.isUntouched)
+        editor.reset()
+        editor.crop = CropState(2.0, 1000.0, 900.0)
+        assertFalse(editor.isUntouched)
+        editor.reset()
+        assertTrue(editor.isUntouched)
     }
 
     @Test
