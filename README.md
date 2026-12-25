@@ -30,8 +30,8 @@ can be added later (see `CLAUDE.md`).
   Tap one to show it, add it to My picks or delete it; touch and hold, or Select, to choose several. Every delete asks
   first. Add pictures takes a photo, something from the gallery, or several of the kept pictures in one go.
 - **Slideshow.** Turn the TV's slideshow off, or run it through all of My Photos or through My picks, shuffled or in
-  order, at an interval the TV offers. My picks are the TV's Favourites, so pictures marked as favourite on the TV itself
-  are in it too.
+  order, at an interval the TV offers. My picks are the TV's Favourites, so pictures marked as favourite on the TV
+  itself are in it too.
 - **TV details.** Model, address, brightness and colour tone of art mode, and Forget this TV.
 - **Settings.** Light, dark or the phone's own theme, the picture sources with their licences, and the version.
 
