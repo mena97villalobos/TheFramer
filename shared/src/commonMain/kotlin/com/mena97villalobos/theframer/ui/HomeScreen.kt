@@ -36,9 +36,9 @@ import com.mena97villalobos.designsystem.theme.LocalDesignMetrics
 import com.mena97villalobos.designsystem.theme.StatusTone
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.theframer.fit.rememberPhotoPicker
+import com.mena97villalobos.theframer.gallery.ArtSource
 import com.mena97villalobos.theframer.gallery.Artwork
 import com.mena97villalobos.theframer.gallery.GalleryKind
-import com.mena97villalobos.theframer.gallery.availableSources
 import com.mena97villalobos.theframer.gallery.shownTitle
 import com.mena97villalobos.theframer.gallery.themesFor
 import com.mena97villalobos.theframer.kit.FramerIcons
@@ -174,7 +174,9 @@ private fun HomeWays(services: AppServices, navigator: Navigator) {
                     onClickLabel = "Open",
                 )
             }
-            val subjects = remember { themesFor(GalleryKind.Paintings, availableSources()) }
+            // Every kind has a source that is always there. Asking which ones are would make the first screen of a cold
+            // start wait for their HTTP clients.
+            val subjects = remember { themesFor(GalleryKind.Paintings, ArtSource.entries) }
             SubjectRow(subjects, onOpen = { navigator.push(Route.Gallery(it.start)) })
         }
         if (recent.isNotEmpty()) {
