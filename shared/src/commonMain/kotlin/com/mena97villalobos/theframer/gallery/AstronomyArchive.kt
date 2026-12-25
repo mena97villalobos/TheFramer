@@ -39,7 +39,11 @@ internal class AstronomyArchive(
         val number = batch + 1
         val response = http.get(if (number == 1) records else "$records$laterPage/$number/") {
             parameter("search", query)
-            timeout { requestTimeoutMillis = SEARCH_LIMIT_MS }
+            timeout {
+                requestTimeoutMillis = SEARCH_LIMIT_MS
+                // Nothing comes at all until the answer is ready, and the engine gives a silent server up after 10 s.
+                socketTimeoutMillis = SEARCH_LIMIT_MS
+            }
         }
         // After a last page that is full there is another one to ask for, and it does not exist.
         if (number > 1 && response.status == HttpStatusCode.NotFound) return ArtPage(emptyList(), hasMore = false)
