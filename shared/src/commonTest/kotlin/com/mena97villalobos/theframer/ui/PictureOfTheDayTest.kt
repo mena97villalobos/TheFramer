@@ -2,7 +2,6 @@ package com.mena97villalobos.theframer.ui
 
 import com.mena97villalobos.theframer.gallery.ArtSource
 import com.mena97villalobos.theframer.gallery.Artwork
-import com.mena97villalobos.theframer.gallery.NgaCuratedArtworks
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -26,7 +25,7 @@ private fun artwork(id: String, dimensions: String = "", width: Int = 0, height:
     height = height,
 )
 
-private fun wide(id: Int) = artwork("$id", width = 1600, height = 900)
+private fun wide(id: Int) = artwork("$id", width = 3840, height = 2160)
 
 class PictureOfTheDayTest {
     private val ten = (1..10).map(::wide)
@@ -60,11 +59,20 @@ class PictureOfTheDayTest {
 
     @Test
     fun picturesThatAreNotWideAreLeftOut() {
-        val tall = artwork("tall", width = 900, height = 1600)
+        val tall = artwork("tall", width = 3000, height = 4000)
         val unknown = artwork("unknown")
         assertEquals(listOf(wide(1)), picturesOfTheDay(listOf(tall, unknown, wide(1)), CHRISTMAS_2026))
         assertTrue(picturesOfTheDay(listOf(tall, unknown), CHRISTMAS_2026).isEmpty())
         assertTrue(picturesOfTheDay(emptyList(), CHRISTMAS_2026).isEmpty())
+    }
+
+    @Test
+    fun picturesThatWouldLookSoftOnTheTvAreLeftOut() {
+        val small = artwork("small", width = 1920, height = 1080)
+        assertEquals(listOf(wide(1)), picturesOfTheDay(listOf(small, wide(1)), CHRISTMAS_2026))
+        // A source that does not give the image's size is not known to be small.
+        val sizeUnknown = artwork("unknown", dimensions = "50 x 90 cm")
+        assertEquals(listOf(sizeUnknown), picturesOfTheDay(listOf(small, sizeUnknown), CHRISTMAS_2026))
     }
 
     @Test
@@ -78,8 +86,8 @@ class PictureOfTheDayTest {
     }
 
     @Test
-    fun theCompiledInListGivesAMonthOfPictures() {
-        val today = picturesOfTheDay(NgaCuratedArtworks.artworks, CHRISTMAS_2026)
-        assertTrue(today.size >= 28, "only ${today.size} wide pictures")
+    fun thePicturesInTheAppLastForWeeks() {
+        val today = picturesOfTheDay(paintingsInTheApp, CHRISTMAS_2026)
+        assertTrue(today.size >= 28, "only ${today.size} wide and sharp pictures")
     }
 }

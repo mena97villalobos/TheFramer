@@ -8,10 +8,10 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.min
 import com.mena97villalobos.designsystem.button.CircleIconButton
 import com.mena97villalobos.designsystem.component.InfoBanner
 import com.mena97villalobos.designsystem.component.LoadingSpinner
@@ -36,9 +37,12 @@ import com.mena97villalobos.designsystem.theme.StatusTone
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.theframer.fit.rememberPhotoPicker
 import com.mena97villalobos.theframer.gallery.Artwork
-import com.mena97villalobos.theframer.gallery.NgaCuratedArtworks
-import com.mena97villalobos.theframer.gallery.galleryThemes
+import com.mena97villalobos.theframer.gallery.GalleryKind
+import com.mena97villalobos.theframer.gallery.availableSources
+import com.mena97villalobos.theframer.gallery.shownTitle
+import com.mena97villalobos.theframer.gallery.themesFor
 import com.mena97villalobos.theframer.kit.FramerIcons
+import com.mena97villalobos.theframer.kit.PANEL_ASPECT
 import com.mena97villalobos.theframer.kit.landscape
 import com.mena97villalobos.theframer.kit.screenGutter
 import com.mena97villalobos.theframer.kit.sideInsets
@@ -62,7 +66,7 @@ internal fun HomeScreen(
     navigator: Navigator,
     onSend: (Artwork) -> Unit,
     modifier: Modifier = Modifier,
-    pictures: List<Artwork> = NgaCuratedArtworks.artworks,
+    pictures: List<Artwork> = paintingsInTheApp,
 ) {
     val today = rememberDayPicture(pictures)
     val onSettings = { navigator.push(Route.Settings) }
@@ -70,6 +74,7 @@ internal fun HomeScreen(
         ScreenScaffold(modifier = modifier) {
             Row(Modifier.fillMaxSize().windowInsetsPadding(sideInsets).windowInsetsPadding(WindowInsets.statusBars)) {
                 BoxWithConstraints(Modifier.weight(LANDSCAPE_PICTURE_PANE).fillMaxHeight()) {
+                    val pictureWidth = min(maxWidth - screenGutter, maxHeight * LANDSCAPE_PICTURE_HEIGHT * PANEL_ASPECT)
                     ScrollingPane {
                         SendingBanner(services.send, Modifier.padding(start = screenGutter))
                         today.artwork?.let { artwork ->
@@ -79,7 +84,7 @@ internal fun HomeScreen(
                                 onShowAnother = today.onShowAnother,
                                 modifier = Modifier.padding(start = screenGutter),
                                 pictureModifier = Modifier
-                                    .heightIn(max = this@BoxWithConstraints.maxHeight * LANDSCAPE_PICTURE_HEIGHT)
+                                    .width(pictureWidth)
                                     .clip(RoundedCornerShape(LocalDesignMetrics.current.radiusCard)),
                             )
                         }
@@ -112,7 +117,7 @@ internal fun HomeScreen(
 private fun Artwork.actions(navigator: Navigator, onSend: (Artwork) -> Unit) = DayPictureActions(
     onOpen = { navigator.push(Route.Detail(this)) },
     onSend = { onSend(this) },
-    onAdjust = { navigator.push(Route.Fit(toImageSource())) },
+    onAdjust = { navigator.push(toEditor()) },
 )
 
 @Composable
@@ -169,7 +174,8 @@ private fun HomeWays(services: AppServices, navigator: Navigator) {
                     onClickLabel = "Open",
                 )
             }
-            SubjectRow(galleryThemes, onOpen = { navigator.push(Route.Gallery(it.start)) })
+            val subjects = remember { themesFor(GalleryKind.Paintings, availableSources()) }
+            SubjectRow(subjects, onOpen = { navigator.push(Route.Gallery(it.start)) })
         }
         if (recent.isNotEmpty()) {
             val items = remember(recent) {
@@ -184,7 +190,7 @@ private fun HomeWays(services: AppServices, navigator: Navigator) {
         if (saved.isNotEmpty()) {
             val items = remember(saved) {
                 saved.take(SAVED_ON_HOME).map { artwork ->
-                    RailItem(artwork.key, artwork.title, artwork.artist, artwork.thumbnailUrl) {
+                    RailItem(artwork.key, artwork.shownTitle, artwork.artist, artwork.thumbnailUrl) {
                         navigator.push(Route.Detail(artwork))
                     }
                 }

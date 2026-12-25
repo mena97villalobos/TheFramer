@@ -6,17 +6,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
@@ -32,6 +27,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import com.mena97villalobos.designsystem.button.ButtonPair
 import com.mena97villalobos.designsystem.button.GhostIconButton
 import com.mena97villalobos.designsystem.button.OutlineButton
@@ -47,9 +43,13 @@ import com.mena97villalobos.designsystem.tokens.DesignTypeScale
 import com.mena97villalobos.theframer.core.OnForeground
 import com.mena97villalobos.theframer.core.localEpochDay
 import com.mena97villalobos.theframer.gallery.Artwork
+import com.mena97villalobos.theframer.gallery.byline
+import com.mena97villalobos.theframer.gallery.shownTitle
 import com.mena97villalobos.theframer.kit.FramerIcons
-import com.mena97villalobos.theframer.kit.PANEL_ASPECT
-import com.mena97villalobos.theframer.kit.Picture
+import com.mena97villalobos.theframer.kit.TvView
+import com.mena97villalobos.theframer.kit.TvViewState
+
+private const val TITLE_LINES = 2
 
 /** Which picture Home shows: [day]'s own, or the one "Show another" stepped to [skips] times that day. */
 private data class DayChoice(val day: Long, val skips: Int = 0)
@@ -83,7 +83,7 @@ internal fun rememberDayPicture(pictures: List<Artwork>): DayPicture {
 internal class DayPictureActions(val onOpen: () -> Unit, val onSend: () -> Unit, val onAdjust: () -> Unit)
 
 /**
- * [artwork] in the TV's shape, its name, and what to do with it. [pictureModifier] sizes the picture, which runs to
+ * [artwork] as the TV shows it, its name, and what to do with it. [pictureModifier] sizes the picture, which runs to
  * the edges on a phone held upright; [textModifier] keeps the rest off them.
  */
 @Composable
@@ -92,39 +92,43 @@ internal fun DayPictureCard(
     actions: DayPictureActions,
     onShowAnother: () -> Unit,
     modifier: Modifier = Modifier,
-    pictureModifier: Modifier = Modifier.fillMaxWidth(),
+    pictureModifier: Modifier = Modifier,
     textModifier: Modifier = Modifier,
 ) {
-    var tries by remember(artwork.key) { mutableIntStateOf(0) }
-    var failed by remember(artwork.key, tries) { mutableStateOf(false) }
+    val view = remember(artwork.key) { TvViewState() }
     // Coming back is when the phone is likely to be online again.
-    OnForeground { if (failed) tries++ }
+    OnForeground { if (view.hasFailed) view.retry() }
     Column(modifier) {
-        Box(pictureModifier.aspectRatio(PANEL_ASPECT)) {
-            if (failed) {
-                OfflinePicture(onRetry = { tries++ })
-            } else {
-                key(artwork.key, tries) {
-                    Picture(
-                        model = artwork.previewUrl,
-                        // Its title is read with the caption below; this says what the tap opens.
-                        contentDescription = "Picture of the day",
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clickable(onClickLabel = "Open", role = Role.Button, onClick = actions.onOpen),
-                        onFail = { failed = true },
-                    )
-                }
-            }
+        Box(pictureModifier) {
+            TvView(
+                model = artwork.previewUrl,
+                // Its title is read with the caption below; this says what the tap opens.
+                contentDescription = "Picture of the day",
+                modifier = Modifier.clickable(
+                    enabled = !view.hasFailed,
+                    onClickLabel = "Open",
+                    role = Role.Button,
+                    onClick = actions.onOpen,
+                ),
+                standIn = artwork.thumbnailUrl,
+                state = view,
+            )
+            if (view.hasFailed) OfflinePicture(view::retry, Modifier.matchParentSize())
         }
         Column(textModifier) {
             DayCaption(artwork, onShowAnother)
             ButtonPair(
                 firstLabel = "Send to TV",
                 secondLabel = "Adjust",
-                first = { label, slot -> SolidButton(label, actions.onSend, slot, enabled = !failed) },
+                first = { label, slot -> SolidButton(label, actions.onSend, slot, enabled = !view.hasFailed) },
                 second = { label, slot ->
-                    OutlineButton(label, actions.onAdjust, slot, enabled = !failed, contentPadX = DesignSpace.s12)
+                    OutlineButton(
+                        text = label,
+                        onClick = actions.onAdjust,
+                        modifier = slot,
+                        enabled = !view.hasFailed,
+                        contentPadX = DesignSpace.s12,
+                    )
                 },
                 modifier = Modifier.padding(top = DesignSpace.s16),
             )
@@ -149,18 +153,24 @@ private fun DayCaption(artwork: Artwork, onShowAnother: () -> Unit) {
             },
             verticalArrangement = Arrangement.spacedBy(DesignSpace.s4),
         ) {
-            BasicText(artwork.title, style = displayStyle(DesignTypeScale.title, FontWeight.Bold))
-            SectionBlurb(listOf(artwork.artist, artwork.date).filter { it.isNotBlank() }.joinToString(", "))
+            BasicText(
+                text = artwork.shownTitle,
+                style = displayStyle(DesignTypeScale.title, FontWeight.Bold),
+                // Its own screen has all of it.
+                overflow = TextOverflow.Ellipsis,
+                maxLines = TITLE_LINES,
+            )
+            SectionBlurb(artwork.byline)
         }
     }
 }
 
 /** In the picture's place when it is not on the phone and cannot be fetched. */
 @Composable
-private fun OfflinePicture(onRetry: () -> Unit) {
+private fun OfflinePicture(onRetry: () -> Unit, modifier: Modifier = Modifier) {
     val colors = LocalDesignColors.current
     Column(
-        modifier = Modifier.fillMaxSize().background(colors.NeutralFill).padding(DesignSpace.s24),
+        modifier = modifier.background(colors.NeutralFill).padding(DesignSpace.s24),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {

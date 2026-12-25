@@ -19,10 +19,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * A picture to put on the TV: its [title], a [preview] the image loader can show (a URL or a file), and how to
- * [prepare] the 3840 x 2160 file. [prepare] runs once; trying again uses the file it made.
+ * A picture to put on the TV: its [title], a [preview] the image loader can show (a URL, a file or a picture) or an
+ * [UncroppedPreview], and how to [prepare] the 3840 x 2160 file. [prepare] runs once; trying again uses the file it
+ * made.
  */
 class SendRequest(val title: String, val preview: Any?, val prepare: suspend () -> ExportedImage)
+
+/** The copy at [url] of a picture nobody adjusted: all of it, to be shown with the crop it is sent with. */
+data class UncroppedPreview(val url: String)
 
 /** Where a send is. */
 sealed interface SendStage {

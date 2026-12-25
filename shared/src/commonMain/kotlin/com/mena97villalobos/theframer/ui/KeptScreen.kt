@@ -53,8 +53,12 @@ import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.designsystem.tokens.DesignTypeScale
 import com.mena97villalobos.theframer.core.ExportedImage
 import com.mena97villalobos.theframer.core.OWN_PHOTO_TITLE
+import com.mena97villalobos.theframer.core.PictureProblem
 import com.mena97villalobos.theframer.core.formatDateTime
 import com.mena97villalobos.theframer.core.rememberShareImage
+import com.mena97villalobos.theframer.core.shownTitle
+import com.mena97villalobos.theframer.fit.catchingFailure
+import com.mena97villalobos.theframer.fit.saveToPhotos
 import com.mena97villalobos.theframer.kit.FramerIcons
 import com.mena97villalobos.theframer.kit.PANEL_ASPECT
 import com.mena97villalobos.theframer.kit.Picture
@@ -187,6 +191,14 @@ private fun KeptMenu(image: ExportedImage, services: AppServices, onDelete: () -
     if (open) {
         Menu(anchor, onDismiss = { open = false }, paneTitle = "More") {
             MenuItem(
+                text = "Save to Photos",
+                onClick = {
+                    open = false
+                    services.copyToPhotos(image)
+                },
+                icon = FramerIcons.Save,
+            )
+            MenuItem(
                 text = "Share",
                 onClick = {
                     open = false
@@ -223,13 +235,20 @@ private fun KeptMenu(image: ExportedImage, services: AppServices, onDelete: () -
     }
 }
 
+/** Goes on when the screen is closed meanwhile; the toast says how it went. */
+private fun AppServices.copyToPhotos(image: ExportedImage) = exports.keepGoing {
+    catchingFailure { saveToPhotos(image) }
+        .onSuccess { toasts.show("Saved to Photos") }
+        .onFailure { toasts.show((it as? PictureProblem)?.message ?: "Photos did not accept the picture. Try again.") }
+}
+
 /** The artwork's title, or a plain name for the user's own photo. */
-internal fun ExportedImage.displayTitle(): String = credit?.title ?: OWN_PHOTO_TITLE
+internal fun ExportedImage.displayTitle(): String = credit?.let { shownTitle(it.title) } ?: OWN_PHOTO_TITLE
 
 /** Under the title: the artist, or for the user's own photo when it was made. */
 internal fun ExportedImage.support(): String = credit?.artist ?: formatDateTime(savedAtMillis)
 
-private fun ExportedImage.spokenTitle(): String = credit?.let { "${it.title} by ${it.artist}" } ?: OWN_PHOTO_TITLE
+private fun ExportedImage.spokenTitle(): String = displayTitle() + credit?.let { " by ${it.artist}" }.orEmpty()
 
 /** This file as the image loader takes it. */
 internal fun ExportedImage.fileUrl(): String = "file://$path"

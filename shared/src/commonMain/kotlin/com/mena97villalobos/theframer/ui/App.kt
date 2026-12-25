@@ -35,10 +35,12 @@ import com.mena97villalobos.theframer.gallery.ArtworkScreen
 import com.mena97villalobos.theframer.gallery.GalleryScreen
 import com.mena97villalobos.theframer.gallery.SavedScreen
 import com.mena97villalobos.theframer.gallery.galleryImageLoader
+import com.mena97villalobos.theframer.gallery.shownTitle
 import com.mena97villalobos.theframer.kit.InkPress
 import com.mena97villalobos.theframer.send.OneTapExports
 import com.mena97villalobos.theframer.send.SendRequest
 import com.mena97villalobos.theframer.send.SendSheet
+import com.mena97villalobos.theframer.send.UncroppedPreview
 import com.mena97villalobos.theframer.tv.TvScreen
 
 @Composable
@@ -150,8 +152,9 @@ private fun RouteContent(
             artwork = route.artwork,
             saved = services.saved,
             onSend = { sendArtwork(route.artwork) },
-            onAdjust = { navigator.push(Route.Fit(route.artwork.toImageSource())) },
+            onAdjust = { navigator.push(route.artwork.toEditor()) },
             onBack = navigator.pop,
+            toasts = services.toasts,
         )
 
         is Route.Fit -> FitEditorScreen(
@@ -160,6 +163,7 @@ private fun RouteContent(
             toasts = services.toasts,
             onSend = services.send::send,
             onBack = navigator.pop,
+            thumbnail = route.thumbnail,
         )
 
         is Route.Kept -> KeptScreen(image = route.image, services = services, navigator = navigator)
@@ -179,4 +183,7 @@ private fun RouteContent(
 
 /** Sends this artwork as it comes: its default crop, which fills the TV. */
 private fun Artwork.toSendRequest(files: OneTapExports): SendRequest =
-    SendRequest(title = title, preview = previewUrl) { files.fileFor(toImageSource()) }
+    SendRequest(shownTitle, UncroppedPreview(previewUrl)) { files.fileFor(toImageSource()) }
+
+/** The editor on this artwork, with the copy the phone has already until the full picture is there. */
+internal fun Artwork.toEditor(): Route.Fit = Route.Fit(toImageSource(), thumbnail = thumbnailUrl)

@@ -37,6 +37,7 @@ import com.mena97villalobos.theframer.core.OnForeground
 import com.mena97villalobos.theframer.core.rememberOpenAppSettings
 import com.mena97villalobos.theframer.kit.PANEL_ASPECT
 import com.mena97villalobos.theframer.kit.Picture
+import com.mena97villalobos.theframer.kit.TvView
 import com.mena97villalobos.theframer.kit.landscape
 import com.mena97villalobos.theframer.tv.TvLink
 import com.mena97villalobos.theframer.tv.TvStep
@@ -121,7 +122,10 @@ private fun MomentTitle(title: String) {
 
 @Composable
 private fun SentPicture(current: SendProgress, modifier: Modifier = Modifier) {
-    Picture(current.preview, current.title, modifier.aspectRatio(PANEL_ASPECT))
+    when (val preview = current.preview) {
+        is UncroppedPreview -> TvView(preview.url, current.title, modifier)
+        else -> Picture(preview, current.title, modifier.aspectRatio(PANEL_ASPECT))
+    }
 }
 
 /** The steps while the send is going on, the line that says what is happening, and what can be done about it. */
