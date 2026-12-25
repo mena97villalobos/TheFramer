@@ -243,9 +243,11 @@ internal fun TvThumbnail(picture: TvPicture, bytes: ByteArray?, done: Boolean, m
     val title = picture.displayTitle
     if (bytes != null) {
         val context = LocalPlatformContext.current
-        // Named for the memory cache, which has no key for bytes, so scrolling back does not decode it again.
+        // Named for the memory cache, which has no key for bytes, so scrolling back does not decode it again. By its
+        // content and not by its id alone, which the TV may give to another picture one day.
         val request = remember(picture.contentId, bytes) {
-            ImageRequest.Builder(context).data(bytes).memoryCacheKey("tv:${picture.contentId}").build()
+            val key = "tv:${picture.contentId}:${bytes.contentHashCode()}"
+            ImageRequest.Builder(context).data(bytes).memoryCacheKey(key).build()
         }
         Picture(request, title, modifier)
     } else {

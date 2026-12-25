@@ -147,8 +147,14 @@ private fun tvBar(
     val selecting = part == TvPart.Pictures && library.selected.isNotEmpty()
     return when {
         !library.listing.isAnswer || (wideWindow && !selecting) -> null
+
         selecting -> ({ SelectionBar(library, connected, controller.library) })
+
         part == TvPart.Slideshow -> ({ ApplyBar(slideshow, connected, controller.slideshow) })
+
+        // The empty grid has the same button in its middle.
+        library.loaded?.pictures?.isEmpty() == true -> null
+
         else -> ({ AddPicturesBar(connected, onAdd) })
     }
 }
