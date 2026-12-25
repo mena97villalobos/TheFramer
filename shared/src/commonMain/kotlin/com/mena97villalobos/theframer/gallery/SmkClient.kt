@@ -1,11 +1,7 @@
 package com.mena97villalobos.theframer.gallery
 
 import io.ktor.client.HttpClient
-import io.ktor.client.call.body
-import io.ktor.client.request.get
 import io.ktor.client.request.parameter
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -22,47 +18,26 @@ import kotlinx.serialization.json.contentOrNull
  * `image_native` when `image_iiif_id` is not a URL.
  *
  * Results are filtered by `has_image`, `public_domain` and `object_names:maleri` (painting). Full images use the
- * IIIF size request `!3840,3840` (fit within 3840 px on the long side, never upscaled). At most [maxConcurrent]
- * requests are in flight.
+ * IIIF size request `!3840,3840` (fit within 3840 px on the long side, never upscaled).
  */
-class SmkClient(
-    private val http: HttpClient,
-    private val baseUrl: String = BASE_URL,
-    maxConcurrent: Int = MAX_CONCURRENT,
-) : ArtCollection {
-    override val source: ArtSource = ArtSource.Smk
-
-    private val permits = Semaphore(maxConcurrent)
-
-    override suspend fun featured(): GalleryResult<List<Artwork>> = fetch(FEATURED_TERM)
-
-    override suspend fun search(query: String): GalleryResult<List<Artwork>> {
-        val term = sanitizeSmkTerm(query)
-        if (term.isEmpty()) return GalleryResult.Success(emptyList())
-        return fetch(term)
-    }
-
-    fun close() = http.close()
-
-    private suspend fun fetch(term: String): GalleryResult<List<Artwork>> = permits.withPermit {
-        guardedGallery {
-            val response = http.get("$baseUrl/art/search/") {
-                parameter("keys", term)
-                parameter("filters", FILTERS)
-                parameter("offset", 0)
-                parameter("rows", GALLERY_SEARCH_LIMIT)
-                parameter("lang", "en")
-            }
-            response.requireGallerySuccess()
-            response.body<SmkSearchDto>().items.mapNotNull { it.toArtworkOrNull() }
+class SmkClient(private val http: HttpClient) : PagedCollection(ArtSource.Smk) {
+    override suspend fun load(query: String, batch: Int): ArtPage {
+        val words = sanitizeSmkTerm(query)
+        if (words.isEmpty() && query.isNotEmpty()) return ArtPage(emptyList(), hasMore = false)
+        val answer = http.getJson<SmkSearchDto>("$API/art/search/") {
+            parameter("keys", words.ifEmpty { FEATURED_SEARCH })
+            parameter("filters", FILTERS)
+            parameter("offset", batch * PAGE_SIZE)
+            parameter("rows", PAGE_SIZE)
+            parameter("lang", "en")
         }
+        return ArtPage(answer.items.mapNotNull { it.toArtworkOrNull() }, (batch + 1) * PAGE_SIZE < answer.found)
     }
 
-    companion object {
-        const val BASE_URL = "https://api.smk.dk/api/v1"
-        const val MAX_CONCURRENT = 4
+    private companion object {
+        const val API = "https://api.smk.dk/api/v1"
         const val FILTERS = "[has_image:true],[public_domain:true],[object_names:maleri]"
-        const val FEATURED_TERM = "landskab"
+        const val FEATURED_SEARCH = "landskab"
     }
 }
 
@@ -77,7 +52,7 @@ internal fun sanitizeSmkTerm(query: String): String = query
 private val OPERATORS = setOf("AND", "OR", "NOT")
 
 @Serializable
-internal data class SmkSearchDto(val items: List<SmkItemDto> = emptyList())
+internal data class SmkSearchDto(val items: List<SmkItemDto> = emptyList(), val found: Int = 0)
 
 @Serializable
 internal data class SmkItemDto(
