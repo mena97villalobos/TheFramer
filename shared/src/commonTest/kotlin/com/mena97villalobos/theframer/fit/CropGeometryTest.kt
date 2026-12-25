@@ -239,12 +239,54 @@ class CropGeometryTest {
     }
 
     @Test
+    fun onlyWaysWithMoreOfThePictureAreOffered() {
+        val upAndDown = listOf(CropMove.Up, CropMove.Down)
+        val leftAndRight = listOf(CropMove.Left, CropMove.Right)
+        val photo = CropGeometry(4000, 3000)
+        assertEquals(upAndDown, photo.movesAt(photo.initial()))
+        assertEquals(CropMove.entries.toList(), photo.movesAt(photo.zoomBy(photo.initial(), 1.25)))
+        val panorama = CropGeometry(12000, 2000)
+        assertEquals(leftAndRight, panorama.movesAt(panorama.initial()))
+        // Of the TV's shape, or within a hair of it: there is nothing to choose.
+        val still = CropGeometry(4000, 2270)
+        assertEquals(emptyList(), still.movesAt(still.initial()))
+        // To the sides there is only the border that was left out.
+        val bordered = CropGeometry(4000, 3000, PixelRect(60, 50, 3880, 2900))
+        assertEquals(upAndDown, bordered.movesAt(bordered.initial()))
+    }
+
+    @Test
+    fun stepsStopAtTheBorderThatWasLeftOut() {
+        val geometry = CropGeometry(4000, 3000, PixelRect(60, 50, 3880, 2900))
+        fun after(steps: Int, step: CropMove) =
+            geometry.cropRect(generateSequence(geometry.initial()) { geometry.move(it, step) }.take(steps + 1).last())
+        val start = geometry.cropRect(geometry.initial())
+        assertEquals(50, after(20, CropMove.Up).top)
+        assertEquals(2950, after(20, CropMove.Down).bottom)
+        assertEquals(start, after(3, CropMove.Left))
+        assertEquals(start, after(3, CropMove.Right))
+    }
+
+    @Test
+    fun aStepNeverGoesTheOtherWay() {
+        // Dragged into the border on purpose: a step up must not bring the crop down again.
+        val geometry = CropGeometry(4000, 3000, PixelRect(60, 50, 3880, 2900))
+        val dragged = geometry.pan(geometry.initial(), dx = 0.0, dy = 5000.0, frameWidth = 1000.0)
+        assertEquals(0, geometry.cropRect(dragged).top)
+        assertEquals(dragged, geometry.move(dragged, CropMove.Up))
+        // Zoomed out so far that both borders show, there is no way left or right either.
+        val whole = geometry.zoomBy(geometry.initial(), 0.5)
+        assertEquals(whole, geometry.move(whole, CropMove.Left))
+        assertEquals(whole, geometry.move(whole, CropMove.Right))
+    }
+
+    @Test
     fun aMoveGoesOverThePictureAndStopsAtItsEdge() {
         val geometry = CropGeometry(8000, 6000)
         val start = CropState(zoom = 4.0, centerX = 4000.0, centerY = 3000.0)
-        assertEquals(3800.0, geometry.move(start, across = -0.1, down = 0.0).centerX, 1e-9)
-        assertEquals(3000.0 + 112.5, geometry.move(start, across = 0.0, down = 0.1).centerY, 1e-9)
-        val farRight = geometry.move(start, across = 100.0, down = 0.0)
+        assertEquals(3800.0, geometry.move(start, CropMove.Left).centerX, 1e-9)
+        assertEquals(3000.0 + 112.5, geometry.move(start, CropMove.Down).centerY, 1e-9)
+        val farRight = generateSequence(start) { geometry.move(it, CropMove.Right) }.take(50).last()
         assertEquals(8000, geometry.cropRect(farRight).right)
     }
 

@@ -148,7 +148,7 @@ private fun OpenEditor(
                 onReset = reset,
                 enabled = enabled,
                 canReset = !editor.isUntouched,
-                note = if (image.geometry.isSoft(crop())) CropNote.Soft else CropNote.None,
+                note = editor.noteFor(image),
                 slides = slides,
             )
         },
@@ -231,6 +231,15 @@ private fun OpeningFailed(reason: String, onRetry: () -> Unit, onBack: () -> Uni
 /** Where the crop of [image] is: where the user moved it, or the default. */
 private fun FitEditor.cropOf(image: LoadedImage): CropState =
     crop?.let(image.geometry::clamp) ?: image.geometry.initial()
+
+private fun FitEditor.noteFor(image: LoadedImage): CropNote {
+    val state = cropOf(image)
+    return when {
+        image.geometry.isSoft(state) -> CropNote.Soft
+        isUntouched && image.geometry.movesAt(state).isNotEmpty() -> CropNote.Movable
+        else -> CropNote.None
+    }
+}
 
 /** The crop as it is now, without holding on to the open picture. */
 private fun FitEditor.pictureCrop(image: LoadedImage): PictureCrop {

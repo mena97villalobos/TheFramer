@@ -46,9 +46,6 @@ import kotlin.math.roundToInt
 /** How much of the ground lies over the picture around the frame while it shows. */
 private const val DIMMED = 0.65f
 
-/** How far a screen reader's move goes, as a share of the crop. */
-private const val MOVE_STEP = 0.1
-
 /** How much one tap on a zoom button does. */
 internal const val ZOOM_STEP = 1.25
 
@@ -126,15 +123,11 @@ private fun cropActions(
     return listOf(
         action("Zoom in") { geometry.zoomBy(it, ZOOM_STEP) },
         action("Zoom out") { geometry.zoomBy(it, 1 / ZOOM_STEP) },
-        action("Move left") { geometry.move(it, across = -MOVE_STEP, down = 0.0) },
-        action("Move right") { geometry.move(it, across = MOVE_STEP, down = 0.0) },
-        action("Move up") { geometry.move(it, across = 0.0, down = -MOVE_STEP) },
-        action("Move down") { geometry.move(it, across = 0.0, down = MOVE_STEP) },
         CustomAccessibilityAction("Reset") {
             onReset()
             true
         },
-    )
+    ) + CropMove.entries.map { step -> action(step.label) { geometry.move(it, step) } }
 }
 
 /** The frame in a stage of [stage] pixels: 16:9, centred, on whole pixels so that its edges stay sharp. */

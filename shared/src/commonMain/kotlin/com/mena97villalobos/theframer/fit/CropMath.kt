@@ -44,7 +44,7 @@ internal data class CropState(val zoom: Double, val centerX: Double, val centerY
 internal class CropGeometry(
     val imageWidth: Int,
     val imageHeight: Int,
-    private val content: PixelRect = PixelRect(0, 0, imageWidth, imageHeight),
+    val content: PixelRect = PixelRect(0, 0, imageWidth, imageHeight),
     private val aspectWidth: Int = FramePanel.WIDTH,
     private val aspectHeight: Int = FramePanel.HEIGHT,
 ) {

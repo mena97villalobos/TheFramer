@@ -17,6 +17,9 @@ import com.mena97villalobos.designsystem.component.SectionBlurb
 internal sealed interface CropNote {
     data object None : CropNote
 
+    /** The picture can be moved, and was not yet. */
+    data object Movable : CropNote
+
     /** The crop has few pixels. */
     data object Soft : CropNote
 
@@ -37,8 +40,10 @@ internal fun NoteLine(note: CropNote, modifier: Modifier = Modifier) {
     }
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
         SectionBlurb("This part of the picture is small, so it may look soft on the TV.", spoken)
-        if (note is CropNote.Opening) {
-            MeterBar(note.caption, note.share, Modifier.fillMaxWidth(), live = true)
+        when (note) {
+            CropNote.Movable -> SectionBlurb("Drag the picture to choose the part the TV shows.")
+            is CropNote.Opening -> MeterBar(note.caption, note.share, Modifier.fillMaxWidth(), live = true)
+            CropNote.None, CropNote.Soft -> Unit
         }
     }
 }

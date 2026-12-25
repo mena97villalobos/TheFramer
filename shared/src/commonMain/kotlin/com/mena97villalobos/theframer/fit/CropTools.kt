@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -14,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import com.mena97villalobos.designsystem.button.GhostIconButton
@@ -75,9 +77,66 @@ internal fun CropTools(
                 enabled = enabled && zoom < 1f && geometry.canZoom,
             )
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        ToolRow {
             ToolButton("Rotate", onRotate, enabled = enabled, icon = FramerIcons.Rotate)
+            MoveButtons(geometry, state, onCropChange, enabled = enabled)
             ToolButton("Reset", onReset, enabled = enabled && canReset)
+        }
+    }
+}
+
+/** An arrow for each way there is more of the picture; one that has arrived at the edge of it is off. */
+@Composable
+private fun MoveButtons(
+    geometry: CropGeometry,
+    state: CropState,
+    onCropChange: (CropState) -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    // Room for all four at any zoom, so that nothing around them moves when zooming brings the other two.
+    val room = LocalDesignMetrics.current.touchTarget * CropMove.entries.size
+    Row(modifier.width(room), horizontalArrangement = Arrangement.Center) {
+        geometry.movesAt(state).forEach { step ->
+            val next = geometry.move(state, step)
+            GhostIconButton(
+                icon = step.icon,
+                contentDescription = step.label,
+                onClick = { onCropChange(next) },
+                enabled = enabled && geometry.cropRect(next) != geometry.cropRect(state),
+            )
+        }
+    }
+}
+
+private val CropMove.icon: ImageVector
+    get() = when (this) {
+        CropMove.Left -> DesignIcons.Back
+        CropMove.Up -> DesignIcons.ChevronUp
+        CropMove.Down -> DesignIcons.ChevronDown
+        CropMove.Right -> DesignIcons.Forward
+    }
+
+/**
+ * Three tools in a row: at the start, in the middle and at the end. Where they do not fit next to each other, with
+ * large text or beside the picture, the middle one gets a line of its own below.
+ */
+@Composable
+private fun ToolRow(modifier: Modifier = Modifier, tools: @Composable () -> Unit) {
+    Layout(content = tools, modifier = modifier.fillMaxWidth()) { measurables, constraints ->
+        val (start, middle, end) = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
+        val width = constraints.maxWidth
+        val between = width - start.width - end.width
+        val isOneLine = middle.width <= between
+        val line = maxOf(start.height, end.height, if (isOneLine) middle.height else 0)
+        layout(width, if (isOneLine) line else line + middle.height) {
+            start.placeRelative(0, (line - start.height) / 2)
+            end.placeRelative(width - end.width, (line - end.height) / 2)
+            if (isOneLine) {
+                middle.placeRelative(start.width + (between - middle.width) / 2, (line - middle.height) / 2)
+            } else {
+                middle.placeRelative((width - middle.width) / 2, line)
+            }
         }
     }
 }
