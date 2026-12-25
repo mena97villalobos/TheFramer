@@ -11,14 +11,13 @@ import com.mena97villalobos.theframer.core.AndroidAppContext
 import com.mena97villalobos.theframer.core.ImageSource
 import com.mena97villalobos.theframer.core.PictureProblem
 import com.mena97villalobos.theframer.gallery.galleryImageHttp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 private const val DOWNLOAD_DIR = "fit-downloads"
 private const val SECURE_SCHEME = "https://"
+private const val NOT_TURNED = "The picture could not be turned. Try again."
 
 private val downloads by lazy {
     PictureDownloads(
@@ -29,23 +28,21 @@ private val downloads by lazy {
 }
 
 internal actual suspend fun loadImage(source: ImageSource, onProgress: (Float) -> Unit): LoadedImage =
-    withContext(Dispatchers.IO) {
-        explaining(NOT_A_PICTURE) {
-            downloads.deleteOlderThan(DOWNLOAD_MAX_AGE_MILLIS)
-            val uri = locate(source, onProgress)
-            val stored = storedSize(uri) ?: throw PictureProblem(NOT_A_PICTURE)
-            val orientation = readOrientation(uri)
-            val preview = decodePreview(uri, stored, orientation)
-            if (preview == null) {
-                // Its header was fine, so only now the file turns out to be broken. The next try downloads it again.
-                if (source is ImageSource.Remote) downloads.discard(source.url)
-                throw PictureProblem(NOT_A_PICTURE)
-            }
-            LoadedImage(preview.asImageBitmap(), OriginalImage(source, stored.width, stored.height, orientation))
+    pictureWork(NOT_A_PICTURE) {
+        downloads.deleteOlderThan(DOWNLOAD_MAX_AGE_MILLIS)
+        val uri = locate(source, onProgress)
+        val stored = storedSize(uri) ?: throw PictureProblem(NOT_A_PICTURE)
+        val orientation = readOrientation(uri)
+        val preview = decodePreview(uri, stored, orientation)
+        if (preview == null) {
+            // Its header was fine, so only now the file turns out to be broken. The next try downloads it again.
+            if (source is ImageSource.Remote) downloads.discard(source.url)
+            throw PictureProblem(NOT_A_PICTURE)
         }
+        LoadedImage(preview.asImageBitmap(), OriginalImage(source, stored.width, stored.height, orientation))
     }
 
-internal actual suspend fun LoadedImage.turnedRight(): LoadedImage = withContext(Dispatchers.Default) {
+internal actual suspend fun LoadedImage.turnedRight(): LoadedImage = pictureWork(NOT_TURNED) {
     val upright = preview.asAndroidBitmap()
     val turned = upright.onWhiteSheet(ExifOrientation.Rotate90, width = upright.height, height = upright.width)
     LoadedImage(turned.asImageBitmap(), original.copy(orientation = original.orientation.turnedRight()))
