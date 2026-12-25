@@ -39,6 +39,23 @@ internal fun picturesOfTheDay(pictures: List<Artwork>, epochDay: Long): List<Art
     return listOf(today) + (wide - today).shuffled(Random(epochDay))
 }
 
+/** The picture on Home, and whether it is the day's own or one that "Show another" stepped to. */
+internal data class ShownPicture(val artwork: Artwork, val isTheDays: Boolean) {
+    /** What stands over its title, and what a screen reader calls it. */
+    val label: String get() = if (isTheDays) "Picture of the day" else "Another picture"
+
+    /** What takes its place while it cannot be fetched. */
+    val offlineLine: String
+        get() = "${if (isTheDays) "The picture of the day" else "This picture"} needs an internet connection."
+}
+
+/** What Home shows after [skips] taps on "Show another": [pictures] in turn, and after the last the day's own again. */
+internal fun shownPicture(pictures: List<Artwork>, skips: Int): ShownPicture? {
+    if (pictures.isEmpty()) return null
+    val place = skips % pictures.size
+    return ShownPicture(pictures[place], isTheDays = place == 0)
+}
+
 /** This picture's shape: from the image's pixels when the source gives them, else from the work's own size. */
 internal fun Artwork.widthOverHeight(): Float? = if (width > 0 && height > 0) {
     width.toFloat() / height
