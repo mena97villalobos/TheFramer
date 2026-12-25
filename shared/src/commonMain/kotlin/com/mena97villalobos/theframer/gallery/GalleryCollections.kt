@@ -1,13 +1,19 @@
 package com.mena97villalobos.theframer.gallery
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
 private var smithsonianApiKey: String = ""
 
 /**
  * Sets what the gallery needs from the app before its first use: the Smithsonian Open Access key (api.data.gov).
- * Blank leaves the Smithsonian out of the picker.
+ * Blank leaves the Smithsonian out of the picker. The collections are built right away, away from the main thread, so
+ * that no screen waits for their HTTP client.
  */
 fun configureGallery(smithsonianApiKey: String) {
     com.mena97villalobos.theframer.gallery.smithsonianApiKey = smithsonianApiKey
+    CoroutineScope(Dispatchers.Default).launch { availableSources() }
 }
 
 /**
