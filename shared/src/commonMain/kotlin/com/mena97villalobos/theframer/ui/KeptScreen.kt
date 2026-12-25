@@ -240,7 +240,7 @@ private fun KeptMenu(image: ExportedImage, services: AppServices, onDelete: () -
 /** Goes on when the screen is closed meanwhile; the toast says how it went. */
 private fun AppServices.copyToPhotos(image: ExportedImage) = exports.keepGoing {
     catchingFailure { saveToPhotos(image) }
-        .onSuccess { toasts.show("Saved to Photos") }
+        .onSuccess { toasts.show("Saved to Photos, in the album TheFramer") }
         .onFailure { toasts.show((it as? PictureProblem)?.message ?: "Photos did not accept the picture. Try again.") }
 }
 

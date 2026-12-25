@@ -1,9 +1,13 @@
 package com.mena97villalobos.theframer.send
 
-import com.mena97villalobos.theframer.core.ExportedImage
+import com.mena97villalobos.theframer.core.ArtworkCredit
 import com.mena97villalobos.theframer.core.ImageSource
-import com.mena97villalobos.theframer.fit.ExportFiles
+import com.mena97villalobos.theframer.fit.ExifOrientation
 import com.mena97villalobos.theframer.fit.ExportLibrary
+import com.mena97villalobos.theframer.fit.MemoryExports
+import com.mena97villalobos.theframer.fit.OriginalImage
+import com.mena97villalobos.theframer.fit.PictureCrop
+import com.mena97villalobos.theframer.fit.PixelRect
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -12,49 +16,72 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 
-private val skaters = ImageSource.Local("https://example.test/skaters.jpg")
-private val niagara = ImageSource.Local("https://example.test/niagara.jpg")
-
-/** An exports folder in memory. */
-private class MemoryExports : ExportFiles {
-    val files = mutableListOf<ExportedImage>()
-
-    override suspend fun list(): List<ExportedImage> = files.toList()
-
-    override suspend fun delete(path: String) {
-        files.removeAll { it.path == path }
-    }
-}
+private fun artwork(title: String) = ImageSource.Remote(
+    url = "https://example.test/$title.jpg",
+    credit = ArtworkCredit(title, "Artist", "1889", "Museum", "https://example.test/$title", "CC0"),
+)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class OneTapExportsTest {
+    private val skaters = artwork("skaters")
+    private val niagara = artwork("niagara")
     private val folder = MemoryExports()
+    private var opened = 0
 
-    private fun TestScope.library() = ExportLibrary(folder, this)
+    private fun TestScope.library() = ExportLibrary(folder, this, folder::write)
 
-    /** Each export writes a new file, as the real one does. */
-    private fun oneTap(library: ExportLibrary) = OneTapExports(library) {
-        ExportedImage(path = "/exports/${folder.files.size}.jpg", width = 3840, height = 2160, sizeBytes = 9)
-            .also { file -> folder.files.add(0, file) }
+    private fun cropOf(source: ImageSource, isDefault: Boolean = true) = PictureCrop(
+        original = OriginalImage(source, 4000, 3000, ExifOrientation.Normal, bytes = 5_000_000),
+        rect = PixelRect(0, 375, 4000, 2250),
+        isDefault = isDefault,
+    )
+
+    private fun oneTap(library: ExportLibrary) = OneTapExports(library) { source ->
+        opened++
+        cropOf(source)
     }
 
     @Test
     fun aNewFileJoinsTheKeptExports() = runTest {
         val library = library()
         val file = oneTap(library).fileFor(skaters)
-        advanceUntilIdle()
         assertEquals(listOf(file), library.exports.value)
     }
 
     @Test
-    fun theSameArtworkIsExportedOnce() = runTest {
+    fun theSameArtworkIsOpenedAndExportedOnce() = runTest {
         val exports = oneTap(library())
         val first = exports.fileFor(skaters)
-        advanceUntilIdle()
         assertNotEquals(first, exports.fileFor(niagara))
-        advanceUntilIdle()
         assertEquals(first, exports.fileFor(skaters))
-        assertEquals(2, folder.files.size)
+        assertEquals(2, folder.written)
+        assertEquals(2, opened)
+    }
+
+    @Test
+    fun afterARestartItIsStillTheSameFile() = runTest {
+        val first = oneTap(library()).fileFor(skaters)
+        val library = library()
+        // The museum has corrected its credit in the meantime.
+        val corrected = skaters.copy(credit = skaters.credit.copy(date = "c. 1889"))
+        assertEquals(first, oneTap(library).fileFor(corrected))
+        assertEquals(listOf(first), library.exports.value)
+        assertEquals(1, folder.written)
+        assertEquals(1, opened)
+    }
+
+    @Test
+    fun theEditorSendsTheSameFileWhileTheCropIsNotMoved() = runTest {
+        val library = library()
+        val sent = oneTap(library).fileFor(skaters)
+        assertEquals(sent, library.fileFor(cropOf(skaters)))
+    }
+
+    @Test
+    fun aCropTheUserChoseIsNotTakenForTheDefault() = runTest {
+        val library = library()
+        val chosen = library.fileFor(cropOf(skaters, isDefault = false).copy(rect = PixelRect(900, 900, 1600, 900)))
+        assertNotEquals(chosen, oneTap(library).fileFor(skaters))
     }
 
     @Test
@@ -62,11 +89,9 @@ class OneTapExportsTest {
         val library = library()
         val exports = oneTap(library)
         val first = exports.fileFor(skaters)
-        advanceUntilIdle()
-        exports.fileFor(niagara)
         library.delete(first)
         advanceUntilIdle()
-        exports.fileFor(skaters)
-        assertEquals(2, folder.files.size)
+        assertNotEquals(first, exports.fileFor(skaters))
+        assertEquals(2, folder.written)
     }
 }

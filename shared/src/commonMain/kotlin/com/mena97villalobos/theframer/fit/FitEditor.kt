@@ -63,13 +63,21 @@ internal class FitEditor(
         }.fold(onSuccess = { Opening.Done(it) }, onFailure = ::failed)
     }
 
+    /** Whether the picture is as it opened. */
+    val isUntouched: Boolean get() = turns == 0 && crop == null
+
     /** Turns the picture a quarter to the right. The crop starts again: another part of the picture fits the TV now. */
-    suspend fun turnRight() = turning.withLock {
-        val image = (opening as? Opening.Done)?.image ?: return@withLock
-        catchingFailure { turn(image) }
+    suspend fun turnRight() = turning.withLock { turnBy(1) }
+
+    /** Makes the picture as it opened again: its turns are undone, and the crop is the default one. */
+    suspend fun reset() = turning.withLock { turnBy((FULL_TURN - turns) % FULL_TURN) }
+
+    private suspend fun turnBy(quarters: Int) {
+        val image = (opening as? Opening.Done)?.image ?: return
+        catchingFailure { (0 until quarters).fold(image) { turned, _ -> turn(turned) } }
             .onSuccess {
                 opening = Opening.Done(it)
-                turns = (turns + 1) % FULL_TURN
+                turns = (turns + quarters) % FULL_TURN
                 crop = null
             }
             .onFailure { opening = failed(it) }

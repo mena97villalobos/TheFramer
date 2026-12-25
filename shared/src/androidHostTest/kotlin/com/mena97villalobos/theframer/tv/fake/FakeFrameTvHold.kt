@@ -12,8 +12,11 @@ import kotlin.test.Test
  *   THEFRAMER_FAKE_TV_HOLD_SECONDS=600 THEFRAMER_FAKE_TV_ADVERTISED_HOST=10.0.2.2 \
  *     ./gradlew :shared:testAndroidHostTest --tests '*FakeFrameTvHold*' --rerun -i
  *
- * Then, in a debug build on the emulator: TV connection, turn on "Developer: plain connection (fake TV)", enter
- * 10.0.2.2 and Connect. The fake waits 3 s before allowing the first pairing, as if someone pressed Allow.
+ * Then, in a debug build on the emulator: Connect your TV, Enter the address instead, turn on "Plain connection (fake
+ * TV)", type 10.0.2.2 and Connect. The fake waits 3 s before allowing the first pairing, as if someone pressed Allow.
+ *
+ * When uploads work but thumbnails never come, look with lsof whether the emulator's own process listens on the same
+ * port at 127.0.0.1: it then gets the connection. Start the fake again for another port.
  *
  * Optional: THEFRAMER_FAKE_TV_WS_PORT (default 8002), THEFRAMER_FAKE_TV_HTTP_PORT (default 8001),
  * THEFRAMER_FAKE_TV_UPLOAD_PORT (default 0, any free port), THEFRAMER_FAKE_TV_ADVERTISED_HOST (default 127.0.0.1;
