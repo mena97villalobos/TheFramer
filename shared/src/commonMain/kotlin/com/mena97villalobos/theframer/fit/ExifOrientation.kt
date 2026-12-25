@@ -51,6 +51,18 @@ internal enum class ExifOrientation(val code: Int, val swapsAxes: Boolean) {
         Rotate270 -> Affine(0.0, 1.0, 0.0, -1.0, 0.0, width)
     }
 
+    /** This orientation with the picture turned another quarter to the right. */
+    fun turnedRight(): ExifOrientation = when (this) {
+        Normal -> Rotate90
+        Rotate90 -> Rotate180
+        Rotate180 -> Rotate270
+        Rotate270 -> Normal
+        FlipHorizontal -> Transverse
+        Transverse -> FlipVertical
+        FlipVertical -> Transpose
+        Transpose -> FlipHorizontal
+    }
+
     internal companion object {
         /** The orientation for EXIF tag value [code]; anything unknown or missing is [Normal]. */
         fun fromCode(code: Int): ExifOrientation = entries.firstOrNull { it.code == code } ?: Normal

@@ -9,6 +9,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.io.File
+import java.io.IOException
 import java.io.OutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -45,10 +46,15 @@ private class RawServer(private val answer: (OutputStream) -> Unit) : AutoClosea
 
     private fun serve(client: Socket) {
         val request = client.getInputStream().bufferedReader()
-        while (request.readLine().orEmpty().isNotEmpty()) Unit
+        do {
+            val line = request.readLine()
+        } while (!line.isNullOrEmpty())
         requests.incrementAndGet()
-        // The client hanging up in the middle is part of the cancel test.
-        runCatching { answer(client.getOutputStream()) }
+        try {
+            answer(client.getOutputStream())
+        } catch (_: IOException) {
+            // The client hung up in the middle, as the cancel test wants.
+        }
     }
 
     override fun close() = socket.close()

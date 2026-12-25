@@ -34,7 +34,8 @@ internal fun formatFileSize(bytes: Long): String = when {
     else -> "${oneDecimal(bytes / (KIBI * KIBI).toDouble())} MB"
 }
 
-private fun oneDecimal(value: Double): String {
+/** [value] with one decimal, for people. */
+internal fun oneDecimal(value: Double): String {
     val tenths = (value * TEN).roundToLong()
     return "${tenths / TEN}.${tenths % TEN}"
 }

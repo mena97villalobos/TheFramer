@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Size
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.exifinterface.media.ExifInterface
 import com.mena97villalobos.theframer.core.AndroidAppContext
@@ -39,9 +40,15 @@ internal actual suspend fun loadImage(source: ImageSource, onProgress: (Float) -
                 if (source is ImageSource.Remote) downloads.discard(source.url)
                 throw PictureProblem(NOT_A_PICTURE)
             }
-            LoadedImage(preview.asImageBitmap(), source, stored.width, stored.height, orientation)
+            LoadedImage(preview.asImageBitmap(), OriginalImage(source, stored.width, stored.height, orientation))
         }
     }
+
+internal actual suspend fun LoadedImage.turnedRight(): LoadedImage = withContext(Dispatchers.Default) {
+    val upright = preview.asAndroidBitmap()
+    val turned = upright.onWhiteSheet(ExifOrientation.Rotate90, width = upright.height, height = upright.width)
+    LoadedImage(turned.asImageBitmap(), original.copy(orientation = original.orientation.turnedRight()))
+}
 
 /** Where the pixels of [source] are: the photo itself, or the museum picture's file, downloaded when it is not here. */
 internal suspend fun locate(source: ImageSource, onProgress: (Float) -> Unit = {}): Uri = when (source) {

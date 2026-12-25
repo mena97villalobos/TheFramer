@@ -64,6 +64,9 @@ internal class CropGeometry(
     /** The largest zoom allowed for this image; at least 1. */
     val maxZoom: Double = max(1.0, min(MAX_ZOOM, coverWidth / MIN_CROP_WIDTH))
 
+    /** Whether the image has enough pixels to zoom at all. */
+    val canZoom: Boolean = maxZoom > 1.0
+
     /** The largest crop inside [content], centred there: zoom 1, or a little more to leave a border out. */
     fun initial(): CropState = clamp(
         CropState(
@@ -149,9 +152,6 @@ internal class CropGeometry(
         val top = (clamped.centerY - height / 2.0).roundToInt().coerceIn(0, imageHeight - height)
         return PixelRect(left, top, width, height)
     }
-
-    /** True when the crop at [state] has fewer source pixels than the panel, so the export scales it up. */
-    fun isUpscaled(state: CropState): Boolean = cropRect(state).width < FramePanel.WIDTH
 
     internal companion object {
         /** Zoom limit as a multiple of the cover crop. */

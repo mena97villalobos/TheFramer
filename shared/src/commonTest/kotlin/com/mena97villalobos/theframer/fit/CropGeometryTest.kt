@@ -54,7 +54,6 @@ class CropGeometryTest {
     fun exactSixteenByNineCoverCropIsTheWholeImage() {
         val geometry = CropGeometry(FramePanel.WIDTH, FramePanel.HEIGHT)
         assertEquals(PixelRect(0, 0, 3840, 2160), geometry.cropRect(geometry.initial()))
-        assertFalse(geometry.isUpscaled(geometry.initial()))
     }
 
     @Test
@@ -66,13 +65,15 @@ class CropGeometryTest {
     }
 
     @Test
-    fun tinyImageCannotZoomAndIsUpscaled() {
+    fun tinyImageCannotZoom() {
         val geometry = CropGeometry(320, 180)
         assertEquals(1.0, geometry.maxZoom)
+        assertFalse(geometry.canZoom)
         val zoomed = geometry.zoomAround(geometry.initial(), 4.0, 100.0, 100.0, frame)
         assertEquals(1.0, zoomed.zoom)
         assertEquals(PixelRect(0, 0, 320, 180), geometry.cropRect(zoomed))
-        assertTrue(geometry.isUpscaled(zoomed))
+        assertEquals(0f, geometry.zoomShare(zoomed))
+        assertEquals(1.0, geometry.withZoomShare(zoomed, 1f).zoom)
     }
 
     @Test
@@ -207,14 +208,44 @@ class CropGeometryTest {
     }
 
     @Test
-    fun upscaleWarningFollowsTheCropWidth() {
+    fun onlyACropMuchSmallerThanThePanelIsCalledSoft() {
         val geometry = CropGeometry(6000, 4000)
-        assertFalse(geometry.isUpscaled(geometry.initial()))
-        val zoomed = geometry.zoomAround(geometry.initial(), 2.0, 540.0, 303.0, frame)
-        assertTrue(geometry.isUpscaled(zoomed))
-        val justEnough = CropState(zoom = 6000.0 / 3840.0, centerX = 3000.0, centerY = 2000.0)
-        assertEquals(3840, geometry.cropRect(justEnough).width)
-        assertFalse(geometry.isUpscaled(justEnough))
+        assertFalse(geometry.isSoft(geometry.initial()))
+        // 3000 pixels across, all a Chicago picture has, is enough.
+        assertFalse(geometry.isSoft(geometry.initial().copy(zoom = 2.0)))
+        assertFalse(geometry.isSoft(geometry.initial().copy(zoom = 6000.0 / 2560)))
+        assertTrue(geometry.isSoft(geometry.initial().copy(zoom = 2.4)))
+    }
+
+    @Test
+    fun theZoomButtonsKeepTheMiddleAndStopAtTheEnds() {
+        val geometry = CropGeometry(8000, 6000)
+        val start = CropState(zoom = 2.0, centerX = 3000.0, centerY = 2500.0)
+        val closer = geometry.zoomBy(start, 1.25)
+        assertEquals(CropState(2.5, 3000.0, 2500.0), closer)
+        assertEquals(1.0, geometry.zoomBy(start, 0.1).zoom)
+        assertEquals(CropGeometry.MAX_ZOOM, geometry.zoomBy(start, 100.0).zoom)
+    }
+
+    @Test
+    fun theZoomSliderGoesInEvenStepsAndBack() {
+        val geometry = CropGeometry(8000, 6000)
+        val start = geometry.initial()
+        assertEquals(0f, geometry.zoomShare(start))
+        assertEquals(2.0, geometry.withZoomShare(start, 1f / 3).zoom, 1e-6)
+        assertEquals(4.0, geometry.withZoomShare(start, 2f / 3).zoom, 1e-6)
+        assertEquals(CropGeometry.MAX_ZOOM, geometry.withZoomShare(start, 1f).zoom, 1e-6)
+        assertEquals(0.4f, geometry.zoomShare(geometry.withZoomShare(start, 0.4f)), 1e-5f)
+    }
+
+    @Test
+    fun aMoveGoesOverThePictureAndStopsAtItsEdge() {
+        val geometry = CropGeometry(8000, 6000)
+        val start = CropState(zoom = 4.0, centerX = 4000.0, centerY = 3000.0)
+        assertEquals(3800.0, geometry.move(start, across = -0.1, down = 0.0).centerX, 1e-9)
+        assertEquals(3000.0 + 112.5, geometry.move(start, across = 0.0, down = 0.1).centerY, 1e-9)
+        val farRight = geometry.move(start, across = 100.0, down = 0.0)
+        assertEquals(8000, geometry.cropRect(farRight).right)
     }
 
     @Test

@@ -9,5 +9,5 @@ import com.mena97villalobos.theframer.core.ImageSource
  */
 internal suspend fun exportDefault(source: ImageSource): ExportedImage {
     val image = loadImage(source)
-    return exportCrop(image, image.geometry.cropRect(image.geometry.initial()))
+    return exportCrop(image.original, image.geometry.cropRect(image.geometry.initial()))
 }

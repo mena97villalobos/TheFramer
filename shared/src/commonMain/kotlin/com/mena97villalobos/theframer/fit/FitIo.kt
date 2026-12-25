@@ -9,24 +9,27 @@ import com.mena97villalobos.theframer.core.PictureProblem
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * A picture opened for the editor: a [preview] to draw, smaller and already turned upright, and what the export needs
- * to read the original [source] again. The crop math works in the original's pixels, [width] by [height] once turned.
+ * The full-size picture behind a preview, as the export reads it: [rawWidth] by [rawHeight] stored pixels that
+ * [orientation] turns the right way up. The crop math works in the turned picture, [width] by [height].
  */
-internal class LoadedImage(
-    val preview: ImageBitmap,
+internal data class OriginalImage(
     val source: ImageSource,
     val rawWidth: Int,
     val rawHeight: Int,
     val orientation: ExifOrientation,
 ) {
-    val width: Int = orientation.orientedWidth(rawWidth, rawHeight)
-    val height: Int = orientation.orientedHeight(rawWidth, rawHeight)
+    val width: Int get() = orientation.orientedWidth(rawWidth, rawHeight)
+    val height: Int get() = orientation.orientedHeight(rawWidth, rawHeight)
+}
 
+/** A picture opened for the editor: a [preview] to draw, smaller and already the right way up, and its [original]. */
+internal class LoadedImage(val preview: ImageBitmap, val original: OriginalImage) {
     /** Where the crop may go and where it starts, for the editor, for Reset and for a picture sent as it is. */
     val geometry: CropGeometry = CropGeometry(
-        imageWidth = width,
-        imageHeight = height,
-        content = contentInsideBorders(preview.grid()).scaledTo(width, height, preview.width, preview.height),
+        imageWidth = original.width,
+        imageHeight = original.height,
+        content = contentInsideBorders(preview.grid())
+            .scaledTo(original.width, original.height, preview.width, preview.height),
     )
 }
 
@@ -43,14 +46,14 @@ internal val ImageSource.credit: ArtworkCredit? get() = (this as? ImageSource.Re
  */
 internal expect suspend fun loadImage(source: ImageSource, onProgress: (Float) -> Unit = {}): LoadedImage
 
-/** Writes [crop] (oriented source pixels) of [image] as a JPEG at the panel size. Throws a [PictureProblem]. */
-internal expect suspend fun exportCrop(image: LoadedImage, crop: PixelRect): ExportedImage
+/** This picture turned another quarter to the right. */
+internal expect suspend fun LoadedImage.turnedRight(): LoadedImage
 
-/** [crop] of [image] as the editor shows it, for the app's image loader. */
-internal expect fun cropPreview(image: LoadedImage, crop: PixelRect): Any
+/** Writes [crop] (turned source pixels) of [original] as a JPEG at the panel size. Throws a [PictureProblem]. */
+internal expect suspend fun exportCrop(original: OriginalImage, crop: PixelRect): ExportedImage
 
-/** A screen-sized preview of an exported JPEG. */
-internal expect suspend fun loadExportPreview(image: ExportedImage): ImageBitmap
+/** [crop] of this picture as the editor shows it, for the app's image loader. */
+internal expect fun LoadedImage.cropPreview(crop: PixelRect): Any
 
 /** Copies [image] into the shared photo library. Throws a [PictureProblem]. */
 internal expect suspend fun saveToPhotos(image: ExportedImage)

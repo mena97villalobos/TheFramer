@@ -8,9 +8,7 @@ import android.graphics.Rect
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import com.mena97villalobos.theframer.core.ExportedImage
 import com.mena97villalobos.theframer.core.FramePanel
 import com.mena97villalobos.theframer.core.PictureProblem
@@ -26,15 +24,15 @@ private const val PHOTOS_ALBUM = "TheFramer"
 private const val NOT_PREPARED = "The picture could not be prepared. Try again."
 private const val NOT_SAVED = "Photos did not accept the picture. Try again."
 
-internal actual suspend fun exportCrop(image: LoadedImage, crop: PixelRect): ExportedImage =
+internal actual suspend fun exportCrop(original: OriginalImage, crop: PixelRect): ExportedImage =
     withContext(Dispatchers.IO) {
         explaining(NOT_PREPARED) {
-            val plan = planExport(crop, image.orientation, image.rawWidth, image.rawHeight)
+            val plan = planExport(crop, original.orientation, original.rawWidth, original.rawHeight)
             // The download may be gone by now: Android empties the cache when it needs the room.
-            val region = decodeRegion(locate(image.source), plan)
+            val region = decodeRegion(locate(original.source), plan)
             val panel = try {
                 currentCoroutineContext().ensureActive()
-                region.onWhiteSheet(image.orientation, FramePanel.WIDTH, FramePanel.HEIGHT)
+                region.onWhiteSheet(original.orientation, FramePanel.WIDTH, FramePanel.HEIGHT)
             } finally {
                 region.recycle()
             }
@@ -43,7 +41,7 @@ internal actual suspend fun exportCrop(image: LoadedImage, crop: PixelRect): Exp
             } finally {
                 panel.recycle()
             }
-            val note = ExportNote(image.source.credit, image.source)
+            val note = ExportNote(original.source.credit, original.source)
             writeNote(file, note)
             pruneExports()
             exportedImage(file, note)
@@ -64,12 +62,6 @@ private suspend fun writeExport(panel: Bitmap): File {
         part.delete()
     }
     return file
-}
-
-internal actual suspend fun loadExportPreview(image: ExportedImage): ImageBitmap = withContext(Dispatchers.IO) {
-    val options = BitmapFactory.Options().apply { inSampleSize = 2 }
-    val bitmap: Bitmap? = BitmapFactory.decodeFile(image.path, options)
-    checkNotNull(bitmap) { "The exported picture could not be read back." }.asImageBitmap()
 }
 
 internal actual suspend fun saveToPhotos(image: ExportedImage) = withContext(Dispatchers.IO) {
@@ -96,10 +88,9 @@ internal actual suspend fun saveToPhotos(image: ExportedImage) = withContext(Dis
     }
 }
 
-internal actual fun cropPreview(image: LoadedImage, crop: PixelRect): Any {
-    val preview = image.preview.asAndroidBitmap()
-    val rect = crop.scaledTo(preview.width, preview.height, image.width, image.height)
-    return Bitmap.createBitmap(preview, rect.left, rect.top, rect.width, rect.height)
+internal actual fun LoadedImage.cropPreview(crop: PixelRect): Any {
+    val rect = crop.scaledTo(preview.width, preview.height, original.width, original.height)
+    return Bitmap.createBitmap(preview.asAndroidBitmap(), rect.left, rect.top, rect.width, rect.height)
 }
 
 /**

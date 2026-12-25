@@ -43,8 +43,9 @@ class BorderSearchTest {
                 if (x in canvas.left until canvas.right && y in canvas.top until canvas.bottom) paint() else backing()
             },
         )
-        assertTrue(content.left in 30..36 && content.top in 40..46, "$content")
-        assertTrue(content.right in 954..960 && content.bottom in 734..740, "$content")
+        // A hundredth of the picture more than the black, for the edge of the canvas.
+        assertTrue(content.left in 38..42 && content.top in 46..50, "$content")
+        assertTrue(content.right in 948..952 && content.bottom in 730..734, "$content")
     }
 
     @Test
@@ -58,7 +59,7 @@ class BorderSearchTest {
         for (y in content.top until content.bottom) {
             assertTrue(inside(content.left, y) && inside(content.right - 1, y), "row $y of $content")
         }
-        assertTrue(content.width > 915, "no more than needed: $content")
+        assertTrue(content.width > 900, "no more than needed: $content")
     }
 
     @Test
@@ -75,7 +76,7 @@ class BorderSearchTest {
                 }
             },
         )
-        assertTrue(content.left in 25..31 && content.right in 969..975, "$content")
+        assertTrue(content.left in 33..37 && content.right in 963..967, "$content")
     }
 
     @Test
@@ -135,15 +136,23 @@ class BorderSearchTest {
     fun anExactlyEvenFrameIsLeftOutWhenItIsOnBothSides() {
         val framed = picture { x, y -> if (x in 50 until 950 && y in 50 until 750) paint() else WHITE }
         val content = contentInsideBorders(framed)
-        assertTrue(content.left in 50..56 && content.right in 944..950, "$content")
+        assertTrue(content.left in 58..62 && content.right in 938..942, "$content")
         val oneSide = picture { x, _ -> if (x >= 50) paint() else WHITE }
         assertEquals(whole, contentInsideBorders(oneSide))
     }
 
     @Test
     fun aBlackStripOnOneSideIsOnlyBelievedWhenThin() {
-        assertTrue(contentInsideBorders(picture { x, _ -> if (x < 8) backing() else paint() }).left in 8..14)
+        assertTrue(contentInsideBorders(picture { x, _ -> if (x < 8) backing() else paint() }).left in 16..20)
         assertEquals(whole, contentInsideBorders(picture { x, _ -> if (x < 60) backing() else paint() }))
+    }
+
+    @Test
+    fun aCanvasWithBlackOnTwoSidesLosesItsEdgeOnAll() {
+        val content = contentInsideBorders(picture { x, y -> if (x < 25 || y < 30) backing() else paint() })
+        assertTrue(content.left in 33..37 && content.top in 36..40, "$content")
+        assertEquals(WIDTH - 10, content.right)
+        assertEquals(HEIGHT - 8, content.bottom)
     }
 
     @Test

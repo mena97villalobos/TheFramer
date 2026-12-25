@@ -1,0 +1,44 @@
+package com.mena97villalobos.theframer.fit
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import com.mena97villalobos.designsystem.component.MeterBar
+import com.mena97villalobos.designsystem.component.SectionBlurb
+
+/** What the line over the tools says. */
+internal sealed interface CropNote {
+    data object None : CropNote
+
+    /** The crop has few pixels. */
+    data object Soft : CropNote
+
+    /** The picture is still on its way; [share] of it has arrived, null while nobody can say. */
+    data class Opening(val caption: String, val share: Float?) : CropNote
+}
+
+/**
+ * The line between the picture and the tools. It is always as high as the longest thing it says: the picture above
+ * would otherwise jump, and under the fingers that are zooming it.
+ */
+@Composable
+internal fun NoteLine(note: CropNote, modifier: Modifier = Modifier) {
+    val spoken = if (note == CropNote.Soft) {
+        Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+    } else {
+        Modifier.alpha(0f).clearAndSetSemantics {}
+    }
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+        SectionBlurb("This part of the picture is small, so it may look soft on the TV.", spoken)
+        if (note is CropNote.Opening) {
+            MeterBar(note.caption, note.share, Modifier.fillMaxWidth(), live = true)
+        }
+    }
+}

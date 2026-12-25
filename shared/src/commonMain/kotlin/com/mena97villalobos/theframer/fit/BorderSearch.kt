@@ -20,6 +20,9 @@ private const val LEAN_IN_DEPTH = 0.25
 /** An edge moves by this many pixels through sampling alone. */
 private const val JITTER = 3
 
+/** What is cut past a border, as a share of the picture: the bare, frayed edge of the canvas, which a frame covers. */
+private const val REBATE = 0.01
+
 /** A border on one side only is believed up to this share of the picture: a wider one may be a black sky. */
 private const val THIN = 0.015
 
@@ -32,30 +35,36 @@ internal class PixelGrid(val width: Int, val height: Int, val read: (PixelRect) 
 
 /**
  * The part of [picture] inside the border it was photographed with. Museums often photograph a canvas on black, and
- * the black would show as strips at the sides of the TV.
+ * the black would show as strips at the sides of the TV. The canvas's edge goes with it, as it does under a frame.
  *
  * A side is cut only where a strip of one colour runs along all of it and ends in a straight line. A dark painting, a
- * night sky or a plain background has no such line, so it is left whole, and so is everything the search is not sure of.
+ * night sky or a plain background has no such line and is left whole, as is everything the search is not sure of.
  */
 internal fun contentInsideBorders(picture: PixelGrid): PixelRect {
-    val left = picture.border(Side.Left)
-    val top = picture.border(Side.Top)
-    val right = picture.border(Side.Right)
-    val bottom = picture.border(Side.Bottom)
-    val sides = listOf(left, top, right, bottom).count { it != null }
-    fun cut(border: Border?, opposite: Border?, size: Int): Int = when {
-        border == null -> 0
-        border.backing == Backing.Exact -> if (opposite?.backing == Backing.Exact) border.depth else 0
-        sides > 1 || border.depth <= size * THIN -> border.depth
-        else -> 0
+    val found = Side.entries.mapNotNull { side -> picture.border(side)?.let { side to it } }.toMap()
+    val borders = found.filter { (side, border) ->
+        when (border.backing) {
+            Backing.Black -> found.size > 1 || border.depth <= picture.across(side) * THIN
+            Backing.Exact -> found[side.opposite]?.backing == Backing.Exact
+        }
     }
-    val x = cut(left, right, picture.width)
-    val y = cut(top, bottom, picture.height)
+    fun cut(side: Side): Int {
+        val rebate = max(JITTER, (picture.across(side) * REBATE).toInt())
+        val border = borders[side]
+        return when {
+            border != null -> border.depth + rebate
+
+            // Black on several sides makes this a photograph of a canvas, whose edge shows on the other sides too.
+            borders.size > 1 -> rebate
+
+            else -> 0
+        }
+    }
     return PixelRect(
-        left = x,
-        top = y,
-        width = picture.width - x - cut(right, left, picture.width),
-        height = picture.height - y - cut(bottom, top, picture.height),
+        left = cut(Side.Left),
+        top = cut(Side.Top),
+        width = picture.width - cut(Side.Left) - cut(Side.Right),
+        height = picture.height - cut(Side.Top) - cut(Side.Bottom),
     )
 }
 
@@ -71,10 +80,21 @@ private enum class Backing(val tolerance: Int, val firstLine: Double, val lastLi
     Exact(tolerance = 2, firstLine = 0.02, lastLine = 0.95),
 }
 
-/** What to cut from one side: [depth] pixels of [backing]. */
+/** A strip of [backing] along one side, [depth] pixels deep. */
 private class Border(val depth: Int, val backing: Backing)
 
-private enum class Side(val isUpright: Boolean) { Left(true), Top(false), Right(true), Bottom(false) }
+private enum class Side(val isUpright: Boolean) {
+    Left(true),
+    Top(false),
+    Right(true),
+    Bottom(false),
+    ;
+
+    val opposite: Side get() = entries[(ordinal + 2) % entries.size]
+}
+
+/** How far it is from [side] to the opposite one. */
+private fun PixelGrid.across(side: Side): Int = if (side.isUpright) width else height
 
 /**
  * The strip along [side] that a border can be in. A line crosses it from the picture's side inwards; [length] lines
@@ -103,7 +123,7 @@ private class Strip(private val colours: IntArray, side: Side, val depth: Int, v
 }
 
 private fun PixelGrid.strip(side: Side): Strip {
-    val depth = ((if (side.isUpright) width else height) * SEARCH_DEPTH).toInt()
+    val depth = (across(side) * SEARCH_DEPTH).toInt()
     val area = when (side) {
         Side.Left -> PixelRect(0, 0, depth, height)
         Side.Top -> PixelRect(0, 0, width, depth)
@@ -128,7 +148,7 @@ private fun PixelGrid.border(side: Side): Border? {
     // Past the innermost line that still belongs to the edge, and past where the edge leans to at the ends left out.
     val deepest = crossings.last { it <= first + lean }
     val beyond = ceil((deepest - first) * SEARCH_DEPTH / (1 - 2 * SEARCH_DEPTH)).toInt()
-    return if (isBorder) Border(deepest + beyond + JITTER, backing) else null
+    return if (isBorder) Border(deepest + beyond, backing) else null
 }
 
 private fun Int.channel(shift: Int): Int = shr(shift) and BYTE
