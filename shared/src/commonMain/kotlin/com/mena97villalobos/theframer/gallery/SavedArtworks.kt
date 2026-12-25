@@ -20,32 +20,40 @@ private val savedJson = Json { ignoreUnknownKeys = true }
 class SavedArtworks internal constructor(private val store: TextStore, private val scope: CoroutineScope) {
     private val mutableSaved = MutableStateFlow<List<Artwork>>(emptyList())
     private val lock = Mutex()
-    private var loaded = false
+    private val loaded = MutableStateFlow(false)
 
     /** The saved artworks; empty until the first read finishes. */
     val saved: StateFlow<List<Artwork>> = mutableSaved.asStateFlow()
 
+    /** Whether that first read is over, and an empty list means that nothing is saved. */
+    val isLoaded: StateFlow<Boolean> = loaded.asStateFlow()
+
     init {
-        scope.launch { lock.withLock { ensureLoaded() } }
+        change { it }
     }
 
     /** Saves [artwork], or removes it when it is saved already. */
-    fun toggle(artwork: Artwork) {
-        scope.launch {
-            lock.withLock {
-                ensureLoaded()
-                val without = mutableSaved.value.filterNot { it.key == artwork.key }
-                val next = if (without.size == mutableSaved.value.size) listOf(artwork) + without else without
-                mutableSaved.value = next
-                catchingFailure { store.write(encodeArtworks(next)) }
-            }
-        }
+    fun toggle(artwork: Artwork) = change { all ->
+        if (all.any { it.key == artwork.key }) all.filterNot { it.key == artwork.key } else listOf(artwork) + all
     }
 
-    private suspend fun ensureLoaded() {
-        if (loaded) return
-        mutableSaved.value = store.read()?.let(::decodeArtworks).orEmpty()
-        loaded = true
+    /** Puts [artwork] back at [place], where it was before it was removed. Does nothing when it is saved again. */
+    fun restore(artwork: Artwork, place: Int) = change { all ->
+        if (all.any { it.key == artwork.key }) all else all.toMutableList().apply { add(minOf(place, size), artwork) }
+    }
+
+    private fun change(next: (List<Artwork>) -> List<Artwork>) {
+        scope.launch {
+            lock.withLock {
+                if (!loaded.value) {
+                    mutableSaved.value = store.read()?.let(::decodeArtworks).orEmpty()
+                    loaded.value = true
+                }
+                val before = mutableSaved.value
+                mutableSaved.value = next(before)
+                if (mutableSaved.value != before) catchingFailure { store.write(encodeArtworks(mutableSaved.value)) }
+            }
+        }
     }
 }
 

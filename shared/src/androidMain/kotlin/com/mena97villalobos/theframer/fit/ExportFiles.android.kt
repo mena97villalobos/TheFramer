@@ -1,63 +1,68 @@
 package com.mena97villalobos.theframer.fit
 
+import android.content.ContentResolver
+import android.net.Uri
 import com.mena97villalobos.theframer.core.AndroidAppContext
-import com.mena97villalobos.theframer.core.ArtworkCredit
 import com.mena97villalobos.theframer.core.ExportedImage
 import com.mena97villalobos.theframer.core.FramePanel
+import com.mena97villalobos.theframer.core.ImageSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import java.io.File
 
 private const val EXPORT_DIR = "exports"
 private const val JPEG_EXTENSION = "jpg"
-private const val CREDIT_EXTENSION = "json"
-private val creditJson = Json { ignoreUnknownKeys = true }
+private const val NOTE_EXTENSION = "json"
 
 /** The folder the exports are written to; created on first use. */
 internal fun exportsDir(): File = File(AndroidAppContext.get().filesDir, EXPORT_DIR).apply { mkdirs() }
 
-/** The exported JPEGs in this folder, without the credit files beside them. */
+/** The exported JPEGs in this folder, without the notes beside them and the files still being written. */
 private fun File.exportedJpegs(): List<StoredFile> =
     storedFiles().filter { it.name.substringAfterLast('.') == JPEG_EXTENSION }
 
-private fun File.creditFile(): File = File(parentFile, "$nameWithoutExtension.$CREDIT_EXTENSION")
+private fun File.noteFile(): File = File(parentFile, "$nameWithoutExtension.$NOTE_EXTENSION")
 
-/** Keeps [credit] beside the export [jpeg], so the picture still has its title when it is offered again. */
-internal fun writeCredit(jpeg: File, credit: ArtworkCredit?) {
-    if (credit == null) return
-    // The export itself is what matters: a credit that cannot be written is only a missing title later.
-    catchingFailure { jpeg.creditFile().writeText(creditJson.encodeToString(credit)) }
+/** Keeps [note] beside the export [jpeg], so the picture has its title and can be adjusted when it is offered again. */
+internal fun writeNote(jpeg: File, note: ExportNote) {
+    // The export itself is what matters: a note that cannot be written is only a missing title later.
+    catchingFailure { jpeg.noteFile().writeText(note.encode()) }
 }
 
-private fun readCredit(jpeg: File): ArtworkCredit? = jpeg.creditFile().takeIf { it.isFile }?.let { file ->
-    catchingFailure { creditJson.decodeFromString<ArtworkCredit>(file.readText()) }.getOrNull()
-}
+private fun readNote(jpeg: File): ExportNote =
+    ExportNote.decode(catchingFailure { jpeg.noteFile().readText() }.getOrDefault(""))
 
-/** Deletes all but the newest [keep] exports, credits included. */
+/** Deletes all but the newest [keep] exports, notes included, and what an export that never finished left behind. */
 internal fun pruneExports(keep: Int = EXPORTS_KEPT) {
     val dir = exportsDir()
     filesBeyondNewest(dir.exportedJpegs(), keep).forEach { deleteExport(File(dir, it.name)) }
+    val parts = dir.storedFiles().filter { it.name.endsWith(PART_SUFFIX) }
+    filesOlderThan(parts, System.currentTimeMillis(), PART_MAX_AGE_MILLIS).forEach { File(dir, it.name).delete() }
 }
 
 private fun deleteExport(jpeg: File) {
-    jpeg.creditFile().delete()
+    jpeg.noteFile().delete()
     jpeg.delete()
 }
+
+/** The export [file] with what its [note] says. */
+internal fun exportedImage(file: File, note: ExportNote): ExportedImage = ExportedImage(
+    path = file.absolutePath,
+    width = FramePanel.WIDTH,
+    height = FramePanel.HEIGHT,
+    sizeBytes = file.length(),
+    credit = note.credit,
+    savedAtMillis = file.lastModified(),
+    source = note.source,
+)
 
 private object AndroidExportFiles : ExportFiles {
     override suspend fun list(): List<ExportedImage> = withContext(Dispatchers.IO) {
         val dir = exportsDir()
         newestFiles(dir.exportedJpegs(), EXPORTS_KEPT).map { stored ->
             val file = File(dir, stored.name)
-            ExportedImage(
-                path = file.absolutePath,
-                width = FramePanel.WIDTH,
-                height = FramePanel.HEIGHT,
-                sizeBytes = file.length(),
-                credit = readCredit(file),
-                savedAtMillis = stored.modifiedMillis,
-            )
+            val note = readNote(file)
+            exportedImage(file, note.copy(source = note.source?.takeIf { it.opensAgain() }))
         }
     }
 
@@ -65,6 +70,19 @@ private object AndroidExportFiles : ExportFiles {
         val file = File(path)
         // Only files of ours: the path comes back from saved state.
         if (file.parentFile == exportsDir()) deleteExport(file)
+    }
+}
+
+/** Whether this picture can still be asked for: a museum's always, a photo while the phone lets the app read it. */
+private fun ImageSource.opensAgain(): Boolean = when (this) {
+    is ImageSource.Remote -> true
+
+    is ImageSource.Local -> {
+        val address = Uri.parse(uri)
+        when (address.scheme) {
+            ContentResolver.SCHEME_FILE -> address.path?.let { File(it).isFile } == true
+            else -> resolver.persistedUriPermissions.any { it.uri == address && it.isReadPermission }
+        }
     }
 }
 

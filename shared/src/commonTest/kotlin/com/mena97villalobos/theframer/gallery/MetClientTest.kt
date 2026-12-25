@@ -1,309 +1,140 @@
 package com.mena97villalobos.theframer.gallery
 
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.mock.MockEngine
-import io.ktor.client.engine.mock.MockRequestHandleScope
-import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.HttpRequestData
-import io.ktor.client.request.HttpResponseData
-import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
-import io.ktor.http.headersOf
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-private val jsonHeaders = headersOf(HttpHeaders.ContentType, "application/json")
+private const val CRD = "https://images.metmuseum.org/CRDImages"
 
-private fun objectJson(
-    id: Int,
+private fun record(
+    number: Int,
     publicDomain: Boolean = true,
-    image: String = "https://images.metmuseum.org/original/$id.jpg",
-    title: String = "Painting $id",
-) = """
-    {"objectID":$id,"isPublicDomain":$publicDomain,"primaryImage":"$image",
-     "primaryImageSmall":"https://images.metmuseum.org/small/$id.jpg","title":"$title",
-     "artistDisplayName":"Artist $id","objectDate":"1889","medium":"Oil on canvas","dimensions":"29 x 36 in.",
-     "objectURL":"https://www.metmuseum.org/art/collection/search/$id","unknownField":"ignored"}
-""".trimIndent()
+    image: String = "$CRD/ep/original/$number.jpg",
+): String = """
+    {"objectID":$number,"isPublicDomain":$publicDomain,"primaryImage":"$image",
+     "primaryImageSmall":"$CRD/ep/web-large/$number.jpg","title":"Work $number","artistDisplayName":"Artist $number",
+     "objectDate":"1889","medium":"Oil on canvas","dimensions":"29 x 36 in.\r\nFramed: 42 x 62 in.",
+     "objectURL":"https://www.metmuseum.org/art/collection/search/$number","tags":null}"""
 
-private fun MockRequestHandleScope.json(body: String, status: HttpStatusCode = HttpStatusCode.OK): HttpResponseData =
-    respond(body, status, jsonHeaders)
+private val HttpRequestData.isSearch: Boolean get() = url.encodedPath.endsWith("/search")
 
-private fun clientFor(handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData): MetClient {
-    val http = HttpClient(MockEngine(handler)) { configureGalleryClient() }
-    return MetClient(http)
-}
+private val HttpRequestData.number: Int get() = url.encodedPath.substringAfterLast('/').toInt()
 
-private fun HttpRequestData.objectId(): Int = url.encodedPath.substringAfterLast('/').toInt()
+/** The Met, whose every search finds [numbers] and whose records are what [answer] says. */
+private fun met(numbers: List<Int>, total: Int = numbers.size, answer: (Int) -> String = ::record) =
+    FakeSource { request ->
+        json(if (request.isSearch) """{"total":$total,"objectIDs":$numbers}""" else answer(request.number))
+    }
 
 class MetClientTest {
     @Test
     fun mapsAnObjectToAnArtwork() = runTest {
-        val client = clientFor { json(objectJson(436535, title = "Wheat Field with Cypresses")) }
+        val artwork = MetClient(met(listOf(436529)).http).works("wheat").single()
 
-        val result = client.artwork(436535)
-
-        val artwork = assertIs<GalleryResult.Success<Artwork?>>(result).value
-        assertEquals("436535", artwork?.id)
-        assertEquals("Wheat Field with Cypresses", artwork?.title)
-        assertEquals("Artist 436535", artwork?.artist)
-        assertEquals("1889", artwork?.date)
-        assertEquals("Oil on canvas", artwork?.medium)
-        assertEquals("https://images.metmuseum.org/original/436535.jpg", artwork?.imageUrl)
-        assertEquals("https://images.metmuseum.org/small/436535.jpg", artwork?.thumbnailUrl)
+        assertEquals(
+            Artwork(
+                source = ArtSource.Met,
+                id = "436529",
+                title = "Work 436529",
+                artist = "Artist 436529",
+                date = "1889",
+                medium = "Oil on canvas",
+                dimensions = "29 x 36 in.",
+                imageUrl = "$CRD/ep/original/436529.jpg",
+                thumbnailUrl = "$CRD/ep/web-large/436529.jpg",
+                objectUrl = "https://www.metmuseum.org/art/collection/search/436529",
+            ),
+            artwork,
+        )
+        assertEquals("The Metropolitan Museum of Art, Open Access", artwork.credit().source)
     }
 
     @Test
-    fun creditNamesTheMetAndLinksTheObject() = runTest {
-        val client = clientFor { json(objectJson(7)) }
-        val artwork = assertIs<GalleryResult.Success<Artwork?>>(client.artwork(7)).value
-        val source = artwork!!.toImageSource()
+    fun searchAsksForOpenAccessPaintingsWithImages() = runTest {
+        val source = met(emptyList())
 
-        assertEquals("https://images.metmuseum.org/original/7.jpg", source.url)
-        assertEquals("The Metropolitan Museum of Art, Open Access", source.credit.source)
-        assertEquals("https://www.metmuseum.org/art/collection/search/7", source.credit.sourceUrl)
-        assertEquals("Painting 7", source.credit.title)
+        MetClient(source.http).works("  sunflowers  ")
+
+        val url = source.request.url
+        assertEquals("/public/collection/v1.1/search", url.encodedPath)
+        assertEquals("sunflowers", url.parameters["q"])
+        assertEquals("true", url.parameters["hasImages"])
+        assertEquals("true", url.parameters["openAccess"])
+        assertEquals("Paintings", url.parameters["medium"])
+        assertNull(url.parameters["departmentId"])
     }
 
     @Test
-    fun skipsObjectsThatAreNotPublicDomain() = runTest {
-        val client = clientFor { json(objectJson(1, publicDomain = false)) }
+    fun photographsSearchTheirDepartmentAndFeatureASearch() = runTest {
+        val source = met(listOf(267087))
 
-        assertNull(assertIs<GalleryResult.Success<Artwork?>>(client.artwork(1)).value)
-    }
+        val artwork = MetClient(source.http, MetScope.Photographs).works().single()
 
-    @Test
-    fun skipsObjectsWithoutAnImage() = runTest {
-        val client = clientFor { json(objectJson(2, image = "")) }
-
-        assertNull(assertIs<GalleryResult.Success<Artwork?>>(client.artwork(2)).value)
-    }
-
-    @Test
-    fun anUnknownObjectIsSkippedNotAnError() = runTest {
-        val client = clientFor { json("""{"message":"ObjectID not found"}""", HttpStatusCode.NotFound) }
-
-        assertNull(assertIs<GalleryResult.Success<Artwork?>>(client.artwork(999)).value)
-    }
-
-    @Test
-    fun aServerErrorIsAFailureNotACrash() = runTest {
-        val client = clientFor { respond("", HttpStatusCode.InternalServerError) }
-
-        val result = client.artwork(5)
-
-        assertEquals(GalleryError.Server, assertIs<GalleryResult.Failure>(result).error)
-    }
-
-    @Test
-    fun garbageBodyIsMalformed() = runTest {
-        val client = clientFor { json("not json at all") }
-
-        val result = client.artwork(5)
-
-        assertEquals(GalleryError.Malformed, assertIs<GalleryResult.Failure>(result).error)
-    }
-
-    @Test
-    fun aDroppedConnectionIsANetworkFailure() = runTest {
-        val client = clientFor { throw java.io.IOException("offline") }
-
-        val result = client.artwork(5)
-
-        assertEquals(GalleryError.Network, assertIs<GalleryResult.Failure>(result).error)
-    }
-
-    @Test
-    fun cachesSuccessfulLookups() = runTest {
-        var calls = 0
-        val client = clientFor {
-            calls++
-            json(objectJson(it.objectId()))
-        }
-
-        client.artwork(3)
-        client.artwork(3)
-        client.artworks(listOf(3))
-
-        assertEquals(1, calls)
-    }
-
-    @Test
-    fun doesNotCacheFailures() = runTest {
-        var calls = 0
-        val client = clientFor {
-            calls++
-            if (calls == 1) respond("", HttpStatusCode.ServiceUnavailable) else json(objectJson(4))
-        }
-
-        assertIs<GalleryResult.Failure>(client.artwork(4))
-        val second = assertIs<GalleryResult.Success<Artwork?>>(client.artwork(4))
-
-        assertEquals("4", second.value?.id)
-    }
-
-    @Test
-    fun listKeepsOrderAndDropsSkippedObjects() = runTest {
-        val client = clientFor {
-            when (val id = it.objectId()) {
-                20 -> json(objectJson(id, publicDomain = false))
-                30 -> json("{}", HttpStatusCode.NotFound)
-                else -> json(objectJson(id))
-            }
-        }
-
-        val result = client.artworks(listOf(10, 20, 30, 40))
-
-        assertEquals(listOf("10", "40"), assertIs<GalleryResult.Success<List<Artwork>>>(result).value.map { it.id })
-    }
-
-    @Test
-    fun listKeepsWhatLoadedWhenSomeRequestsFail() = runTest {
-        val client = clientFor {
-            if (it.objectId() == 2) respond("", HttpStatusCode.BadGateway) else json(objectJson(it.objectId()))
-        }
-
-        val result = client.artworks(listOf(1, 2, 3))
-
-        assertEquals(listOf("1", "3"), assertIs<GalleryResult.Success<List<Artwork>>>(result).value.map { it.id })
-    }
-
-    @Test
-    fun listFailsWhenNothingLoadsBecauseOfTheNetwork() = runTest {
-        val client = clientFor { respond("", HttpStatusCode.BadGateway) }
-
-        val result = client.artworks(listOf(1, 2, 3))
-
-        assertEquals(GalleryError.Server, assertIs<GalleryResult.Failure>(result).error)
-    }
-
-    @Test
-    fun searchAsksForImagesAndKeepsPublicDomainHits() = runTest {
-        var searchUrl: String? = null
-        val client = clientFor {
-            if (it.url.encodedPath.endsWith("/search")) {
-                searchUrl = it.url.toString()
-                json("""{"total":3,"objectIDs":[11,12,13]}""")
-            } else {
-                val id = it.objectId()
-                json(objectJson(id, publicDomain = id != 12))
-            }
-        }
-
-        val result = client.search("  sunflowers  ")
-
-        assertEquals(listOf("11", "13"), assertIs<GalleryResult.Success<List<Artwork>>>(result).value.map { it.id })
-        val url = searchUrl.orEmpty()
-        assertTrue(url.startsWith("https://collectionapi.metmuseum.org/public/collection/v1.1/search?"), url)
-        assertTrue("hasImages=true" in url, url)
-        assertTrue("medium=Paintings" in url, url)
-        assertTrue("q=sunflowers" in url, url)
-    }
-
-    @Test
-    fun photographsSearchTheDepartmentInOpenAccessAndFeatureASearch() = runTest {
-        val searchUrls = mutableListOf<String>()
-        val http = HttpClient(
-            MockEngine {
-                if (it.url.encodedPath.endsWith("/search")) {
-                    searchUrls += it.url.toString()
-                    json("""{"total":1,"objectIDs":[267087]}""")
-                } else {
-                    json(objectJson(it.objectId()))
-                }
-            },
-        ) { configureGalleryClient() }
-        val client = MetClient(http, featuredIds = emptyList(), scope = MetScope.Photographs)
-
-        val artwork = assertIs<GalleryResult.Success<List<Artwork>>>(client.featured()).value.single()
-
-        assertEquals(ArtSource.MetPhotographs, client.source)
         assertEquals(ArtSource.MetPhotographs, artwork.source)
-        val url = searchUrls.single()
-        assertTrue("departmentId=19" in url, url)
-        assertTrue("openAccess=true" in url, url)
-        assertTrue("q=landscape" in url, url)
-        assertTrue("medium=" !in url, url)
+        val sent = source.requests.first().url.parameters
+        assertEquals("19", sent["departmentId"])
+        assertEquals("landscape", sent["q"])
+        assertNull(sent["medium"])
     }
 
     @Test
-    fun searchLooksAtNoMoreThanTwentyHits() = runTest {
-        val fetched = mutableListOf<Int>()
-        val client = clientFor {
-            if (it.url.encodedPath.endsWith("/search")) {
-                json("""{"total":50,"objectIDs":[${(1..50).joinToString(",")}]}""")
-            } else {
-                fetched += it.objectId()
-                json(objectJson(it.objectId()))
+    fun objectsInCopyrightWithoutAnImageOrGoneAreLeftOut() = runTest {
+        val source = FakeSource { request ->
+            when {
+                request.isSearch -> json("""{"total":4,"objectIDs":[1,2,3,4]}""")
+                request.number == 1 -> json(record(1, publicDomain = false))
+                request.number == 2 -> json(record(2, image = ""))
+                request.number == 3 -> json("""{"message":"ObjectID not found"}""", HttpStatusCode.NotFound)
+                else -> json(record(4))
             }
         }
 
-        val result = client.search("water")
+        val page = MetClient(source.http).pageOf("x")
 
-        assertEquals(20, assertIs<GalleryResult.Success<List<Artwork>>>(result).value.size)
-        assertEquals(20, fetched.size)
+        assertEquals(listOf("4"), page.artworks.map { it.id })
+        assertEquals(0, page.failed)
     }
 
     @Test
-    fun searchWithNoHitsIsEmptyNotAnError() = runTest {
-        val client = clientFor { json("""{"total":0,"objectIDs":null}""") }
+    fun oneSearchServesFivePagesOfTwelve() = runTest {
+        val source = met((1..60).toList(), total = 61)
+        val client = MetClient(source.http)
 
-        val result = client.search("zzzzqqq")
+        val pages = (0..4).map { client.pageOf("water", page = it) }
 
-        assertEquals(emptyList(), assertIs<GalleryResult.Success<List<Artwork>>>(result).value)
+        assertEquals((1..60).map { "$it" }, pages.flatMap { page -> page.artworks.map { it.id } })
+        assertTrue(pages.all { it.hasMore })
+        assertEquals(1, source.requests.count { it.isSearch })
+        client.pageOf("water", page = 5)
+        assertEquals(listOf("0", "60"), source.requests.filter { it.isSearch }.map { it.url.parameters["offset"] })
     }
 
     @Test
-    fun blankSearchMakesNoRequest() = runTest {
-        var calls = 0
-        val client = clientFor {
-            calls++
-            json("{}")
-        }
-
-        assertEquals(emptyList(), assertIs<GalleryResult.Success<List<Artwork>>>(client.search("   ")).value)
-        assertEquals(0, calls)
+    fun nothingFoundIsAnEmptyPage() = runTest {
+        assertEquals(
+            ArtPage(emptyList(), hasMore = false),
+            MetClient(FakeSource("""{"total":0,"objectIDs":null}""").http).pageOf("zzzzqqq"),
+        )
     }
 
     @Test
-    fun searchFailureIsReported() = runTest {
-        val client = clientFor { respond("", HttpStatusCode.Gone) }
-
-        assertEquals(GalleryError.Server, assertIs<GalleryResult.Failure>(client.search("monet")).error)
+    fun aRefusalSaysTheMuseumIsBusy() = runTest {
+        assertEquals(GalleryError.Busy, MetClient(FakeSource("", HttpStatusCode.Forbidden).http).failure("monet"))
     }
 
     @Test
-    fun neverMoreThanFourRequestsInFlight() = runTest {
-        val counters = Mutex()
-        var inFlight = 0
-        var peak = 0
-        val client = clientFor {
-            counters.withLock {
-                inFlight++
-                peak = maxOf(peak, inFlight)
-            }
-            delay(20)
-            counters.withLock { inFlight-- }
-            json(objectJson(it.objectId()))
-        }
+    fun theFeaturedPaintingsComeWithTheApp() = runTest {
+        val source = met(emptyList())
 
-        val result = client.artworks((1..16).toList())
+        val first = MetClient(source.http).pageOf()
 
-        assertEquals(16, assertIs<GalleryResult.Success<List<Artwork>>>(result).value.size)
-        assertTrue(peak in 2..4, "peak was $peak")
-    }
-
-    @Test
-    fun curatedListHasNoDuplicatesAndOnlyMetIds() {
-        val ids = CuratedArtworks.ids
-        assertEquals(ids.size, ids.toSet().size)
-        assertTrue(ids.size >= 30, "only ${ids.size} curated ids")
+        assertEquals(PAGE_SIZE, first.artworks.size)
+        assertEquals("Wheat Field with Cypresses", first.artworks.first().title)
+        assertTrue(first.hasMore)
+        assertTrue(source.requests.isEmpty())
     }
 }

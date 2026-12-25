@@ -1,137 +1,108 @@
 package com.mena97villalobos.theframer.gallery
 
 import io.ktor.client.HttpClient
-import io.ktor.client.HttpClientConfig
-import io.ktor.client.call.body
-import io.ktor.client.plugins.HttpTimeout
-import io.ktor.client.plugins.UserAgent
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.http.HttpStatusCode
-import io.ktor.serialization.kotlinx.json.json
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
-import kotlinx.serialization.json.Json
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
-private const val REQUEST_TIMEOUT_MS = 15_000L
-private const val CONNECT_TIMEOUT_MS = 8_000L
-
-/**
- * The User-Agent of every gallery request, image downloads included: the HTTP library's own, "okhttp/<version>" on
- * Android. The Art Institute of Chicago's image server answers Ktor's default ("Ktor client"), curl's and a browser's
- * with a Cloudflare challenge page instead of the image (seen on 2026-12-20), and lets OkHttp's through.
- */
-internal expect val galleryUserAgent: String
-
-/** The one HTTP client every museum shares: JSON, with timeouts and [galleryUserAgent], on the default engine. */
-fun createGalleryHttpClient(): HttpClient = HttpClient { configureGalleryClient() }
-
-internal fun HttpClientConfig<*>.configureGalleryClient() {
-    install(UserAgent) { agent = galleryUserAgent }
-    install(ContentNegotiation) {
-        json(Json { ignoreUnknownKeys = true })
-    }
-    install(HttpTimeout) {
-        requestTimeoutMillis = REQUEST_TIMEOUT_MS
-        connectTimeoutMillis = CONNECT_TIMEOUT_MS
-    }
-}
-
-/**
- * Which part of The Met a [MetClient] reads: the [source] it reports, the filters every search sends, and the search
- * that stands in for a featured set when the client has no curated ids.
- */
-class MetScope(
+/** Which part of The Met a [MetClient] reads, and what it shows first. */
+class MetScope private constructor(
     val source: ArtSource,
-    val searchParameters: Map<String, String>,
-    val featuredQuery: String,
+    /** The filters every search sends, on top of the ones for open access and an image. */
+    val filters: Map<String, String>,
+    /** The featured set, where it comes with the app. */
+    val featured: List<Artwork>,
+    /** The search that stands for the featured set where [featured] is empty. */
+    val featuredSearch: String,
 ) {
     companion object {
-        val Paintings = MetScope(ArtSource.Met, mapOf("medium" to "Paintings"), featuredQuery = "landscape")
+        val Paintings = MetScope(
+            source = ArtSource.Met,
+            filters = mapOf("medium" to "Paintings"),
+            featured = MetCuratedArtworks.artworks,
+            featuredSearch = "",
+        )
 
-        /**
-         * The Photographs department (19). `openAccess=true` keeps the search to public-domain objects: without it,
-         * about three in four photographs a search returned on 2026-12-20 were still in copyright.
-         */
+        /** The Photographs department (19). */
         val Photographs = MetScope(
-            ArtSource.MetPhotographs,
-            mapOf("departmentId" to "19", "openAccess" to "true"),
-            featuredQuery = "landscape",
+            source = ArtSource.MetPhotographs,
+            filters = mapOf("departmentId" to "19"),
+            featured = emptyList(),
+            featuredSearch = "landscape",
         )
     }
 }
 
 /**
- * The Metropolitan Museum of Art Collection API (Open Access, CC0, no key). Object details come from
- * `/v1/objects/{id}`; search from `/v1.1/search` (the v1 search endpoint was retired on 2026-10-01).
- * At most [maxConcurrent] requests are in flight. Successful lookups are cached in memory. The featured set is
- * [featuredIds] when there are any, otherwise the [scope]'s featured search.
+ * The Metropolitan Museum of Art's Collection API (Open Access, CC0, no key). A search at `/v1.1/search` answers with
+ * object numbers only, and each object's record is a request of its own at `/v1/objects/{number}`. The API answers 403
+ * after some 80 quick requests (seen on 2026-12-25), so the featured paintings come with the app.
+ *
+ * Its records give no picture size. There are two copies of each picture: the original, about 4000 px and up to 8 MB,
+ * and one that fits into 600 x 625 px, which has to do for the preview too.
  */
-class MetClient(
-    private val http: HttpClient,
-    private val baseUrl: String = BASE_URL,
-    maxConcurrent: Int = MAX_CONCURRENT,
-    private val featuredIds: List<Int> = CuratedArtworks.ids,
-    private val scope: MetScope = MetScope.Paintings,
-) : ArtCollection {
-    override val source: ArtSource = scope.source
-
-    private val permits = Semaphore(maxConcurrent)
-    private val cacheLock = Mutex()
-    private val cache = mutableMapOf<Int, Artwork?>()
-
-    /** The artwork with [id]; Success(null) when it is not public domain or has no image. */
-    suspend fun artwork(id: Int): GalleryResult<Artwork?> {
-        cacheLock.withLock { if (cache.containsKey(id)) return GalleryResult.Success(cache[id]) }
-        val result = permits.withPermit { fetchObject(id) }
-        if (result is GalleryResult.Success) cacheLock.withLock { cache[id] = result.value }
-        return result
-    }
-
-    /** The public-domain artworks among [ids], in order. Failure only when nothing could be loaded at all. */
-    suspend fun artworks(ids: List<Int>): GalleryResult<List<Artwork>> = collectArtworks(ids) { artwork(it) }
-
-    override suspend fun featured(): GalleryResult<List<Artwork>> =
-        if (featuredIds.isNotEmpty()) artworks(featuredIds) else search(scope.featuredQuery)
-
-    /** Public-domain artworks matching [query], from the first [SEARCH_LIMIT] hits that have images. */
-    override suspend fun search(query: String): GalleryResult<List<Artwork>> {
-        val term = query.trim()
-        if (term.isEmpty()) return GalleryResult.Success(emptyList())
-        val ids = permits.withPermit {
-            guardedGallery {
-                val response = http.get("$baseUrl/v1.1/search") {
-                    parameter("hasImages", "true")
-                    scope.searchParameters.forEach { (name, value) -> parameter(name, value) }
-                    parameter("q", term)
-                    parameter("limit", SEARCH_LIMIT)
-                    parameter("offset", 0)
-                }
-                response.requireGallerySuccess()
-                response.body<MetSearchDto>().objectIDs.orEmpty().take(SEARCH_LIMIT)
-            }
+class MetClient(private val http: HttpClient, private val scope: MetScope = MetScope.Paintings) :
+    LookupCollection<Int>(scope.source, scope.featured) {
+    override suspend fun search(query: String, batch: Int): Keys<Int> {
+        val answer = http.getJson<MetSearchDto>("$API/v1.1/search") {
+            parameter("hasImages", true)
+            // Without it three in four photographs found were still in copyright (2026-12-20).
+            parameter("openAccess", true)
+            scope.filters.forEach { (name, value) -> parameter(name, value) }
+            parameter("q", query.ifEmpty { scope.featuredSearch })
+            parameter("limit", SEARCH_BATCH)
+            parameter("offset", batch * SEARCH_BATCH)
         }
-        return when (ids) {
-            is GalleryResult.Failure -> ids
-            is GalleryResult.Success -> artworks(ids.value)
-        }
+        return Keys(answer.objectIDs, hasMore = (batch + 1) * SEARCH_BATCH < answer.total)
     }
 
-    fun close() = http.close()
-
-    private suspend fun fetchObject(id: Int): GalleryResult<Artwork?> = guardedGallery {
-        val response = http.get("$baseUrl/v1/objects/$id")
-        if (response.status == HttpStatusCode.NotFound) return@guardedGallery null
-        response.requireGallerySuccess()
-        response.body<MetObjectDto>().toArtworkOrNull(source)
+    override suspend fun fetch(key: Int): Artwork? {
+        val response = http.get("$API/v1/objects/$key")
+        if (response.status == HttpStatusCode.NotFound) return null
+        return response.bodyAsJson<MetObjectDto>().toArtworkOrNull(scope.source)
     }
 
-    companion object {
-        const val BASE_URL = "https://collectionapi.metmuseum.org/public/collection"
-        const val MAX_CONCURRENT = 4
-        const val SEARCH_LIMIT = GALLERY_SEARCH_LIMIT
+    private companion object {
+        const val API = "https://collectionapi.metmuseum.org/public/collection"
+
+        /** Object numbers asked for at once: enough for five pages of lookups. */
+        const val SEARCH_BATCH = 60
     }
 }
+
+/** The artwork the record describes, or null when it is not public domain or has no image. */
+internal fun MetObjectDto.toArtworkOrNull(source: ArtSource): Artwork? {
+    if (!isPublicDomain || primaryImage.isBlank()) return null
+    return Artwork(
+        source = source,
+        id = objectId.toString(),
+        title = title.ifBlank { "Untitled" },
+        artist = artistDisplayName.ifBlank { "Unknown artist" },
+        date = objectDate,
+        medium = medium,
+        // More lines give the frame's size and the like.
+        dimensions = dimensions.lineSequence().first().trim(),
+        imageUrl = primaryImage,
+        thumbnailUrl = primaryImageSmall.ifBlank { primaryImage },
+        objectUrl = objectURL,
+    )
+}
+
+@Serializable
+internal data class MetSearchDto(val total: Int = 0, val objectIDs: List<Int> = emptyList())
+
+@Serializable
+internal data class MetObjectDto(
+    @SerialName("objectID") val objectId: Int = 0,
+    val title: String = "",
+    val artistDisplayName: String = "",
+    val objectDate: String = "",
+    val primaryImage: String = "",
+    val primaryImageSmall: String = "",
+    val isPublicDomain: Boolean = false,
+    val objectURL: String = "",
+    val medium: String = "",
+    val dimensions: String = "",
+)

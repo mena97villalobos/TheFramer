@@ -1,6 +1,7 @@
 package com.mena97villalobos.theframer.fit
 
 import com.mena97villalobos.theframer.core.FramePanel
+import com.mena97villalobos.theframer.core.PictureProblem
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.test.Test
@@ -27,11 +28,11 @@ class ExportPlanTest {
     }
 
     @Test
-    fun exportAffineFillsThePanelExactlyForEveryOrientation() {
+    fun aRegionFillsThePanelExactlyForEveryOrientation() {
         ExifOrientation.entries.forEach { orientation ->
             val regionWidth = if (orientation.swapsAxes) 1125 else 2000
             val regionHeight = if (orientation.swapsAxes) 2000 else 1125
-            val m = exportAffine(orientation, regionWidth, regionHeight)
+            val m = sheetAffine(orientation, regionWidth, regionHeight, FramePanel.WIDTH, FramePanel.HEIGHT)
             val corners = listOf(
                 m.map(0.0, 0.0),
                 m.map(regionWidth.toDouble(), 0.0),
@@ -48,12 +49,25 @@ class ExportPlanTest {
     }
 
     @Test
-    fun exportAffineSendsTheOrientedTopLeftToThePanelTopLeft() {
+    fun theOrientedTopLeftGoesToThePanelTopLeft() {
         // Rotate90: the raw bottom-left corner is the oriented top-left.
-        val m = exportAffine(ExifOrientation.Rotate90, 1125, 2000)
+        val m = sheetAffine(ExifOrientation.Rotate90, 1125, 2000, FramePanel.WIDTH, FramePanel.HEIGHT)
         val (x, y) = m.map(0.0, 2000.0)
         assertEquals(0.0, x, 1e-6)
         assertEquals(0.0, y, 1e-6)
+    }
+
+    @Test
+    fun aFailureLeavesWithASentenceForTheUser() {
+        val raw = assertFailsWith<PictureProblem> { explaining("Try again.") { error("/data/exports: EACCES") } }
+        assertEquals("Try again.", raw.message)
+        val said = assertFailsWith<PictureProblem> {
+            explaining("Try again.") { throw PictureProblem("The phone has no room for the picture.") }
+        }
+        assertEquals("The phone has no room for the picture.", said.message)
+        assertFailsWith<kotlin.coroutines.cancellation.CancellationException> {
+            explaining("Try again.") { throw kotlin.coroutines.cancellation.CancellationException("stop") }
+        }
     }
 
     @Test

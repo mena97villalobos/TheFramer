@@ -1,9 +1,20 @@
 package com.mena97villalobos.theframer.fit
 
 import kotlin.math.roundToLong
+import kotlin.math.sqrt
 
-/** Long side, in pixels, of the picture the editor draws while you crop. */
-internal const val PREVIEW_LONG_SIDE = 2048
+/** Width, in pixels, of the widest crop in the picture the editor draws: sharp on the phone, with some room to zoom. */
+internal const val PREVIEW_CROP_WIDTH = 2048
+
+/** The most pixels that picture may have; what lies beside the crop of a long panorama would fill the memory. */
+internal const val PREVIEW_MAX_PIXELS = 12_000_000
+
+/** How much smaller, at most 1, the editor draws a picture of [width] by [height] pixels. */
+internal fun previewScale(width: Int, height: Int): Double {
+    val sharp = PREVIEW_CROP_WIDTH / CropGeometry(width, height).coverWidth
+    val fitting = sqrt(PREVIEW_MAX_PIXELS / (width.toDouble() * height))
+    return minOf(1.0, sharp, fitting)
+}
 
 /**
  * The largest power-of-two decoder sample size that still leaves [size] pixels at [target] or more after sampling;
@@ -23,7 +34,8 @@ internal fun formatFileSize(bytes: Long): String = when {
     else -> "${oneDecimal(bytes / (KIBI * KIBI).toDouble())} MB"
 }
 
-private fun oneDecimal(value: Double): String {
+/** [value] with one decimal, for people. */
+internal fun oneDecimal(value: Double): String {
     val tenths = (value * TEN).roundToLong()
     return "${tenths / TEN}.${tenths % TEN}"
 }
