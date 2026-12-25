@@ -63,6 +63,7 @@ private object AndroidExportFiles : ExportFiles {
             val file = File(dir, stored.name)
             val note = readNote(file)
             exportedImage(file, note.copy(source = note.source?.takeIf { it.opensAgain() }))
+                .copy(hasNote = file.noteFile().isFile)
         }
     }
 

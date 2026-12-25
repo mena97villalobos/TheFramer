@@ -232,6 +232,29 @@ class SendControllerTest {
     }
 
     @Test
+    fun closingASheetThatIsNotShowingLeavesAWaitingPictureAlone() = runTest {
+        // What a picture shared from another app does: it closes the sheet that would lie over the editor.
+        val link = ScriptedLink(TvOutcome.NoTv, TvOutcome.Shown)
+        val controller = controllerFor(link)
+        controller.send(request)
+        advanceUntilIdle()
+        controller.sendOnceConnected()
+        controller.close()
+        link.status.value = TvLinkStatus.Ready("Living room")
+        advanceUntilIdle()
+        assertEquals(SendStage.Ended(TvOutcome.Shown), controller.progress.value?.stage)
+    }
+
+    @Test
+    fun closingAFinishedSheetForgetsTheSend() = runTest {
+        val controller = controllerFor(ScriptedLink(TvOutcome.Shown))
+        controller.send(request)
+        advanceUntilIdle()
+        controller.close()
+        assertNull(controller.progress.value)
+    }
+
+    @Test
     fun aNewPictureTakesThePlaceOfOneThatWaits() = runTest {
         val link = ScriptedLink(TvOutcome.NoTv, TvOutcome.NoTv, TvOutcome.Shown)
         val controller = controllerFor(link)

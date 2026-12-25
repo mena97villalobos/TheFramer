@@ -105,13 +105,13 @@ class SendController internal constructor(
     /** Opens the sheet again. */
     fun open() = mutableProgress.update { it?.copy(open = true) }
 
-    /** Closes the sheet: a running send goes on, a finished one is forgotten. */
+    /**
+     * Closes the sheet: a running send goes on, a finished one is forgotten. Does nothing when no sheet is showing, so
+     * a picture that waits for a TV keeps waiting.
+     */
     fun close() {
-        if (mutableProgress.value?.running == true) {
-            mutableProgress.update { it?.copy(open = false) }
-        } else {
-            cancel()
-        }
+        val showing = mutableProgress.value?.takeIf { it.open } ?: return
+        if (showing.running) mutableProgress.update { it?.copy(open = false) } else cancel()
     }
 
     private fun forget() {

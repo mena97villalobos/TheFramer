@@ -6,9 +6,13 @@ import android.net.Uri
 import com.mena97villalobos.theframer.fit.catchingFailure
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 
 private const val SHARED_DIR = "shared-pictures"
 private const val COPY_MAX_AGE_MILLIS = 24L * 60 * 60 * 1000
@@ -77,17 +81,42 @@ private fun deleteOldCopies() {
 /** Copies the picture at [uri] into the cache. */
 private suspend fun copyShared(uri: Uri): ImageSource.Local = withContext(Dispatchers.IO) {
     deleteOldCopies()
-    val copy = File(sharedDir().apply { mkdirs() }, "shared-${System.currentTimeMillis()}")
+    val resolver = AndroidAppContext.get().contentResolver
+    val copy = copyPicture(sharedDir(), open = { resolver.openInputStream(uri) }, isPicture = ::isPicture)
+    ImageSource.Local(Uri.fromFile(copy).toString())
+}
+
+private fun isPicture(file: File): Boolean {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.path, bounds)
+    return bounds.outWidth > 0 && bounds.outHeight > 0
+}
+
+/**
+ * Copies what [open] gives into a new file in [dir]. No file stays behind when it is no picture, when reading fails, or
+ * when the user gave up on it: a picture that is still in the cloud can take minutes, so that is looked at between two
+ * pieces and not only at the end.
+ */
+internal suspend fun copyPicture(dir: File, open: () -> InputStream?, isPicture: (File) -> Boolean): File {
+    val copy = File(dir.apply { mkdirs() }, "shared-${System.currentTimeMillis()}")
     try {
-        val resolver = AndroidAppContext.get().contentResolver
-        val stream = checkNotNull(resolver.openInputStream(uri)) { "Nothing to read at the address." }
-        stream.use { input -> copy.outputStream().use { input.copyTo(it) } }
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(copy.path, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw PictureProblem(ONLY_PICTURES)
+        val stream = checkNotNull(open()) { "Nothing to read at the address." }
+        stream.use { input -> copy.outputStream().use { output -> input.copyWhileWanted(output) } }
+        if (!isPicture(copy)) throw PictureProblem(ONLY_PICTURES)
+        currentCoroutineContext().ensureActive()
     } catch (failure: Exception) {
         copy.delete()
         throw failure
     }
-    ImageSource.Local(Uri.fromFile(copy).toString())
+    return copy
+}
+
+private suspend fun InputStream.copyWhileWanted(output: OutputStream) {
+    val piece = ByteArray(DEFAULT_BUFFER_SIZE)
+    var size = read(piece)
+    while (size >= 0) {
+        currentCoroutineContext().ensureActive()
+        output.write(piece, 0, size)
+        size = read(piece)
+    }
 }

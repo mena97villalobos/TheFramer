@@ -52,11 +52,11 @@ import com.mena97villalobos.designsystem.theme.sansStyle
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.designsystem.tokens.DesignTypeScale
 import com.mena97villalobos.theframer.core.ExportedImage
-import com.mena97villalobos.theframer.core.OWN_PHOTO_TITLE
 import com.mena97villalobos.theframer.core.PictureProblem
 import com.mena97villalobos.theframer.core.formatDateTime
 import com.mena97villalobos.theframer.core.rememberShareImage
 import com.mena97villalobos.theframer.core.shownTitle
+import com.mena97villalobos.theframer.core.untitledName
 import com.mena97villalobos.theframer.fit.catchingFailure
 import com.mena97villalobos.theframer.fit.saveToPhotos
 import com.mena97villalobos.theframer.kit.FramerIcons
@@ -158,7 +158,8 @@ private fun KeptFacts(image: ExportedImage, modifier: Modifier = Modifier) {
             style = displayStyle(DesignTypeScale.title, FontWeight.Bold),
         )
         if (credit != null) {
-            SectionBlurb(listOf(credit.artist, credit.date).filter { it.isNotBlank() }.joinToString(", "))
+            val byline = listOf(credit.artist, credit.date).filter { it.isNotBlank() }.joinToString(", ")
+            if (byline.isNotEmpty()) SectionBlurb(byline)
             SectionBlurb(credit.source, subdued = true)
         }
         if (image.savedAtMillis > 0) SectionBlurb("Made ${formatDateTime(image.savedAtMillis)}", subdued = true)
@@ -242,13 +243,16 @@ private fun AppServices.copyToPhotos(image: ExportedImage) = exports.keepGoing {
         .onFailure { toasts.show((it as? PictureProblem)?.message ?: "Photos did not accept the picture. Try again.") }
 }
 
-/** The artwork's title, or a plain name for the user's own photo. */
-internal fun ExportedImage.displayTitle(): String = credit?.let { shownTitle(it.title) } ?: OWN_PHOTO_TITLE
+/** The artwork's title, or a plain name for a picture without one. */
+internal fun ExportedImage.displayTitle(): String = credit?.let { shownTitle(it.title) } ?: untitledName(hasNote)
 
-/** Under the title: the artist, or for the user's own photo when it was made. */
-internal fun ExportedImage.support(): String = credit?.artist ?: formatDateTime(savedAtMillis)
+/** Under the title: the artist, or the work's date when nobody knows the artist, or when this picture was made. */
+internal fun ExportedImage.support(): String =
+    listOfNotNull(credit?.artist, credit?.date).firstOrNull { it.isNotBlank() } ?: formatDateTime(savedAtMillis)
 
-private fun ExportedImage.spokenTitle(): String = displayTitle() + credit?.let { " by ${it.artist}" }.orEmpty()
+/** The picture in words, for a screen reader. */
+internal fun ExportedImage.spokenTitle(): String =
+    displayTitle() + credit?.artist?.takeIf { it.isNotBlank() }?.let { " by $it" }.orEmpty()
 
 /** This file as the image loader takes it. */
 internal fun ExportedImage.fileUrl(): String = "file://$path"

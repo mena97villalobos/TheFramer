@@ -40,10 +40,21 @@ data class ExportedImage(
     val savedAtMillis: Long = 0,
     /** The picture it was made from, when that can be opened again to adjust it. */
     val source: ImageSource? = null,
+    /**
+     * Whether the phone noted what it is. Version 0.1.3 and the ones before did not, so nobody can tell whether such an
+     * export is a photo or a painting.
+     */
+    val hasNote: Boolean = true,
 )
 
 /** What the user's own photo is called: it has no title of its own. */
 internal const val OWN_PHOTO_TITLE = "Your photo"
+
+/** What an export is called when nothing says what it is. */
+internal const val EARLIER_PICTURE_TITLE = "Earlier picture"
+
+/** The name of an export without a title: [hasNote] as in [ExportedImage]. */
+internal fun untitledName(hasNote: Boolean): String = if (hasNote) OWN_PHOTO_TITLE else EARLIER_PICTURE_TITLE
 
 /**
  * [title] as the app shows it: museums put a title they gave themselves in square brackets ("[Landscape]"), and NASA
@@ -55,8 +66,12 @@ internal fun shownTitle(title: String): String {
     return clean.replace(" -- ", ": ")
 }
 
-/** [title] in the middle of a sentence, where the stand-in for an untitled photo is not a name. */
-internal fun titleInSentence(title: String): String = if (title == OWN_PHOTO_TITLE) "your photo" else title
+/** [title] in the middle of a sentence, where the stand-in for a title is not a name. */
+internal fun titleInSentence(title: String): String = when (title) {
+    OWN_PHOTO_TITLE -> "your photo"
+    EARLIER_PICTURE_TITLE -> "the earlier picture"
+    else -> title
+}
 
 /** The Samsung The Frame (2026) panel: 16:9 UHD. Everything the editor exports has exactly this size. */
 object FramePanel {

@@ -1,7 +1,9 @@
 package com.mena97villalobos.theframer.core
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -59,6 +61,40 @@ class ShareInboxTest {
         slow.complete(Unit)
         advanceUntilIdle()
         assertNull(inbox.latest.value)
+    }
+
+    @Test
+    fun aPictureThatWasGivenUpFailsWithoutAWord() = runTest {
+        val inbox = ShareInbox(this)
+        inbox.receive { failsWhenGivenUp() }
+        runCurrent()
+        inbox.clear()
+        advanceUntilIdle()
+        assertNull(inbox.latest.value)
+    }
+
+    @Test
+    fun aPictureThatWasGivenUpDoesNotSpeakOverTheNextOne() = runTest {
+        val inbox = ShareInbox(this)
+        val copied = CompletableDeferred<Unit>()
+        inbox.receive { failsWhenGivenUp() }
+        runCurrent()
+        inbox.receive {
+            copied.await()
+            copyOfB
+        }
+        runCurrent()
+        assertEquals(SharedPicture.Arriving, inbox.latest.value)
+        copied.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(SharedPicture.Arrived(copyOfB), inbox.latest.value)
+    }
+
+    /** What a copy on another thread does: it ends with its own failure, not with the cancellation. */
+    private suspend fun failsWhenGivenUp(): Nothing = try {
+        awaitCancellation()
+    } catch (_: CancellationException) {
+        error("Software caused connection abort")
     }
 
     @Test

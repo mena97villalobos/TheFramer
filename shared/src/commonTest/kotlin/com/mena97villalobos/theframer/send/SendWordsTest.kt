@@ -89,6 +89,7 @@ class SendWordsTest {
         assertEquals("Sending Olive Trees", closed(SendStage.Preparing))
         assertEquals("Sending Olive Trees, 42%", closed(SendStage.OnTheWay(TvStep.Sending(0.427f))))
         assertEquals("Sending your photo", closed(SendStage.OnTheWay(TvStep.Showing), title = "Your photo"))
+        assertEquals("Sending the earlier picture", closed(SendStage.Preparing, title = "Earlier picture"))
         assertEquals(
             "Olive Trees is sent as soon as the TV is connected.",
             closed(SendStage.Ended(TvOutcome.NoTv)),
