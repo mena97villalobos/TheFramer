@@ -20,6 +20,8 @@ class BundledListsTest {
     private val lists: List<Pair<String, (BundledRow) -> Artwork>> = listOf(
         NGA_DRAWINGS_LIST to ::ngaDrawing,
         FINNISH_PAINTINGS_LIST to ::finnishPainting,
+        CONGRESS_PHOTOGRAPHS_LIST to ::congressPhotograph,
+        CONGRESS_MAPS_LIST to ::congressMap,
     )
 
     private fun parsed(list: String): JsonObject = Json.parseToJsonElement(asset(list)).jsonObject
@@ -85,6 +87,16 @@ class BundledListsTest {
 
         assertTrue(birds.size >= 50 && birds.all { "Audubon" in it.artist }, "${birds.size}")
         assertTrue(homer.all { it.artist == "Winslow Homer" && "watercolor" in it.medium }, "$homer")
+    }
+
+    @Test
+    fun theLibraryOfCongressHasLighthousesAndMapsOfTheWorld() = runTest {
+        val lighthouses = artworks(CONGRESS_PHOTOGRAPHS_LIST, ::congressPhotograph, "lighthouse")
+        val worlds = artworks(CONGRESS_MAPS_LIST, ::congressMap, "world")
+
+        assertTrue(lighthouses.size >= 5, "${lighthouses.map { it.title }}")
+        assertTrue(worlds.size >= 5, "${worlds.map { it.title }}")
+        assertTrue((lighthouses + worlds).all { it.license.length > 20 && it.license.endsWith(".") })
     }
 
     private companion object {
