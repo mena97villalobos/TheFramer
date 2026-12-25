@@ -108,13 +108,16 @@ that the TV issues once you press Allow on the TV. The tests run against an in-p
   (`adb logcat -s TheFramerTv`), with the pairing token blanked out.
 - **Pairing.** On 2024 and newer Frames the token comes from the TV's remote-control channel, not the art channel.
   The TV shows an Allow prompt; press it within about 30 seconds. The token is stored on the phone. If the TV forgets it
-  (after a long power cut, for example), the next Send to TV or Connect pairs again. The app never pairs without being
-  asked, and never with another device that has taken over the TV's old address.
+  (after a long power cut, for example), the next Send to TV or Connect pairs again. By itself the app connects only
+  with a stored token and gives up after 10 seconds. One case is open, because it was never tried: a TV that forgot the
+  phone may show its Allow prompt when the TV's screen opens. The app never pairs with another device that has taken
+  over the TV's old address.
 - **One connection, kept alive without pings.** Every screen shares it. The app sends no WebSocket pings, because it is
   not known whether the TV answers them. After 30 seconds of silence it asks `get_artmode_status` first, waits 3
   seconds, and reconnects once when there is no answer.
 - **Sending once.** The app notes the TV's id for each picture it made. An upload that was never confirmed is looked up
-  in My Photos by the date it was sent with, before anything is sent again.
+  in My Photos by the date it was sent with, before anything is sent again. That date is kept only while the app runs,
+  so a second copy can stay on the TV when the app is killed at that moment, or when the TV's list cannot be read.
 - **Showing the picture.** After the upload the app asks the TV to show it. The 2026 Frame confirmed it; older TVs
   may send no reply, and then the app says it sent the picture without a confirmation.
 - **What Home asks.** Opening Home asks only the TV's plain device-info page (`http://<tv>:8001/api/v2/`). A TV that
