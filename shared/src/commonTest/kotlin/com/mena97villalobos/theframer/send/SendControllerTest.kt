@@ -196,6 +196,27 @@ class SendControllerTest {
     }
 
     @Test
+    fun askingForTheTvTwiceLeavesNoSecondWaiterBehind() = runTest {
+        val link = ScriptedLink(TvOutcome.NoTv, TvOutcome.NoTv, TvOutcome.Shown)
+        val controller = controllerFor(link)
+        controller.send(request)
+        advanceUntilIdle()
+        controller.sendOnceConnected()
+        runCurrent()
+        controller.open()
+        controller.sendOnceConnected()
+        runCurrent()
+        controller.cancel()
+
+        // Nobody told this one to wait, so a TV that connects now is no reason to send it.
+        controller.send(SendRequest("Another", null) { file })
+        advanceUntilIdle()
+        link.status.value = TvLinkStatus.Ready("Living room")
+        advanceUntilIdle()
+        assertEquals(SendStage.Ended(TvOutcome.NoTv), controller.progress.value?.stage)
+    }
+
+    @Test
     fun aWaitingPictureThatWasDismissedIsNotSentLater() = runTest {
         val link = ScriptedLink(TvOutcome.NoTv, TvOutcome.Shown)
         val controller = controllerFor(link)

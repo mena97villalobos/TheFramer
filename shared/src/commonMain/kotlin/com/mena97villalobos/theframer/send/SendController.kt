@@ -84,6 +84,7 @@ class SendController internal constructor(
     /** Closes the sheet and sends the picture by itself as soon as a TV is connected. */
     fun sendOnceConnected() {
         if (request == null) return
+        job?.cancel()
         mutableProgress.update { it?.copy(open = false) }
         job = scope.launch {
             tv.status.first { it is TvLinkStatus.Ready }

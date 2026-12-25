@@ -93,7 +93,7 @@ internal fun KeptScreen(
             TopBar(
                 title = "",
                 navigation = TopBarNavigation(DesignIcons.Back, "Back", navigator.pop),
-                actions = { KeptMenu(image, services, onDelete = navigator.pop, shareable = !gone) },
+                actions = { if (!gone) KeptMenu(image, services, onDelete = navigator.pop) },
             )
         },
         // In landscape a pinned bar would leave the picture a strip; the buttons go beside it instead.
@@ -178,7 +178,7 @@ private fun KeptButtons(onSend: () -> Unit, onAdjust: (() -> Unit)?, enabled: Bo
 }
 
 @Composable
-private fun KeptMenu(image: ExportedImage, services: AppServices, onDelete: () -> Unit, shareable: Boolean) {
+private fun KeptMenu(image: ExportedImage, services: AppServices, onDelete: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
     val anchor = rememberMenuAnchor()
@@ -193,7 +193,6 @@ private fun KeptMenu(image: ExportedImage, services: AppServices, onDelete: () -
                     share(image, image.displayTitle())
                 },
                 icon = FramerIcons.Share,
-                enabled = shareable,
             )
             MenuItem(
                 text = "Delete from this phone",

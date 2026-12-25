@@ -116,7 +116,7 @@ private fun SubjectChip(label: String, onClick: () -> Unit) {
             .clip(CircleShape)
             .background(colors.CardBg)
             .border(DesignStroke.hairline, colors.ControlBorder, CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(onClickLabel = "Open", role = Role.Button, onClick = onClick)
             .tapTarget()
             .padding(horizontal = DesignSpace.s15, vertical = DesignSpace.s9),
         contentAlignment = Alignment.Center,
