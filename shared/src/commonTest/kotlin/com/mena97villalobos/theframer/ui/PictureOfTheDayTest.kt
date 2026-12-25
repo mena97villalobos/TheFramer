@@ -58,6 +58,15 @@ class PictureOfTheDayTest {
     }
 
     @Test
+    fun onlyTheDaysOwnPictureIsCalledThePictureOfTheDay() {
+        val today = picturesOfTheDay(ten, CHRISTMAS_2026)
+        val labels = (0..10).map { skips -> shownPicture(today, skips)?.label }
+        assertEquals(listOf("Picture of the day") + List(9) { "Another picture" } + "Picture of the day", labels)
+        assertEquals("This picture needs an internet connection.", shownPicture(today, skips = 1)?.offlineLine)
+        assertNull(shownPicture(emptyList(), skips = 3))
+    }
+
+    @Test
     fun picturesThatAreNotWideAreLeftOut() {
         val tall = artwork("tall", width = 3000, height = 4000)
         val unknown = artwork("unknown")

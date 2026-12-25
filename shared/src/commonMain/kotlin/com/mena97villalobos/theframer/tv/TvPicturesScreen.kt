@@ -38,6 +38,7 @@ import com.mena97villalobos.designsystem.settings.Segment
 import com.mena97villalobos.designsystem.settings.SegmentedPicker
 import com.mena97villalobos.designsystem.theme.StatusTone
 import com.mena97villalobos.designsystem.tokens.DesignSpace
+import com.mena97villalobos.theframer.kit.FramerIcons
 import com.mena97villalobos.theframer.kit.Toasts
 import com.mena97villalobos.theframer.kit.screenGutter
 
@@ -56,6 +57,7 @@ internal fun TvPicturesScreen(
     controller: TvController,
     toasts: Toasts,
     actions: TvActions,
+    ways: NewPictureWays,
     onFindAnother: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -119,10 +121,11 @@ internal fun TvPicturesScreen(
             }
         }
     }
+    val closeSheet = { sheet = TvSheet.None }
     when (sheet) {
         TvSheet.None -> Unit
-        TvSheet.AddPictures -> AddPicturesSheet(batch, controller.batch, onClose = { sheet = TvSheet.None })
-        TvSheet.Details -> TvDetailsSheet(state, controller, onClose = { sheet = TvSheet.None })
+        TvSheet.AddPictures -> AddPicturesSheet(batch, controller.batch, library.exportsOnTv, ways, closeSheet)
+        TvSheet.Details -> TvDetailsSheet(state, controller, closeSheet)
     }
 }
 
@@ -192,7 +195,7 @@ private fun MoreMenu(connected: Boolean, controller: TvController, onDetails: ()
     val anchor = rememberMenuAnchor()
     val close = { open = false }
     CircleIconButton(
-        icon = DesignIcons.More,
+        icon = FramerIcons.More,
         contentDescription = "More",
         onClick = { open = true },
         modifier = Modifier.menuAnchor(anchor),

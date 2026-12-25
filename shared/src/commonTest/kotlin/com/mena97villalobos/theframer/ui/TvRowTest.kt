@@ -18,7 +18,7 @@ class TvRowTest {
 
     @Test
     fun aTvThatCanTakeAPictureIsReadyWhetherConnectedOrOnlyAwake() {
-        val ready = TvRowWords(NAME, chip = TvRowChip.Ready)
+        val ready = TvRowWords(NAME, "Its pictures and slideshow", TvRowChip.Ready)
         assertEquals(ready, TvLinkStatus.Ready(NAME).rowWords())
         assertEquals(ready, away(TvPresence.Awake))
     }
@@ -28,19 +28,20 @@ class TvRowTest {
         val missing = away(TvPresence.NotFound)
         assertEquals("Turn it on, or check that the phone is on the same Wi-Fi.", missing.support)
         assertEquals(TvRowChip.NotFound, missing.chip)
-        assertEquals(TvRowWords(NAME, chip = TvRowChip.Ready), away(TvPresence.Asleep))
+        assertEquals(TvRowChip.Ready, away(TvPresence.Asleep).chip)
     }
 
     @Test
     fun whileItIsLookedForThereIsASpinnerAndNoWord() {
-        assertEquals(TvRowWords(NAME, busy = "Checking"), away(TvPresence.Checking))
+        assertEquals(TvRowWords(NAME, "Its pictures and slideshow", busy = "Checking"), away(TvPresence.Checking))
         val connecting = TvLinkStatus.Connecting(NAME, needsAllow = false)
-        assertEquals(TvRowWords(NAME, busy = "Connecting"), connecting.rowWords())
-        assertEquals("Press Allow on the TV", connecting.copy(needsAllow = true).rowWords().support)
+        assertEquals(TvRowWords(NAME, "Its pictures and slideshow", busy = "Connecting"), connecting.rowWords())
     }
 
     @Test
-    fun aTvNobodyLookedForYetIsOnlyNamed() {
-        assertEquals(TvRowWords(NAME), away(TvPresence.Unknown))
+    fun whatIsBehindTheRowGivesWayToWhatTheUserHasToDo() {
+        assertEquals("Its pictures and slideshow", away(TvPresence.Unknown).support)
+        val allow = TvLinkStatus.Connecting(NAME, needsAllow = true).rowWords()
+        assertEquals("Press Allow on the TV", allow.support)
     }
 }

@@ -137,7 +137,7 @@ internal fun describe(report: SlideshowReport): String = if (report.source == Sl
     "off"
 } else {
     val which = when (report.source) {
-        SlideshowSource.Picked -> ", my picks"
+        SlideshowSource.Picked -> ", My picks"
         SlideshowSource.AllPhotos -> ", all pictures"
         else -> ", a collection set on the TV"
     }

@@ -6,9 +6,13 @@ internal data class TvNotice(val message: String, val tone: NoticeTone)
 /** How a [TvNotice] reads: done, done as far as the app can tell, or failed. */
 internal enum class NoticeTone { Done, Unsure, Failed }
 
+/** What My picks are for, said wherever a picture can be put among them. */
+internal const val MY_PICKS_SUPPORT = "The slideshow can show only these."
+
 /**
  * One picture in My Photos. [inSlideshow] is true when it is also in the TV's Favourites; [sentOn] is the day it was
- * sent, as "19 December"; [title] and [artist] are known when this app sent it and it came from a museum.
+ * sent, as the app writes one; [title] and [artist] are known when this app sent it and it came from a museum. [export]
+ * is the path of the export it was sent from, when this app did.
  */
 internal data class TvPicture(
     val contentId: String,
@@ -16,11 +20,16 @@ internal data class TvPicture(
     val sentOn: String? = null,
     val title: String? = null,
     val artist: String? = null,
+    val export: String? = null,
 )
 
 /** What to call this picture: its title, or when it was sent. */
 internal val TvPicture.displayTitle: String
     get() = title ?: sentOn?.let { "Picture sent $it" } ?: "Picture on the TV"
+
+/** What a screen reader calls it. Without a title it is told by its [place] in [count], since many share a day. */
+internal fun TvPicture.spokenTitle(place: Int, count: Int): String =
+    title ?: listOfNotNull("Picture $place of $count", sentOn?.let { "sent $it" }).joinToString(", ")
 
 /** The pictures on the TV. */
 internal data class TvLibraryState(
@@ -32,6 +41,10 @@ internal data class TvLibraryState(
 
 /** The pictures listed, when there is a list. */
 internal val TvLibraryState.loaded: LibraryListing.Loaded? get() = listing as? LibraryListing.Loaded
+
+/** The exports that are on the TV, by path: this app sent them and the TV lists them. */
+internal val TvLibraryState.exportsOnTv: Set<String>
+    get() = loaded?.pictures.orEmpty().mapNotNull { it.export }.toSet()
 
 /** Reading My Photos from the TV. */
 internal sealed interface LibraryListing {
@@ -53,31 +66,15 @@ internal sealed interface LibraryListing {
 }
 
 private val IMAGE_DATE = Regex("""(\d{4}):(\d{2}):(\d{2}) \d{2}:\d{2}:\d{2}""")
-private val MONTHS = listOf(
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-)
 
 /**
- * "19 December" from the TV's `image_date` ("2026:12:19 12:00:00"), with the year when it is not the one in [now], in
- * the same shape. Null when the TV gave no date or one that cannot be read.
+ * The day in the TV's `image_date` ("2026:12:19 12:00:00"), written by [dayLabel]. Null when the TV gave no date or one
+ * that is none.
  */
-internal fun sentDay(imageDate: String?, now: String): String? {
+internal fun sentDay(imageDate: String?, dayLabel: (year: Int, month: Int, day: Int) -> String?): String? {
     val match = imageDate?.trim()?.let(IMAGE_DATE::matchEntire) ?: return null
-    val (year, month, day) = match.destructured
-    val name = MONTHS.getOrNull(month.toInt() - 1)
-    val dayOfMonth = "${day.toInt()} $name"
-    return if (name == null || now.startsWith(year)) dayOfMonth.takeIf { name != null } else "$dayOfMonth $year"
+    val (year, month, day) = match.groupValues.drop(1).map { it.toInt() }
+    return dayLabel(year, month, day)
 }
 
 /** Which pictures the slideshow goes through. [Other] is a folder this app does not offer (an Art Store one). */

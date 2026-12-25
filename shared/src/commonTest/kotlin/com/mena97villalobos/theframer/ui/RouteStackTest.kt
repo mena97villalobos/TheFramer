@@ -11,6 +11,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class RouteStackTest {
     // Real works: accents, quotes, dashes and a multiplication sign in their texts, and long image addresses.
@@ -70,6 +71,19 @@ class RouteStackTest {
         val back = restarted(stack)
         back.push(Route.Tv)
         assertEquals(back.open.size, back.open.map { it.id }.toSet().size)
+    }
+
+    @Test
+    fun everyScreenSaysItsNameWhenItOpens() {
+        val names = everyRoute.associateWith { it.spokenName(tvName = "Living room Frame") }
+        assertEquals("Home", names[Route.Home])
+        assertEquals("Living room Frame", names[Route.Tv])
+        assertEquals("Connect your TV", Route.Tv.spokenName(tvName = null))
+        assertEquals(artworks.first().title, names[Route.Detail(artworks.first())])
+        assertEquals(artworks.first().title, names[Route.Kept(export)])
+        assertEquals("Your photo", names[Route.Kept(export.copy(credit = null, source = null))])
+        assertEquals("Adjust", names[artworks.first().toEditor()])
+        names.forEach { (route, name) -> assertTrue(name.isNotBlank(), "$route") }
     }
 
     @Test

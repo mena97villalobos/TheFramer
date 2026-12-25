@@ -24,7 +24,7 @@ internal class TvLibraryController(
     private val access: TvSessionAccess,
     private val log: TvSendLog,
     private val scope: CoroutineScope,
-    private val imageDateNow: () -> String,
+    private val dayLabel: (year: Int, month: Int, day: Int) -> String?,
 ) {
     private val mutableState = MutableStateFlow(TvLibraryState())
     private var listing: Job? = null
@@ -89,15 +89,15 @@ internal class TvLibraryController(
         }
     }
 
-    /** Puts [ids] in the TV's Favourites, which "My picks" goes through, or takes them out; then checks the list. */
+    /** Puts [ids] in My picks, which are the TV's Favourites, or takes them out; then checks the list. */
     fun setInSlideshow(ids: Set<String>, inSlideshow: Boolean) = act { connection ->
         ids.forEach { connection.session.setFavourite(it, inSlideshow) }
         val now = connection.listPictures()
         val missed = now.count { it.contentId in ids && it.inSlideshow != inSlideshow }
         mutableState.update { it.withPictures(now).copy(selected = it.selected - ids) }
         when {
-            missed == 0 && inSlideshow -> TvNotice("Added to the slideshow", NoticeTone.Done)
-            missed == 0 -> TvNotice("Taken out of the slideshow", NoticeTone.Done)
+            missed == 0 && inSlideshow -> TvNotice("Added to My picks", NoticeTone.Done)
+            missed == 0 -> TvNotice("Taken out of My picks", NoticeTone.Done)
             missed == ids.size -> TvNotice("The TV did not change it. Try again.", NoticeTone.Failed)
             else -> TvNotice("The TV did not change $missed of the ${ids.size} pictures.", NoticeTone.Failed)
         }
@@ -128,7 +128,7 @@ internal class TvLibraryController(
     }
 
     private suspend fun TvConnection.listPictures(): List<TvPicture> =
-        myPhotos(session.contentList(), log.sentTo(tv.tvKey), imageDateNow())
+        myPhotos(session.contentList(), log.sentTo(tv.tvKey), dayLabel)
 }
 
 private fun MutableStateFlow<TvLibraryState>.updateLoaded(
@@ -164,10 +164,14 @@ private fun TvLibraryState.withPictures(pictures: List<TvPicture>): TvLibrarySta
 }
 
 /**
- * My Photos, newest first, each marked when it is also in Favourites, with the names of the ones this app [sent]. [now]
- * is today in the TV's own date format, for the dates that need no year.
+ * My Photos, newest first, each marked when it is also in Favourites, with the names of the ones this app [sent].
+ * [dayLabel] writes the day of the others.
  */
-internal fun myPhotos(items: List<TvArtItem>, sent: Map<String, SentPicture>, now: String): List<TvPicture> {
+internal fun myPhotos(
+    items: List<TvArtItem>,
+    sent: Map<String, SentPicture>,
+    dayLabel: (year: Int, month: Int, day: Int) -> String?,
+): List<TvPicture> {
     val favourites = items.filter { it.categoryId == ArtCategory.FAVOURITES }.map { it.contentId }.toSet()
     return items.filter { it.categoryId == ArtCategory.MY_PHOTOS }
         .distinctBy { it.contentId }
@@ -177,9 +181,10 @@ internal fun myPhotos(items: List<TvArtItem>, sent: Map<String, SentPicture>, no
             TvPicture(
                 contentId = it.contentId,
                 inSlideshow = it.contentId in favourites,
-                sentOn = sentDay(it.imageDate, now),
+                sentOn = sentDay(it.imageDate, dayLabel),
                 title = picture?.title,
                 artist = picture?.artist,
+                export = picture?.path,
             )
         }
 }

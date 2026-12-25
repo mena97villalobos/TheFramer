@@ -162,7 +162,8 @@ private fun KeptFacts(image: ExportedImage, modifier: Modifier = Modifier) {
             if (byline.isNotEmpty()) SectionBlurb(byline)
             SectionBlurb(credit.source, subdued = true)
         }
-        if (image.savedAtMillis > 0) SectionBlurb("Made ${formatDateTime(image.savedAtMillis)}", subdued = true)
+        // Not "made": next to a painting that reads as the painting's own date.
+        if (image.savedAtMillis > 0) SectionBlurb("Kept ${formatDateTime(image.savedAtMillis)}", subdued = true)
     }
 }
 
@@ -188,7 +189,7 @@ private fun KeptMenu(image: ExportedImage, services: AppServices, onDelete: () -
     var asking by remember { mutableStateOf(false) }
     val anchor = rememberMenuAnchor()
     val share = rememberShareImage()
-    GhostIconButton(DesignIcons.More, "More", { open = true }, Modifier.menuAnchor(anchor))
+    GhostIconButton(FramerIcons.More, "More", { open = true }, Modifier.menuAnchor(anchor))
     if (open) {
         Menu(anchor, onDismiss = { open = false }, paneTitle = "More") {
             MenuItem(

@@ -24,6 +24,7 @@ import com.mena97villalobos.designsystem.sheet.BottomSheet
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.theframer.core.appVersionName
 import com.mena97villalobos.theframer.kit.SheetHeader
+import com.mena97villalobos.theframer.tv.SENDING_EXPLAINED
 import com.mena97villalobos.theframer.tv.TvLink
 
 private val THEME_SEGMENTS = listOf(
@@ -83,8 +84,7 @@ private fun HowSendingWorks(onClose: () -> Unit) {
         Column {
             SheetHeader(HOW_SENDING_WORKS, onClose)
             SectionBlurb(
-                text = "Samsung does not publish how art mode works, so a TV update could stop sending from working. " +
-                    "It has worked on a 2026 Frame. Pictures go straight from this phone to the TV over your Wi-Fi.",
+                text = SENDING_EXPLAINED,
                 modifier = Modifier.padding(top = DesignSpace.s8),
             )
         }

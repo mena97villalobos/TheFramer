@@ -12,12 +12,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import coil3.compose.setSingletonImageLoaderFactory
 import com.mena97villalobos.designsystem.overlay.LocalOverlayHost
 import com.mena97villalobos.designsystem.overlay.OverlayHost
@@ -42,6 +45,7 @@ import com.mena97villalobos.theframer.send.OneTapExports
 import com.mena97villalobos.theframer.send.SendRequest
 import com.mena97villalobos.theframer.send.SendSheet
 import com.mena97villalobos.theframer.send.UncroppedPreview
+import com.mena97villalobos.theframer.send.tvName
 import com.mena97villalobos.theframer.tv.TvScreen
 
 @Composable
@@ -67,7 +71,8 @@ fun App() {
                 },
                 onRefuse = { services.toasts.show(it) },
             )
-            RouteHost(stack) { route, navigator ->
+            val tv by services.tv.status.collectAsState()
+            RouteHost(stack, nameOf = { it.spokenName(tv.tvName) }) { route, navigator ->
                 RouteContent(route, services, navigator, themeMode = mode, onThemeMode = setMode)
             }
         }
@@ -98,9 +103,13 @@ private fun AppFrame(services: AppServices, onFindTv: () -> Unit, content: @Comp
 /** Where a screen can go: forward to a route, or back. */
 internal class Navigator(val push: (Route) -> Unit, val pop: () -> Unit)
 
-/** Draws the top of [stack]; system back pops it. */
+/** Draws the top of [stack]; system back pops it. [nameOf] is what a screen reader says when a screen opens. */
 @Composable
-private fun RouteHost(stack: RouteStack, content: @Composable (Route, Navigator) -> Unit) {
+private fun RouteHost(
+    stack: RouteStack,
+    nameOf: (Route) -> String,
+    content: @Composable (Route, Navigator) -> Unit,
+) {
     // Each screen's saveable state (the editor's crop, for one) outlives a trip to the next screen and back, and is
     // dropped when the screen is popped.
     val saveable = rememberSaveableStateHolder()
@@ -114,7 +123,10 @@ private fun RouteHost(stack: RouteStack, content: @Composable (Route, Navigator)
         transitionSpec = { overOneAnother(opening = targetState.id > initialState.id, depth = targetState.id) },
         label = "screen",
     ) { open ->
-        saveable.SaveableStateProvider(key = open.id) { content(open.route, navigator) }
+        // One screen fading over another is nothing a screen reader notices by itself.
+        Box(Modifier.fillMaxSize().semantics { paneTitle = nameOf(open.route) }) {
+            saveable.SaveableStateProvider(key = open.id) { content(open.route, navigator) }
+        }
     }
 }
 
@@ -177,7 +189,13 @@ private fun RouteContent(
 
         is Route.Kept -> KeptScreen(image = route.image, services = services, navigator = navigator)
 
-        Route.Tv -> TvScreen(services.tvController, toasts = services.toasts, onBack = navigator.pop)
+        Route.Tv -> TvScreen(
+            controller = services.tvController,
+            toasts = services.toasts,
+            onBack = navigator.pop,
+            onPickPhoto = { navigator.push(Route.Fit(it)) },
+            onOpenGallery = { navigator.push(Route.Gallery()) },
+        )
 
         Route.Settings -> SettingsScreen(
             tv = services.tv,
