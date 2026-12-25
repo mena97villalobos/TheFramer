@@ -12,12 +12,20 @@ import kotlin.math.max
  * which Android cannot show) of at least 1920 px on its long side, so nothing is upscaled far on a 4K panel.
  *
  * NASA's images are generally not subject to US copyright, but the API has no rights field. Items whose text claims
- * a copyright (a "©" or the word) are dropped.
+ * a copyright are dropped, and so are those that name a Creative Commons licence: volunteers finish some of the
+ * pictures, of Jupiter above all, and many of them allow no use like this one.
  */
 class NasaClient(private val http: HttpClient) : PagedCollection(ArtSource.Nasa) {
-    override suspend fun load(query: String, batch: Int): ArtPage {
+    /** The featured set comes with the app, and more nebulae follow it. */
+    override suspend fun load(query: String, batch: Int): ArtPage = when {
+        query.isNotEmpty() -> search(query, batch)
+        batch == 0 -> ArtPage(nasaCuratedPictures, hasMore = true)
+        else -> search(FEATURED_SEARCH, batch - 1)
+    }
+
+    private suspend fun search(words: String, batch: Int): ArtPage {
         val answer = http.getJson<NasaSearchDto>("$API/search") {
-            parameter("q", query.ifEmpty { FEATURED_SEARCH })
+            parameter("q", words)
             parameter("media_type", "image")
             parameter("page_size", BATCH)
             parameter("page", batch + 1)
@@ -47,8 +55,8 @@ private const val MIN_LONG_SIDE = 1920
 private const val MIN_PREVIEW_WIDTH = 300
 
 private val DECODABLE = Regex("""\.(jpe?g|png)$""", RegexOption.IGNORE_CASE)
-private val COPYRIGHT = Regex("""©|\bcopyright\b""", RegexOption.IGNORE_CASE)
-private const val DETAILS_URL = "https://images.nasa.gov/details"
+private val OWN_TERMS = Regex("""©|\bcopyright\b|\bCC[ -](?:BY|NC|ND|SA)\b""", RegexOption.IGNORE_CASE)
+internal const val NASA_DETAILS = "https://images.nasa.gov/details"
 private const val YEAR_LENGTH = 4
 
 /** The artwork the item describes, or null when it may not be used or is too small. */
@@ -63,7 +71,7 @@ internal fun NasaItemDto.toPictureOrNull(): NasaPicture? {
 
 private fun NasaDataDto.isUsable(): Boolean =
     mediaType == "image" && nasaId.isNotBlank() &&
-        listOfNotNull(title, description, secondaryCreator, photographer).none { COPYRIGHT.containsMatchIn(it) }
+        listOfNotNull(title, description, secondaryCreator, photographer).none { OWN_TERMS.containsMatchIn(it) }
 
 private val NasaLinkDto.longSide: Int get() = max(width ?: 0, height ?: 0)
 
@@ -103,7 +111,7 @@ private fun picture(data: NasaDataDto, original: NasaLinkDto, copies: List<NasaL
         dimensions = "",
         imageUrl = original.href.https(),
         thumbnailUrl = atLeast(THUMBNAIL_WIDTH).href.https(),
-        objectUrl = "$DETAILS_URL/${data.nasaId}",
+        objectUrl = "$NASA_DETAILS/${data.nasaId}",
         previewUrl = atLeast(PREVIEW_WIDTH).href.https(),
         width = width,
         height = height,
