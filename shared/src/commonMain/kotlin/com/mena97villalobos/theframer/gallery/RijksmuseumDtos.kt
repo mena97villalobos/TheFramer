@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 private const val PREF_LABEL = "http://www.w3.org/2004/02/skos/core#prefLabel"
+private const val TECHNIQUE = "http://www.europeanafashion.eu/edmfp/technique"
 private const val ENGLISH = "en"
 private const val IIIF_FULL_IMAGE_SUFFIX = "/full/max/0/default.jpg"
 private const val OBJECT_PAGE_URL = "https://www.rijksmuseum.nl/en/collection/"
@@ -54,6 +55,7 @@ internal data class RijksObjectDto(
     val created: JsonElement? = null,
     val creator: JsonElement? = null,
     val medium: JsonElement? = null,
+    @SerialName(TECHNIQUE) val technique: JsonElement? = null,
     val extent: JsonElement? = null,
     val identifier: JsonElement? = null,
 )
@@ -67,6 +69,9 @@ internal fun RijksRecordDto.toArtworkOrNull(id: String, source: ArtSource): Artw
     if (image.isBlank() || !edmRights.uri().isPublicDomainRights()) return null
     val iiifBase = image.removeSuffix(IIIF_FULL_IMAGE_SUFFIX).takeIf { image.endsWith(IIIF_FULL_IMAGE_SUFFIX) }
     val objectNumber = cho.identifier.texts().firstOrNull()?.value.orEmpty()
+    // A painting's technique is "painting", and a print's material is "paper": the other one says more.
+    val materials = cho.medium.labels()
+    val techniques = cho.technique.labels()
     val sized: (String) -> String = { size -> iiifBase?.let { "$it/full/$size/0/default.jpg" } ?: image }
     return Artwork(
         source = source,
@@ -74,7 +79,7 @@ internal fun RijksRecordDto.toArtworkOrNull(id: String, source: ArtSource): Artw
         title = cho.title.preferredText().ifBlank { "Untitled" },
         artist = cho.creator.labels().ifBlank { "Unknown artist" },
         date = cho.created.preferredText(),
-        medium = cho.medium.labels(),
+        medium = if (source.kind == GalleryKind.Paintings) materials else techniques.ifBlank { materials },
         dimensions = cho.extent.preferredText(),
         imageUrl = sized(IMAGE_SIZE),
         thumbnailUrl = sized(THUMBNAIL_SIZE),

@@ -26,15 +26,22 @@ private fun firstCollections(): List<ArtCollection> = listOfNotNull(
     NgaCollection(),
     ClevelandClient(galleryHttp, ClevelandScope.Drawings),
     ChicagoClient(galleryHttp, ChicagoScope.Drawings),
+    RijksmuseumClient(galleryHttp, RijksmuseumScope.Prints),
     MetClient(galleryHttp, MetScope.Photographs),
     ChicagoClient(galleryHttp, ChicagoScope.Photographs),
+    ClevelandClient(galleryHttp, ClevelandScope.Photographs),
     NasaClient(galleryHttp),
     WellcomeClient(galleryHttp),
     // SmkClient is left out while api.smk.dk accepts no connections (2026-12-25). Add it back here when it answers.
     smithsonianApiKey.takeIf { it.isNotBlank() }?.let { SmithsonianClient(galleryHttp, it) },
 )
 
-private fun moreCollections(): List<ArtCollection> = emptyList()
+private fun moreCollections(): List<ArtCollection> = listOf(
+    BundledCollection(ArtSource.NgaDrawings, bundledWorks(NGA_DRAWINGS_LIST, ::ngaDrawing)),
+    BundledCollection(ArtSource.Fng, bundledWorks(FINNISH_PAINTINGS_LIST, ::finnishPainting)),
+    BundledCollection(ArtSource.LocPhotographs, bundledWorks(CONGRESS_PHOTOGRAPHS_LIST, ::congressPhotograph)),
+    BundledCollection(ArtSource.LocMaps, bundledWorks(CONGRESS_MAPS_LIST, ::congressMap)),
+)
 
 /** The sources the gallery offers, in picker order. */
 internal fun availableSources(): List<ArtSource> = ArtSource.entries.filter { it in collections }
