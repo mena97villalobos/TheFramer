@@ -11,7 +11,12 @@ import io.ktor.websocket.Frame
 import io.ktor.websocket.close
 import io.ktor.websocket.readText
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.channels.ClosedReceiveChannelException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.random.Random
 import kotlin.uuid.ExperimentalUuidApi
@@ -27,6 +32,13 @@ internal data class FrameTvTimeouts(
     val preSocketDelayMillis: Long = 1_000,
     val selectMillis: Long = 4_000,
     val listMillis: Long = 10_000,
+    /** How long the TV may be silent before it is asked whether it is still there, and how long that may take. */
+    val idleMillis: Long = 30_000,
+    val probeMillis: Long = 3_000,
+    /** How long a look at whether the TV is on may take. */
+    val presenceMillis: Long = 3_000,
+    /** After a broken transfer, how long to wait for the TV to say why. */
+    val refusalMillis: Long = 1_000,
 )
 
 @OptIn(ExperimentalUuidApi::class)
@@ -41,15 +53,15 @@ private const val CONNECTION_ID_BOUND = 1L shl 32
 internal class FrameTvClient(
     private val http: HttpClient,
     private val d2d: D2dSender,
-    private val timeouts: FrameTvTimeouts = FrameTvTimeouts(),
+    val timeouts: FrameTvTimeouts = FrameTvTimeouts(),
     private val newId: () -> String = ::randomUuid,
     private val newConnectionId: () -> Long = { Random.nextLong(0, CONNECTION_ID_BOUND) },
     private val receiver: D2dReceiver = NoD2dReceiver,
 ) {
-    /** GET `/api/v2/` on the TV. */
-    suspend fun deviceInfo(endpoint: TvEndpoint): TvDeviceInfo {
+    /** GET `/api/v2/` on the TV: no pairing, and nothing shows on its screen. */
+    suspend fun deviceInfo(endpoint: TvEndpoint, timeoutMillis: Long = timeouts.openMillis): TvDeviceInfo {
         val body = guardNetwork("the TV at ${endpoint.host}") {
-            withTimeoutOrNull(timeouts.openMillis) {
+            withTimeoutOrNull(timeoutMillis) {
                 // One-off request: a kept-alive connection would sit in the pool until the TV closes it, and the
                 // next request (retries are off for the TV) would fail on it with "unexpected end of stream".
                 http.get(endpoint.deviceInfoUrl()) { header(HttpHeaders.Connection, "close") }.bodyAsText()
@@ -62,19 +74,26 @@ internal class FrameTvClient(
      * Pairs on `samsung.remote.control`. With no [storedToken] the TV shows an Allow prompt for about 30 s. Returns
      * the token the TV issued, or [storedToken] when the TV sent none back.
      */
-    suspend fun pair(endpoint: TvEndpoint, storedToken: String?): String? {
+    suspend fun pair(
+        endpoint: TvEndpoint,
+        storedToken: String?,
+        timeoutMillis: Long = timeouts.pairingMillis,
+    ): String? {
         val url = endpoint.channelUrl(FrameChannel.REMOTE, encodeClientName(), storedToken)
         val session = openSession(url, endpoint.host)
         val outcome = try {
-            withTimeoutOrNull(timeouts.pairingMillis) {
+            withTimeoutOrNull(timeoutMillis) {
                 session.firstFrame { it is TvFrame.Connected || it.isRejection() }
             }
         } finally {
             session.closeQuietly()
         }
         return when (outcome) {
-            is TvFrame.Connected -> outcome.token ?: storedToken
+            // The token that was just accepted is worth more than one that may belong to another device.
+            is TvFrame.Connected -> outcome.token ?: storedToken ?: outcome.strayToken
+
             TvFrame.Unauthorized -> throw FrameTvException.PairingDenied()
+
             else -> throw FrameTvException.PairingTimedOut()
         }
     }
@@ -108,18 +127,31 @@ internal class FrameTvClient(
         http.close()
     }
 
+    /**
+     * Opens a channel. Ktor does that in the client's own scope, where cancelling the caller does not reach it, so a
+     * channel that opens after the caller gave up is closed here.
+     */
     private suspend fun openSession(url: String, host: String): DefaultClientWebSocketSession =
-        guardNetwork("the TV at $host") { http.webSocketSession(url) }
+        guardNetwork("the TV at $host") {
+            // A Result, because a failed child would cancel the client itself.
+            val opening = http.async { runCatching { http.webSocketSession(url) } }
+            try {
+                opening.await().getOrThrow()
+            } catch (e: CancellationException) {
+                http.launch { opening.await().getOrNull()?.closeQuietly() }
+                throw e
+            }
+        }
 }
 
 /** Runs [block] and turns any I/O failure into [FrameTvException.Unreachable], whose message hides URLs and tokens. */
 internal suspend fun <T> guardNetwork(what: String, block: suspend () -> T): T = try {
     block()
-} catch (e: CancellationException) {
-    throw e
 } catch (e: FrameTvException) {
     throw e
 } catch (e: Exception) {
+    // Ktor reports some broken connections as a cancellation. Unless the caller was cancelled, that is a failure.
+    currentCoroutineContext().ensureActive()
     throw FrameTvException.Unreachable(what).apply { addSuppressed(e) }
 }
 
@@ -132,23 +164,26 @@ internal suspend fun DefaultClientWebSocketSession.firstFrame(predicate: (TvFram
     return frame
 }
 
-/** Reads the next text frame and decodes it; a closed channel is a dropped connection. */
+/**
+ * Reads the next text frame and decodes it. However the channel ends, that is a dropped connection: when the network
+ * fails, Ktor throws the I/O error itself here.
+ */
 internal suspend fun DefaultClientWebSocketSession.nextFrame(): TvFrame {
     while (true) {
         val frame = try {
             incoming.receive()
-        } catch (e: ClosedReceiveChannelException) {
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
             throw FrameTvException.ConnectionLost().apply { addSuppressed(e) }
         }
         if (frame is Frame.Text) parseTvFrame(frame.readText())?.let { return it }
     }
 }
 
-internal suspend fun DefaultClientWebSocketSession.closeQuietly() {
+/** Closes the channel, also when the caller was cancelled: an open one keeps its socket and its entry on the TV. */
+internal suspend fun DefaultClientWebSocketSession.closeQuietly() = withContext(NonCancellable) {
     try {
         close()
-    } catch (e: CancellationException) {
-        throw e
     } catch (_: Exception) {
         // Already closed by the TV; nothing left to release.
     }

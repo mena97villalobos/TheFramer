@@ -66,6 +66,22 @@ class FrameProtocolTest {
     }
 
     @Test
+    fun ourEntryIsAlsoKnownByTheIdOfTheConnection() {
+        val text = """{"data":{"clients":[
+            {"attributes":{"name":"other","token":"999"},"id":"o","isHost":false},
+            {"attributes":{"token":"10722746"},"id":"x","isHost":false}
+            ],"id":"x"},"event":"ms.channel.connect"}"""
+        assertEquals(TvFrame.Connected("10722746"), parseTvFrame(text))
+    }
+
+    @Test
+    fun anotherDevicesTokenIsNotOurs() {
+        val text = """{"data":{"clients":[{"attributes":{"name":"other","token":"999"},"id":"o","isHost":false}],
+            "id":"x"},"event":"ms.channel.connect"}"""
+        assertEquals(TvFrame.Connected(token = null, strayToken = "999"), parseTvFrame(text))
+    }
+
+    @Test
     fun connectWithoutAnyTokenGivesNull() {
         assertEquals(TvFrame.Connected(null), parseTvFrame("""{"event":"ms.channel.connect","data":{"id":"x"}}"""))
     }

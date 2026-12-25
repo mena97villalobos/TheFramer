@@ -1,7 +1,7 @@
 package com.mena97villalobos.theframer.tv
 
 import com.mena97villalobos.theframer.tv.protocol.ArtCategory
-import com.mena97villalobos.theframer.tv.protocol.ArtSession
+import com.mena97villalobos.theframer.tv.protocol.FrameTvException
 import com.mena97villalobos.theframer.tv.protocol.SelectOutcome
 import com.mena97villalobos.theframer.tv.protocol.TvArtItem
 import com.mena97villalobos.theframer.tv.protocol.contentList
@@ -19,150 +19,179 @@ import kotlinx.coroutines.launch
 /** How many thumbnails one transfer asks for, so the grid fills in steps and no socket runs for long. */
 private const val THUMBNAILS_PER_TRANSFER = 12
 
-private const val NOT_CONNECTED = "Connect to the TV first."
-
 /** My Photos on the connected TV: listing with thumbnails, showing one, the slideshow mark, and delete. */
-internal class TvLibraryController(private val access: TvSessionAccess, private val scope: CoroutineScope) {
+internal class TvLibraryController(
+    private val access: TvSessionAccess,
+    private val log: TvSendLog,
+    private val scope: CoroutineScope,
+    private val imageDateNow: () -> String,
+) {
     private val mutableState = MutableStateFlow(TvLibraryState())
     private var listing: Job? = null
+    private var acting: Job? = null
 
-    /** The section state. */
+    /** The pictures and what is being done with them. */
     val state: StateFlow<TvLibraryState> = mutableState.asStateFlow()
 
-    /** Reads My Photos again, then its thumbnails. */
+    /** Reads My Photos again, then its thumbnails. A list already on screen stays there meanwhile. */
     fun refresh() {
         listing?.cancel()
         listing = scope.launch {
-            // A list already on screen stays there while the new one loads, with the thumbnails it has.
-            val shown = mutableState.value.listing as? LibraryListing.Loaded
-            if (shown == null) mutableState.update { it.copy(listing = LibraryListing.Loading) }
-            val pictures = access.withSession { session, _ -> myPhotos(session.contentList()) }
-            if (pictures == null) {
-                mutableState.update { it.copy(listing = LibraryListing.Idle) }
-                return@launch
-            }
-            val loaded = pictures.fold(
-                onSuccess = { list ->
-                    val ids = list.map { it.contentId }.toSet()
-                    val kept = shown?.thumbnails.orEmpty().filterKeys { it in ids }
-                    LibraryListing.Loaded(list, kept, thumbnailsDone = kept.keys == ids)
-                },
-                onFailure = { LibraryListing.Failed(it.userMessage()) },
-            )
-            mutableState.update { state ->
-                val ids = (loaded as? LibraryListing.Loaded)?.pictures?.map { it.contentId }.orEmpty().toSet()
-                state.copy(listing = loaded, selected = state.selected intersect ids)
-            }
-            if (loaded is LibraryListing.Loaded) {
-                loadThumbnails(loaded.pictures.map { it.contentId }.filter { it !in loaded.thumbnails })
+            if (mutableState.value.loaded == null) mutableState.update { it.copy(listing = LibraryListing.Loading) }
+            mutableState.update { it.copy(notice = null) }
+            val pictures = access.withSession { it.listPictures() }
+            mutableState.update { it.withList(pictures) }
+            mutableState.value.loaded?.let { now ->
+                loadThumbnails(now.pictures.map { it.contentId }.filter { it !in now.thumbnails })
             }
         }
     }
 
     private suspend fun loadThumbnails(ids: List<String>) {
-        for (chunk in ids.chunked(THUMBNAILS_PER_TRANSFER)) {
-            // A missing thumbnail shows a placeholder; a failed transfer is not worth a message over the grid.
-            val arrived = access.withSession { session, _ -> session.thumbnails(chunk) }?.getOrNull().orEmpty()
-            mutableState.update { state ->
-                val loaded = state.listing as? LibraryListing.Loaded ?: return@update state
-                state.copy(listing = loaded.copy(thumbnails = loaded.thumbnails + arrived))
-            }
+        // A missing thumbnail shows a placeholder. After a failed transfer the next one would only fail too, and
+        // whatever the user asks for meanwhile would wait behind it.
+        val chunks = ids.chunked(THUMBNAILS_PER_TRANSFER).iterator()
+        var going = true
+        while (going && chunks.hasNext()) {
+            val chunk = chunks.next()
+            val arrived = access.withSession { it.session.thumbnails(chunk) }?.getOrNull()
+            going = arrived != null
+            mutableState.updateLoaded { it.copy(thumbnails = it.thumbnails + arrived.orEmpty()) }
         }
-        mutableState.update { state ->
-            val loaded = state.listing as? LibraryListing.Loaded ?: return@update state
-            state.copy(listing = loaded.copy(thumbnailsDone = true))
-        }
+        mutableState.updateLoaded { it.copy(thumbnailsDone = true) }
     }
 
-    /** Forgets everything; the TV went away. */
+    /** Forgets everything; the TV was forgotten, or another one took its place. */
     fun reset() {
         listing?.cancel()
+        acting?.cancel()
         mutableState.value = TvLibraryState()
     }
 
     /** Adds [contentId] to the selection, or takes it out. */
-    fun toggleSelected(contentId: String) {
-        mutableState.update { state ->
-            val selected = if (contentId in state.selected) state.selected - contentId else state.selected + contentId
-            state.copy(selected = selected, notice = null)
-        }
+    fun toggleSelected(contentId: String) = mutableState.update { state ->
+        val selected = if (contentId in state.selected) state.selected - contentId else state.selected + contentId
+        state.copy(selected = selected, notice = null)
     }
 
     /** Empties the selection. */
-    fun clearSelection() {
-        mutableState.update { it.copy(selected = emptySet()) }
-    }
+    fun clearSelection() = mutableState.update { it.copy(selected = emptySet()) }
+
+    /** Takes the result line away once it was read. */
+    fun clearNotice() = mutableState.update { it.copy(notice = null) }
 
     /** Shows [contentId] on the TV now. */
-    fun show(contentId: String) = act { session, _ ->
-        when (session.select(contentId)) {
-            SelectOutcome.Confirmed -> TvNotice("The TV is showing it.", NoticeTone.Done)
-            else -> TvNotice("Sent to the TV. It did not confirm, so check the screen.", NoticeTone.Unsure)
+    fun show(contentId: String) = act { connection ->
+        when (connection.session.show(contentId)) {
+            SelectOutcome.Confirmed -> TvNotice("The TV is showing it", NoticeTone.Done)
+            else -> TvNotice("Sent. The TV did not confirm it, so check the screen.", NoticeTone.Unsure)
         }
     }
 
-    /** Puts [contentId] in the TV's Favourites (the "picked" slideshow), or takes it out, then checks the list. */
-    fun setInSlideshow(contentId: String, inSlideshow: Boolean) = act { session, _ ->
-        session.setFavourite(contentId, inSlideshow)
-        val now = myPhotos(session.contentList())
-        updatePictures(now)
-        val applied = now.firstOrNull { it.contentId == contentId }?.inSlideshow == inSlideshow
+    /** Puts [ids] in the TV's Favourites, which "My picks" goes through, or takes them out; then checks the list. */
+    fun setInSlideshow(ids: Set<String>, inSlideshow: Boolean) = act { connection ->
+        ids.forEach { connection.session.setFavourite(it, inSlideshow) }
+        val now = connection.listPictures()
+        val missed = now.count { it.contentId in ids && it.inSlideshow != inSlideshow }
+        mutableState.update { it.withPictures(now).copy(selected = it.selected - ids) }
         when {
-            !applied -> TvNotice("The TV did not change it. Try again.", NoticeTone.Failed)
-            inSlideshow -> TvNotice("Added to your picked slideshow.", NoticeTone.Done)
-            else -> TvNotice("Taken out of your picked slideshow.", NoticeTone.Done)
+            missed == 0 && inSlideshow -> TvNotice("Added to the slideshow", NoticeTone.Done)
+            missed == 0 -> TvNotice("Taken out of the slideshow", NoticeTone.Done)
+            missed == ids.size -> TvNotice("The TV did not change it. Try again.", NoticeTone.Failed)
+            else -> TvNotice("The TV did not change $missed of the ${ids.size} pictures.", NoticeTone.Failed)
         }
     }
 
     /** Deletes [ids] from the TV, then lists again to see which went. */
-    fun delete(ids: List<String>) {
-        if (ids.isEmpty()) return
-        act { session, _ ->
-            session.delete(ids)
-            val now = myPhotos(session.contentList())
-            updatePictures(now)
-            val kept = ids.count { id -> now.any { it.contentId == id } }
-            mutableState.update { it.copy(selected = it.selected - ids.toSet()) }
-            if (kept == 0) {
-                TvNotice(deletedText(ids.size), NoticeTone.Done)
-            } else {
-                TvNotice("The TV kept $kept of the ${ids.size} pictures. Try again.", NoticeTone.Failed)
-            }
-        }
+    fun delete(ids: Set<String>) = act { connection ->
+        val before = mutableState.value.loaded?.pictures.orEmpty().map { it.contentId }.toSet()
+        connection.session.delete(ids.toList())
+        val now = connection.listPictures()
+        val left = now.map { it.contentId }.toSet()
+        log.remove(connection.tv.tvKey, ids - left)
+        mutableState.update { it.withPictures(now).copy(selected = it.selected - ids) }
+        deleteNotice(ids, before, left)
     }
 
-    private fun updatePictures(pictures: List<TvPicture>) {
-        mutableState.update { state ->
-            val loaded = state.listing as? LibraryListing.Loaded ?: return@update state
-            val ids = pictures.map { it.contentId }.toSet()
-            state.copy(
-                listing = loaded.copy(pictures = pictures, thumbnails = loaded.thumbnails.filterKeys { it in ids }),
-            )
-        }
-    }
-
-    private fun act(block: suspend (ArtSession, String?) -> TvNotice) {
+    private fun act(work: suspend (TvConnection) -> TvNotice) {
         if (mutableState.value.busy) return
         mutableState.update { it.copy(busy = true, notice = null) }
-        scope.launch {
-            val result = access.withSession(block)
-            val notice = when {
-                result == null -> TvNotice(NOT_CONNECTED, NoticeTone.Failed)
-                result.isSuccess -> result.getOrThrow()
-                else -> TvNotice(result.exceptionOrNull()?.userMessage().orEmpty(), NoticeTone.Failed)
-            }
-            mutableState.update { it.copy(busy = false, notice = notice) }
+        acting = scope.launch {
+            val result = access.withSession(work = work)
+            val error = result?.exceptionOrNull()
+            // A dropped connection has its own banner; a second one here would outlive it.
+            val dropped = result == null || error is FrameTvException.ConnectionLost
+            val notice = result?.getOrNull() ?: error?.let { TvNotice(it.userMessage(), NoticeTone.Failed) }
+            mutableState.update { it.copy(busy = false, notice = notice.takeUnless { dropped }) }
         }
     }
+
+    private suspend fun TvConnection.listPictures(): List<TvPicture> =
+        myPhotos(session.contentList(), log.sentTo(tv.tvKey), imageDateNow())
 }
 
-/** My Photos, newest first, each marked when it is also in Favourites. */
-internal fun myPhotos(items: List<TvArtItem>): List<TvPicture> {
+private fun MutableStateFlow<TvLibraryState>.updateLoaded(
+    change: (LibraryListing.Loaded) -> LibraryListing.Loaded,
+) = update { state -> state.loaded?.let { state.copy(listing = change(it)) } ?: state }
+
+/** This state after the TV answered with [pictures]: null when it was not connected. */
+private fun TvLibraryState.withList(pictures: Result<List<TvPicture>>?): TvLibraryState = when {
+    pictures == null -> if (loaded == null) copy(listing = LibraryListing.Idle) else this
+
+    pictures.isSuccess -> withPictures(pictures.getOrThrow())
+
+    // A list that is on screen is worth more than the message that a new one did not come.
+    loaded != null -> copy(notice = TvNotice(pictures.message(), NoticeTone.Failed))
+
+    else -> copy(listing = LibraryListing.Failed(pictures.message()))
+}
+
+private fun Result<*>.message(): String = exceptionOrNull()?.userMessage().orEmpty()
+
+/** This state with [pictures] listed, keeping the thumbnails and the selection of those still there. */
+private fun TvLibraryState.withPictures(pictures: List<TvPicture>): TvLibraryState {
+    val ids = pictures.map { it.contentId }.toSet()
+    val kept = loaded?.thumbnails.orEmpty().filterKeys { it in ids }
+    return copy(
+        listing = LibraryListing.Loaded(pictures, kept, thumbnailsDone = kept.keys == ids),
+        selected = selected intersect ids,
+    )
+}
+
+/**
+ * My Photos, newest first, each marked when it is also in Favourites, with the names of the ones this app [sent]. [now]
+ * is today in the TV's own date format, for the dates that need no year.
+ */
+internal fun myPhotos(items: List<TvArtItem>, sent: Map<String, SentPicture>, now: String): List<TvPicture> {
     val favourites = items.filter { it.categoryId == ArtCategory.FAVOURITES }.map { it.contentId }.toSet()
     return items.filter { it.categoryId == ArtCategory.MY_PHOTOS }
         .distinctBy { it.contentId }
         .sortedWith(compareByDescending<TvArtItem> { it.imageDate.orEmpty() }.thenByDescending { it.contentId })
-        .map { TvPicture(it.contentId, inSlideshow = it.contentId in favourites, imageDate = it.imageDate) }
+        .map {
+            val picture = sent[it.contentId]
+            TvPicture(
+                contentId = it.contentId,
+                inSlideshow = it.contentId in favourites,
+                sentOn = sentDay(it.imageDate, now),
+                title = picture?.title,
+                artist = picture?.artist,
+            )
+        }
 }
 
-private fun deletedText(count: Int): String = if (count == 1) "Deleted 1 picture." else "Deleted $count pictures."
+/** What to say after deleting [ids]: [before] was on the TV then and [left] is now. */
+private fun deleteNotice(ids: Set<String>, before: Set<String>, left: Set<String>): TvNotice {
+    val kept = ids.count { it in left }
+    return when {
+        kept > 0 -> TvNotice("The TV kept $kept of the ${pictureCount(ids.size)}. Try again.", NoticeTone.Failed)
+
+        // Nothing at all is what a TV says when it cannot read its own list, too.
+        left.isEmpty() && (before - ids).isNotEmpty() ->
+            TvNotice("The TV lists no pictures at all now. Check on the TV what is left.", NoticeTone.Unsure)
+
+        else -> TvNotice("Deleted ${pictureCount(ids.size)}", NoticeTone.Done)
+    }
+}
+
+/** "1 picture", "3 pictures". */
+internal fun pictureCount(count: Int): String = if (count == 1) "1 picture" else "$count pictures"

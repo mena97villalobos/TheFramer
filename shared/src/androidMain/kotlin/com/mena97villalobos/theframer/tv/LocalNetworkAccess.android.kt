@@ -18,7 +18,8 @@ private class PendingRequest {
     var onDenied: (() -> Unit)? = null
 }
 
-private fun Context.hasLocalNetworkAccess(): Boolean =
+/** Whether Android lets the app reach the local network right now. */
+internal fun Context.hasLocalNetworkAccess(): Boolean =
     Build.VERSION.SDK_INT < LOCAL_NETWORK_PROTECTION_SDK ||
         checkSelfPermission(ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
 

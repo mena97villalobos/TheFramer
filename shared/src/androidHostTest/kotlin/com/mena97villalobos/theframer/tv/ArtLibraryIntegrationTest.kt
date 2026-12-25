@@ -196,6 +196,32 @@ class ArtLibraryIntegrationTest {
     }
 
     @Test
+    fun anUploadConfirmedAfterTheWaitIsFoundAndNotTakenForTheNextOne() {
+        // Neither upload is confirmed in time, and each confirmation comes while the app is busy with something else.
+        tv.behaviour = tv.behaviour.copy(sendImageReply = false, imageAddedDelayMillis = 500)
+        val hurried = timeouts.copy(imageAddedMillis = 200)
+        val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 7, 0xFF.toByte(), 0xD9.toByte())
+        val ids = runBlocking {
+            val client = FrameTvClient(createTvHttpClient(), createD2dSender(), hurried)
+            val art = client.openArt(endpoint, client.pair(endpoint, null))
+            List(2) { art.upload(jpeg, "2026:12:20 12:00:0$it") {} }.also { art.close() }
+        }
+        assertEquals(listOf("MY_F0049", "MY_F0050"), ids)
+        assertEquals(2, tv.uploads.size)
+    }
+
+    @Test
+    fun aPictureAnnouncedBeforeTheUploadIsNotTakenForIt() {
+        tv.behaviour = tv.behaviour.copy(sendImageReply = false, imageAddedDelayMillis = 300)
+        val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 7, 0xFF.toByte(), 0xD9.toByte())
+        val id = withSession { art ->
+            tv.announce("MY_F0777")
+            art.upload(jpeg, "2026:12:20 12:00:00") {}
+        }
+        assertEquals("MY_F0049", id)
+    }
+
+    @Test
     fun intervalsAreEmptyBeforeArtApi6() {
         assertEquals(emptyList(), withSession { it.slideshowIntervals("5.0.0.0") })
         val names = tv.artRequests.mapNotNull { it["request"]?.jsonPrimitive?.content }

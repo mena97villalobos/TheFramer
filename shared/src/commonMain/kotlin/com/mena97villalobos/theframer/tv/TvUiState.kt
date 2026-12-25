@@ -2,20 +2,27 @@ package com.mena97villalobos.theframer.tv
 
 import com.mena97villalobos.theframer.tv.protocol.TvDeviceInfo
 
-/** Everything the TV screen shows. */
+/** The TV and the connection to it. */
 internal data class TvUiState(
     val developerOptionsAvailable: Boolean = false,
     val plainConnection: Boolean = false,
-    val hostInput: String = "",
-    val discovery: DiscoveryState = DiscoveryState.Idle,
     val connection: ConnectionState = ConnectionState.Disconnected,
-    val send: SendState = SendState.Idle,
+    /** The TV used last; null when none ever was, or it was forgotten. */
+    val last: RememberedTv? = null,
+    /** What the last look at it found, while it is not connected. */
+    val presence: TvPresence = TvPresence.Unknown,
 )
 
-/** A TV found by SSDP, with its REST info when it answered. */
+/** What the app calls a TV that never said its name. */
+internal const val UNNAMED_TV = "Your TV"
+
+/** The name to show for this TV. */
+internal val RememberedTv.displayName: String get() = name?.takeIf { it.isNotBlank() } ?: UNNAMED_TV
+
+/** A TV found on the network, with its REST info when it answered. */
 internal data class DiscoveredTv(val host: String, val info: TvDeviceInfo?)
 
-/** SSDP search progress. */
+/** Search progress. */
 internal sealed interface DiscoveryState {
     /** Not searched yet. */
     data object Idle : DiscoveryState
@@ -35,44 +42,47 @@ internal sealed interface ConnectionState {
     /** No TV connected. */
     data object Disconnected : ConnectionState
 
-    /** Reading the TV's device info over REST. */
-    data class Reaching(val host: String) : ConnectionState
-
-    /** Pairing on the remote channel; [needsAllow] when no token is stored and the TV will show its prompt. */
-    data class Pairing(val host: String, val needsAllow: Boolean) : ConnectionState
+    /** Reaching the TV at [host], pairing and opening art mode; [needsAllow] while it waits for Allow on the TV. */
+    data class Connecting(val host: String, val needsAllow: Boolean) : ConnectionState
 
     /** The art channel is open. */
     data class Connected(
-        val host: String,
+        val tv: RememberedTv,
         val info: TvDeviceInfo,
         val apiVersion: String?,
         val artMode: String?,
     ) : ConnectionState
 
-    /** Connecting failed with a readable [message]. */
-    data class Failed(val host: String, val message: String) : ConnectionState
+    /** Connecting failed: [problem] for what to offer, [message] in words, and whether the user asked for it. */
+    data class Failed(
+        val host: String,
+        val problem: ConnectProblem,
+        val message: String,
+        val mode: ConnectMode,
+    ) : ConnectionState
+
+    /** The connection to [host] ended by itself. */
+    data class Dropped(val host: String) : ConnectionState
 }
 
-/** Sending the picture and showing it. */
-internal sealed interface SendState {
-    /** Nothing sent yet. */
-    data object Idle : SendState
+/** Why connecting failed, as far as the screens tell it apart. */
+internal enum class ConnectProblem { NotFound, NotPaired, Other }
 
-    /** Uploading; [fraction] is null while waiting for the TV. */
-    data class Uploading(val step: SendStep, val fraction: Float?) : SendState
+/** The connection in the words of the other screens. */
+internal fun TvUiState.toLinkStatus(): TvLinkStatus {
+    val name = last?.displayName
+    return when (val now = connection) {
+        is ConnectionState.Connected -> TvLinkStatus.Ready(now.tv.displayName)
 
-    /** The TV stored the picture as [contentId]. */
-    data class Uploaded(val contentId: String) : SendState
+        is ConnectionState.Connecting -> TvLinkStatus.Connecting(name ?: UNNAMED_TV, now.needsAllow)
 
-    /** `select_image` sent; waiting briefly for an answer. */
-    data class Selecting(val contentId: String) : SendState
+        is ConnectionState.Failed -> name?.let {
+            // A try nobody asked for fails without a word.
+            TvLinkStatus.Away(it, now.message.takeIf { now.mode == ConnectMode.Asked }, presence)
+        }
 
-    /** Shown; [confirmed] is false when the TV did not answer (some never do). */
-    data class Shown(val contentId: String, val confirmed: Boolean) : SendState
-
-    /** Failed with a readable [message]; [contentId] is set when the upload worked but showing it did not. */
-    data class Failed(val message: String, val contentId: String?) : SendState
+        is ConnectionState.Dropped, ConnectionState.Disconnected -> name?.let {
+            TvLinkStatus.Away(it, presence = presence)
+        }
+    } ?: TvLinkStatus.None
 }
-
-/** The steps the progress display walks through. */
-internal enum class SendStep { Preparing, Transferring, Confirming, Showing }

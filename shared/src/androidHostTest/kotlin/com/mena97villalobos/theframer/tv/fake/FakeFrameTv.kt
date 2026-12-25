@@ -43,6 +43,7 @@ import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 
@@ -79,6 +80,27 @@ class FakeFrameTv(
         val answerDelete: Boolean = true,
         val imageAddedDelayMillis: Long = 0,
         val applyFavourites: Boolean = true,
+        /** What a client with a token the TV forgot gets on the remote channel; null for the same as a new client. */
+        val staleToken: Pairing? = null,
+        /** Whether the TV says at all that it kept an upload. */
+        val confirmUploads: Boolean = true,
+        /** The error the TV sends after an upload's header, closing the transfer socket on the rest. */
+        val refuseTransfer: String? = null,
+        /** The transfer socket takes the header and then stops reading, like a TV that fell asleep. */
+        val stallTransfer: Boolean = false,
+        /** Falls silent for good right after confirming an upload, on the channel it came from. */
+        val silentAfterUpload: Boolean = false,
+        /** The art channel opens but its service is not up: no ready, no answers. */
+        val artServiceUp: Boolean = true,
+        /** Sent in place of the picture list. */
+        val contentListText: String? = null,
+        val answerThumbnails: Boolean = true,
+        val refuseSelectOf: Set<String> = emptySet(),
+        val powerState: String = "on",
+        val deviceInfoDelayMillis: Long = 0,
+        /** On a reconnect, list another device's token and not this app's. */
+        val strangerToken: String? = null,
+        val name: String = "Fake Frame",
     )
 
     /** What the TV does when a client without a valid token opens the remote channel. */
@@ -92,6 +114,7 @@ class FakeFrameTv(
         val key: String,
         val fileSize: Long,
         val requestData: String,
+        val imageDate: String,
         val session: DefaultWebSocketServerSession,
     )
 
@@ -100,7 +123,20 @@ class FakeFrameTv(
     private val hostClientId = UUID.randomUUID().toString()
     private val issuedTokens: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val pendingUploads = ConcurrentHashMap<String, PendingUpload>()
+    private val artSessions: MutableSet<DefaultWebSocketServerSession> = ConcurrentHashMap.newKeySet()
+    private val mutedSessions: MutableSet<DefaultWebSocketServerSession> = ConcurrentHashMap.newKeySet()
     private var nextContent = 49
+
+    /** The TV's id, as its device info gives it. */
+    val deviceId: String = "uuid:$hostClientId"
+
+    /** How many art channels were opened, and how many are open now. */
+    val artConnections = AtomicInteger()
+    val openArtChannels: Int get() = artSessions.size
+
+    /** How many times the device info was asked for, and the tokens the remote channel was opened with. */
+    val deviceInfoRequests = AtomicInteger()
+    val remoteTokens: MutableList<String?> = Collections.synchronizedList(mutableListOf())
 
     /** Every inner art request received, in order, as decoded JSON. */
     val artRequests: MutableList<JsonObject> = Collections.synchronizedList(mutableListOf())
@@ -160,7 +196,11 @@ class FakeFrameTv(
         }) {
             install(WebSockets)
             routing {
-                get("/api/v2/") { call.respondText(deviceInfoJson(), ContentType.Application.Json) }
+                get("/api/v2/") {
+                    deviceInfoRequests.incrementAndGet()
+                    delay(behaviour.deviceInfoDelayMillis)
+                    call.respondText(deviceInfoJson(), ContentType.Application.Json)
+                }
                 webSocket("/api/v2/channels/{channel}") {
                     val channel = call.parameters["channel"]
                     val name = call.request.queryParameters["name"]
@@ -194,6 +234,28 @@ class FakeFrameTv(
         issuedTokens += token
     }
 
+    /** Closes every art channel, as a TV does when it goes to standby. */
+    suspend fun dropArtChannels() = artSessions.toList().forEach { it.close() }
+
+    /** Falls silent on the art channels open now without closing them: a TV that lost its Wi-Fi. New ones work. */
+    fun goSilent() {
+        mutedSessions += artSessions
+    }
+
+    /** Announces a picture that another phone sent. */
+    suspend fun announce(contentId: String) = artSessions.toList().forEach { session ->
+        session.sendD2d(
+            buildJsonObject {
+                put("event", "image_added")
+                put("content_id", contentId)
+                put("category_id", "MY-C0002")
+            },
+        )
+    }
+
+    /** Forgets every pairing, as TVs do after a long power cut. */
+    fun forgetPairings() = issuedTokens.clear()
+
     private fun currentListener(): ServerSocket =
         if (behaviour.securedUpload) checkNotNull(securedListener) { "keytool unavailable" } else plainListener
 
@@ -201,12 +263,15 @@ class FakeFrameTv(
 
     private suspend fun DefaultWebSocketServerSession.remoteChannel(name: String?, token: String?) {
         pairingNames += name.orEmpty()
+        remoteTokens += token
         if (token != null && token in issuedTokens) {
+            val listedName = if (behaviour.strangerToken == null) name else "U21hcnRUaGluZ3M="
+            val listedToken = behaviour.strangerToken ?: token
             // Reconnect with a known token: the 2025 shape, token only under clients[].attributes (X#166).
             send(
                 """{"event":"ms.channel.connect","from":"host","data":{"clients":[""" +
                     """{"attributes":{"name":null},"deviceName":"Smart Device","id":"$hostClientId","isHost":true},""" +
-                    """{"attributes":{"name":"$name","token":"$token"},"deviceName":"$name",""" +
+                    """{"attributes":{"name":"$listedName","token":"$listedToken"},"deviceName":"$listedName",""" +
                     """"id":"${UUID.randomUUID()}","isHost":false}],"id":"${UUID.randomUUID()}"}}""",
             )
             holdOpen()
@@ -214,7 +279,7 @@ class FakeFrameTv(
         }
         val current = behaviour
         delay(current.pairingDelayMillis)
-        when (current.pairing) {
+        when (current.staleToken.takeIf { token != null } ?: current.pairing) {
             Pairing.Allow -> {
                 val newToken = (TOKEN_BASE + issuedTokens.size).toString()
                 issuedTokens += newToken
@@ -258,12 +323,20 @@ class FakeFrameTv(
                 """"id":"${UUID.randomUUID()}"},"event":"ms.channel.connect","from":"host"}""",
         )
         send("""{"data":{"id":"${UUID.randomUUID()}"},"event":"ms.channel.clientConnect"}""")
-        send("""{"data":{},"event":"ms.channel.ready"}""")
-        for (frame in incoming) {
-            val dataText = (frame as? Frame.Text)?.let { artRequestData(it.readText()) } ?: continue
-            val inner = json.parseToJsonElement(dataText).jsonObject
-            artRequests += inner
-            handleArtRequest(inner, dataText)
+        artSessions += this
+        artConnections.incrementAndGet()
+        try {
+            if (behaviour.artServiceUp) send("""{"data":{},"event":"ms.channel.ready"}""") else mutedSessions += this
+            for (frame in incoming) {
+                val dataText = (frame as? Frame.Text)?.let { artRequestData(it.readText()) }
+                if (dataText != null && this !in mutedSessions) {
+                    val inner = json.parseToJsonElement(dataText).jsonObject
+                    artRequests += inner
+                    handleArtRequest(inner, dataText)
+                }
+            }
+        } finally {
+            artSessions -= this
         }
     }
 
@@ -298,8 +371,11 @@ class FakeFrameTv(
             "send_image" -> startUpload(inner, requestId, dataText)
 
             "select_image" -> {
-                selected += inner["content_id"]?.jsonPrimitive?.content.orEmpty()
-                if (behaviour.answerSelect) {
+                val contentId = inner["content_id"]?.jsonPrimitive?.content.orEmpty()
+                selected += contentId
+                if (contentId in behaviour.refuseSelectOf) {
+                    sendError(requestId, "-4", dataText)
+                } else if (behaviour.answerSelect) {
                     sendD2d(
                         buildJsonObject {
                             put("event", "select_image")
@@ -342,7 +418,8 @@ class FakeFrameTv(
             return
         }
         val key = UUID.randomUUID().toString().replace("-", "").take(KEY_LENGTH)
-        pendingUploads[key] = PendingUpload(requestId, key, fileSize, data, this)
+        val imageDate = inner["image_date"]?.jsonPrimitive?.content.orEmpty()
+        pendingUploads[key] = PendingUpload(requestId, key, fileSize, data, imageDate, this)
         val secured = behaviour.securedUpload
         val contentInfo = buildJsonObject {
             put("d2d_mode", "socket")
@@ -405,27 +482,43 @@ class FakeFrameTv(
     private suspend fun receiveUpload(socket: Socket) {
         socket.soTimeout = READ_TIMEOUT_MILLIS
         val input = DataInputStream(socket.getInputStream())
-        val headerLength = input.readInt()
-        val headerBytes = ByteArray(headerLength).also { input.readFully(it) }
+        val headerBytes = ByteArray(input.readInt()).also { input.readFully(it) }
         val header = json.parseToJsonElement(headerBytes.decodeToString()).jsonObject
         val secKey = header["secKey"]?.jsonPrimitive?.content
-        val fileLength = header["fileLength"]?.jsonPrimitive?.content?.toLongOrNull() ?: -1
         // A wrong key cannot name its upload; blame the only (or newest) pending one, as a TV would fail it.
         val pending = secKey?.let { pendingUploads.remove(it) }
             ?: pendingUploads.values.lastOrNull()?.also { pendingUploads.remove(it.key) }
             ?: return
+        val current = behaviour
+        when {
+            current.refuseTransfer != null ->
+                pending.session.sendError(pending.requestId, current.refuseTransfer, pending.requestData)
+
+            current.stallTransfer -> delay(READ_TIMEOUT_MILLIS.toLong())
+
+            else -> receiveBody(input, header, pending)
+        }
+    }
+
+    private suspend fun receiveBody(input: DataInputStream, header: JsonObject, pending: PendingUpload) {
+        val fileLength = header["fileLength"]?.jsonPrimitive?.content?.toLongOrNull() ?: -1
         val bytes = readExactly(input, fileLength)
-        val valid = secKey == pending.key &&
+        val valid = header["secKey"]?.jsonPrimitive?.content == pending.key &&
             fileLength == pending.fileSize &&
-            bytes != null &&
             input.read() == -1
-        if (!valid) {
+        if (bytes == null || !valid) {
             pending.session.sendError(pending.requestId, "-1", pending.requestData)
             return
         }
         val contentId = synchronized(this) { "MY_F%04d".format(nextContent++) }
         uploads += Upload(contentId, bytes, header["fileType"]?.jsonPrimitive?.content.orEmpty())
         library.photos += contentId
+        library.dates[contentId] = pending.imageDate
+        if (behaviour.confirmUploads) confirmUpload(contentId, pending)
+        if (behaviour.silentAfterUpload) goSilent()
+    }
+
+    private suspend fun confirmUpload(contentId: String, pending: PendingUpload) {
         if (behaviour.sendImageReply) {
             pending.session.sendD2d(
                 buildJsonObject {
@@ -484,19 +577,19 @@ class FakeFrameTv(
                 buildJsonObject {
                     put("FrameTVSupport", "true")
                     put("TokenAuthSupport", "true")
-                    put("PowerState", "on")
+                    put("PowerState", behaviour.powerState)
                     put("model", "25_PTM_FTV")
                     put("modelName", "QN65LS03FAFXZA")
-                    put("name", "Fake Frame")
-                    put("id", "uuid:$hostClientId")
+                    put("name", behaviour.name)
+                    put("id", deviceId)
                     put("ip", advertisedHost)
                     put("resolution", "3840x2160")
                     put("OS", "Tizen")
                 },
             )
-            put("id", "uuid:$hostClientId")
+            put("id", deviceId)
             put("isSupport", isSupport)
-            put("name", "Fake Frame")
+            put("name", behaviour.name)
             put("remote", "1.0")
             put("type", "Samsung SmartTV")
             put("version", "2.0.25")
