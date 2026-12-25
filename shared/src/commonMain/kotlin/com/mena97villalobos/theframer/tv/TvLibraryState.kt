@@ -8,7 +8,7 @@ internal enum class NoticeTone { Done, Unsure, Failed }
 
 /**
  * One picture in My Photos. [inSlideshow] is true when it is also in the TV's Favourites; [sentOn] is the day it was
- * sent, as "19 December"; [title] and [artist] are known when this app sent it and it came from a museum.
+ * sent, as the app writes one; [title] and [artist] are known when this app sent it and it came from a museum.
  */
 internal data class TvPicture(
     val contentId: String,
@@ -53,31 +53,15 @@ internal sealed interface LibraryListing {
 }
 
 private val IMAGE_DATE = Regex("""(\d{4}):(\d{2}):(\d{2}) \d{2}:\d{2}:\d{2}""")
-private val MONTHS = listOf(
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-)
 
 /**
- * "19 December" from the TV's `image_date` ("2026:12:19 12:00:00"), with the year when it is not the one in [now], in
- * the same shape. Null when the TV gave no date or one that cannot be read.
+ * The day in the TV's `image_date` ("2026:12:19 12:00:00"), written by [dayLabel]. Null when the TV gave no date or one
+ * that is none.
  */
-internal fun sentDay(imageDate: String?, now: String): String? {
+internal fun sentDay(imageDate: String?, dayLabel: (year: Int, month: Int, day: Int) -> String?): String? {
     val match = imageDate?.trim()?.let(IMAGE_DATE::matchEntire) ?: return null
-    val (year, month, day) = match.destructured
-    val name = MONTHS.getOrNull(month.toInt() - 1)
-    val dayOfMonth = "${day.toInt()} $name"
-    return if (name == null || now.startsWith(year)) dayOfMonth.takeIf { name != null } else "$dayOfMonth $year"
+    val (year, month, day) = match.groupValues.drop(1).map { it.toInt() }
+    return dayLabel(year, month, day)
 }
 
 /** Which pictures the slideshow goes through. [Other] is a folder this app does not offer (an Art Store one). */
