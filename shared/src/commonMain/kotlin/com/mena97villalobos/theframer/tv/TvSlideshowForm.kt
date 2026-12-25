@@ -64,7 +64,7 @@ internal fun SlideshowForm(
         SectionBlurb(
             text = when (state.choice.source) {
                 SlideshowSource.Picked -> "Pictures you added here, and any marked as favourite on the TV."
-                SlideshowSource.AllPhotos -> "Every picture on the TV that you or this app put there."
+                SlideshowSource.AllPhotos -> "Every picture under My Photos on the TV."
                 else -> "The TV stays on one picture."
             },
             subdued = true,

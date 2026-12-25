@@ -81,6 +81,13 @@ class FrameTvIntegrationTest {
     }
 
     @Test
+    fun aReconnectNeverTakesAnotherDevicesToken() = runBlocking {
+        tv.acceptToken("555")
+        tv.behaviour = tv.behaviour.copy(strangerToken = "999")
+        assertEquals("555", client.pair(endpoint, storedToken = "555"))
+    }
+
+    @Test
     fun pairingThatTimesOutOnTheTvFails() = runBlocking {
         tv.behaviour = tv.behaviour.copy(pairing = FakeFrameTv.Pairing.TimeOut)
         assertFailsWith<FrameTvException.PairingTimedOut> { client.pair(endpoint, storedToken = null) }

@@ -97,6 +97,9 @@ class FakeFrameTv(
         val answerThumbnails: Boolean = true,
         val refuseSelectOf: Set<String> = emptySet(),
         val powerState: String = "on",
+        val deviceInfoDelayMillis: Long = 0,
+        /** On a reconnect, list another device's token and not this app's. */
+        val strangerToken: String? = null,
         val name: String = "Fake Frame",
     )
 
@@ -195,6 +198,7 @@ class FakeFrameTv(
             routing {
                 get("/api/v2/") {
                     deviceInfoRequests.incrementAndGet()
+                    delay(behaviour.deviceInfoDelayMillis)
                     call.respondText(deviceInfoJson(), ContentType.Application.Json)
                 }
                 webSocket("/api/v2/channels/{channel}") {
@@ -261,11 +265,13 @@ class FakeFrameTv(
         pairingNames += name.orEmpty()
         remoteTokens += token
         if (token != null && token in issuedTokens) {
+            val listedName = if (behaviour.strangerToken == null) name else "U21hcnRUaGluZ3M="
+            val listedToken = behaviour.strangerToken ?: token
             // Reconnect with a known token: the 2025 shape, token only under clients[].attributes (X#166).
             send(
                 """{"event":"ms.channel.connect","from":"host","data":{"clients":[""" +
                     """{"attributes":{"name":null},"deviceName":"Smart Device","id":"$hostClientId","isHost":true},""" +
-                    """{"attributes":{"name":"$name","token":"$token"},"deviceName":"$name",""" +
+                    """{"attributes":{"name":"$listedName","token":"$listedToken"},"deviceName":"$listedName",""" +
                     """"id":"${UUID.randomUUID()}","isHost":false}],"id":"${UUID.randomUUID()}"}}""",
             )
             holdOpen()

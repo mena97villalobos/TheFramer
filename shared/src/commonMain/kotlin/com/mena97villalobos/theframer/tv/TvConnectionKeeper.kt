@@ -35,23 +35,26 @@ internal class TvConnectionKeeper(
     @Volatile
     private var current: TvConnection? = null
 
+    /** The connection that was ended on purpose: work that runs into its end must not open it again. */
+    @Volatile
+    private var givenUp: TvConnection? = null
+
     /** Connects to [target] in place of whatever is open. */
-    suspend fun open(target: TvTarget, mode: ConnectMode): Result<TvConnection> = lock.withLock {
-        replace(
-            target,
-            mode,
-        )
-    }
+    suspend fun open(target: TvTarget, mode: ConnectMode) = lock.withLock { replace(target, mode) }
 
     /** Connects to the TV used last, unless it is connected and answering. Null when there is no such TV. */
     suspend fun openLast(mode: ConnectMode): Result<TvConnection>? = lock.withLock { ready(mode) }
 
-    /** Ends the connection, if there is one. */
-    suspend fun disconnect() = lock.withLock {
-        val open = current
-        current = null
-        open?.session?.close()
-        report(ConnectionState.Disconnected)
+    /** Ends the connection, if there is one, and with it whatever is using it. */
+    suspend fun disconnect() {
+        // Before the lock, which work under way holds until it is done: closing its channel is what ends it.
+        givenUp = current
+        givenUp?.session?.close()
+        lock.withLock {
+            current?.session?.close()
+            current = null
+            report(ConnectionState.Disconnected)
+        }
     }
 
     override suspend fun <T> withSession(connect: ConnectMode?, work: suspend (TvConnection) -> T): Result<T>? =
@@ -68,7 +71,8 @@ internal class TvConnectionKeeper(
         work: suspend (TvConnection) -> T,
     ): Result<T> {
         val result = runCatchingTv { work(connection) }
-        return if (result.exceptionOrNull()?.let { connection.isGone(it) } != true) {
+        val error = result.exceptionOrNull()
+        return if (error == null || connection === givenUp || !connection.isGone(error)) {
             result
         } else {
             reopen(connection, connect).fold(
@@ -101,14 +105,9 @@ internal class TvConnectionKeeper(
         val target = last.toTarget()
         val result = replace(target, mode)
         // A TV that moved to another address keeps its id. Debug builds never search: that would leave the emulator.
-        val lost = result.exceptionOrNull() is FrameTvException.Unreachable
-        val moved = if (lost && target.expectedKey != null && !platform.isDebugBuild) {
-            connector.findAgain(
-                last,
-            )
-        } else {
-            null
-        }
+        val search = result.exceptionOrNull() is FrameTvException.Unreachable &&
+            target.expectedKey != null && !platform.isDebugBuild
+        val moved = if (search) connector.findAgain(last) else null
         return if (moved == null) result else replace(target.copy(host = moved), mode)
     }
 

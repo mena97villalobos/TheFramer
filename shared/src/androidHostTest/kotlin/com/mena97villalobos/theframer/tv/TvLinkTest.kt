@@ -9,6 +9,7 @@ import com.mena97villalobos.theframer.tv.protocol.TvEndpoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -274,6 +275,20 @@ class TvLinkTest {
         platform.tokens.last = platform.tokens.last?.copy(tvKey = tv.deviceId)
         assertEquals(TvOutcome.Shown, deliver())
         assertEquals(1, tv.uploads.size)
+    }
+
+    @Test
+    fun forgettingTheTvEndsASendAndDoesNotConnectAgain() = runBlocking {
+        tv.behaviour = tv.behaviour.copy(confirmUploads = false)
+        val sending = scope.async { link.deliver(image) {} }
+        eventually { tv.uploads.isNotEmpty() }
+        controller.forget()
+        val outcome = withTimeout(AWAIT_MILLIS) { sending.await() }
+        assertIs<TvOutcome.Failed>(outcome)
+        withTimeout(AWAIT_MILLIS) { controller.state.first { it.last == null } }
+        assertEquals(1, tv.artConnections.get())
+        assertTrue(platform.tokens.tokens.isEmpty())
+        assertEquals(TvLinkStatus.None, controller.state.value.toLinkStatus())
     }
 
     @Test

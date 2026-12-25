@@ -89,8 +89,11 @@ internal class FrameTvClient(
             session.closeQuietly()
         }
         return when (outcome) {
-            is TvFrame.Connected -> outcome.token ?: storedToken
+            // The token that was just accepted is worth more than one that may belong to another device.
+            is TvFrame.Connected -> outcome.token ?: storedToken ?: outcome.strayToken
+
             TvFrame.Unauthorized -> throw FrameTvException.PairingDenied()
+
             else -> throw FrameTvException.PairingTimedOut()
         }
     }

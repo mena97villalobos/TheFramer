@@ -215,6 +215,19 @@ class TvLibraryFlowTest {
     }
 
     @Test
+    fun aSlideshowOfTheArtStoreCanBeTurnedOff() = runBlocking {
+        tv.library.slideshow = FakeArtLibrary.Slideshow("60", "MY-C0008", "slideshow")
+        connect()
+        controller.slideshow.load()
+        val loaded = controller.slideshow.state.await { !it.loading && it.reported != null }
+        assertEquals(SlideshowSource.Other, loaded.reported?.source)
+        assertTrue(loaded.canApply, "the form says Off, and the TV runs something else")
+        controller.slideshow.apply()
+        controller.slideshow.state.await { it.reported?.source == SlideshowSource.Off }
+        assertEquals("off", tv.library.slideshow.value)
+    }
+
+    @Test
     fun sendSeveralUploadsOldestFirstAndAddsToTheSlideshow() = runBlocking {
         platform.exports = listOf(
             KeptExport("/new.jpg", savedAtMillis = 2_000, title = "New"),

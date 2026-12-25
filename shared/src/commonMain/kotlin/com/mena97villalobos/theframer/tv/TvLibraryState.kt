@@ -115,7 +115,10 @@ internal data class TvBatchState(
 )
 
 /** Picture [index] (from 1) of [total] is on its way; [fraction] covers that picture alone. */
-internal data class BatchProgress(val index: Int, val total: Int, val fraction: Float?)
+internal data class BatchProgress(val index: Int, val total: Int, val fraction: Float?) {
+    /** "Sending 2 of 5". */
+    val line: String get() = "Sending $index of $total"
+}
 
 private const val THREE_MINUTES = 3
 private const val QUARTER_HOUR = 15

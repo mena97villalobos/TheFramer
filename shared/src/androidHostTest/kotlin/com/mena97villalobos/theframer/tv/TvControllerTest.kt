@@ -14,6 +14,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
@@ -255,6 +256,42 @@ class TvControllerTest {
         assertTrue(tv.remoteTokens.isEmpty())
         assertEquals(1, tv.artConnections.get())
         controller.close()
+    }
+
+    @Test
+    fun aTvThatIsBackIsNotCalledNotFoundAnyMore() = runBlocking {
+        pairedEarlier()
+        // It fell asleep during a try to connect, and answers again now.
+        tv.behaviour = tv.behaviour.copy(deviceInfoDelayMillis = 2_000)
+        val hurried = TestPlatform(jpeg, timeouts = TEST_TIMEOUTS.copy(openMillis = 300))
+        hurried.tokens.tokens += platform.tokens.tokens
+        hurried.tokens.last = platform.tokens.last
+        val controller = controller(hurried)
+        controller.connectToLast(ConnectMode.Asked)
+        controller.awaitFailed()
+        assertEquals(TvPresence.NotFound, controller.state.value.presence)
+        tv.behaviour = tv.behaviour.copy(deviceInfoDelayMillis = 0)
+        controller.check()
+        controller.awaitState { it.presence == TvPresence.Awake }
+        assertEquals(TvLinkStatus.Away("Fake Frame", null, TvPresence.Awake), controller.state.value.toLinkStatus())
+        controller.close()
+    }
+
+    @Test
+    fun aRefusedPermissionIsSaidOnTheTvsScreen() {
+        platform.tokens.last = RememberedTv(HOST, plain = true, name = "Fake Frame")
+        val controller = controller()
+        controller.onLocalNetworkDenied()
+        val failed = assertIs<ConnectionState.Failed>(controller.state.value.connection)
+        assertTrue("phone's settings" in failed.message, failed.message)
+    }
+
+    @Test
+    fun oneSearchThatFailsDoesNotTakeTheOtherWithIt() = runBlocking {
+        val found = searchEach({ error("no multicast here") }, { listOf(HOST) }, { listOf(HOST, "10.0.0.9") })
+        assertEquals(listOf(HOST, "10.0.0.9"), found)
+        assertFailsWith<IllegalStateException> { searchEach({ error("no Wi-Fi") }, { error("no Wi-Fi") }) }
+        Unit
     }
 
     @Test

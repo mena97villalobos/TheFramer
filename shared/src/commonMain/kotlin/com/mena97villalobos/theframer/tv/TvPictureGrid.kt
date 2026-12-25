@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -112,8 +113,8 @@ internal fun TvPictureGrid(
             wideItem("count") {
                 CountLine(
                     count = listing.pictures.size,
-                    selecting = selecting,
-                    onSelect = { picking = true }.takeIf { connected },
+                    picking = picking,
+                    onSelect = { picking = true }.takeIf { connected && !selecting },
                     onStop = stop,
                 )
             }
@@ -149,21 +150,23 @@ internal fun TvPictureGrid(
     }
 }
 
-/** "12 pictures", and the button that does what touch and hold does. */
+/**
+ * "12 pictures", and the button that does what touch and hold does. As high without the button as with it, so that the
+ * tiles stay where they are when a selection starts.
+ */
 @Composable
-private fun CountLine(count: Int, selecting: Boolean, onSelect: (() -> Unit)?, onStop: () -> Unit) {
+private fun CountLine(count: Int, picking: Boolean, onSelect: (() -> Unit)?, onStop: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.fillMaxWidth().heightIn(min = LocalDesignMetrics.current.touchTarget),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BasicText(
-            text = if (selecting) "Tap the pictures to select" else pictureCount(count),
+            text = if (picking) "Tap the pictures to select" else pictureCount(count),
             modifier = Modifier.weight(1f).semantics { heading() },
             style = sansStyle(DesignTypeScale.body, FontWeight.Medium),
         )
         when {
-            selecting -> TextActionButton("Cancel", onStop)
+            picking -> TextActionButton("Cancel", onStop)
             onSelect != null -> TextActionButton("Select", onSelect)
         }
     }

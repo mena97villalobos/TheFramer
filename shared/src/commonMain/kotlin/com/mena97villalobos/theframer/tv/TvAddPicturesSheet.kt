@@ -11,8 +11,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -21,6 +19,7 @@ import com.mena97villalobos.designsystem.button.SolidButton
 import com.mena97villalobos.designsystem.button.TextActionButton
 import com.mena97villalobos.designsystem.component.EmptyState
 import com.mena97villalobos.designsystem.component.MeterBar
+import com.mena97villalobos.designsystem.component.SectionBlurb
 import com.mena97villalobos.designsystem.component.SelectableTile
 import com.mena97villalobos.designsystem.settings.SettingsGroup
 import com.mena97villalobos.designsystem.settings.SettingsSwitchRow
@@ -32,22 +31,13 @@ import com.mena97villalobos.designsystem.tokens.DesignTypeScale
 import com.mena97villalobos.theframer.kit.PANEL_ASPECT
 import com.mena97villalobos.theframer.kit.Picture
 import com.mena97villalobos.theframer.kit.SheetHeader
-import com.mena97villalobos.theframer.kit.Toasts
 
 private const val PERCENT = 100
 
-/**
- * The pictures kept on the phone, to send several at once. Closing it does not stop a send: its end is said here when
- * it is open, and as a toast.
- */
+/** The pictures kept on the phone, to send several at once. Closing it does not stop a send. */
 @Composable
-internal fun AddPicturesSheet(batch: TvBatchSendController, toasts: Toasts, onClose: () -> Unit) {
-    val state by batch.state.collectAsState()
+internal fun AddPicturesSheet(state: TvBatchState, batch: TvBatchSendController, onClose: () -> Unit) {
     LaunchedEffect(batch) { batch.loadExports() }
-    ToastWhenDone(state.notice, toasts) {
-        batch.clearNotice()
-        onClose()
-    }
     BottomSheet(onDismiss = onClose, paneTitle = "Add pictures", wrapContent = state.exports.isEmpty()) {
         SheetHeader(title = "Add pictures", onClose = onClose)
         if (state.exports.isEmpty()) {
@@ -73,6 +63,7 @@ private fun ExportGrid(state: TvBatchState, batch: TvBatchSendController, modifi
         verticalArrangement = Arrangement.spacedBy(DesignSpace.s12),
     ) {
         state.notice?.let { notice -> wideItem("notice") { NoticeBanner(notice) } }
+        wideItem("help") { SectionBlurb("Select the pictures to send.") }
         wideItem("slideshow") {
             SettingsGroup {
                 SettingsSwitchRow(
@@ -126,7 +117,7 @@ private fun SendBar(state: TvBatchState, batch: TvBatchSendController) {
     if (progress == null) {
         val count = state.selected.size
         SolidButton(
-            text = if (count == 0) "Select pictures to send" else "Send ${pictureCount(count)}",
+            text = if (count == 0) "Send pictures" else "Send ${pictureCount(count)}",
             onClick = batch::sendSelected,
             enabled = count > 0,
             modifier = padding,
@@ -134,7 +125,7 @@ private fun SendBar(state: TvBatchState, batch: TvBatchSendController) {
     } else {
         Column(padding.keepScreenOn(), verticalArrangement = Arrangement.spacedBy(DesignSpace.s4)) {
             val percent = progress.fraction?.let { ", ${(it * PERCENT).toInt()}%" }.orEmpty()
-            MeterBar("Sending ${progress.index} of ${progress.total}$percent", progress.fraction)
+            MeterBar(progress.line + percent, progress.fraction)
             TextActionButton("Cancel", batch::cancel)
         }
     }

@@ -1,16 +1,19 @@
 package com.mena97villalobos.theframer.tv
 
 import com.mena97villalobos.theframer.tv.protocol.ArtSession
+import com.mena97villalobos.theframer.tv.protocol.FrameTvClient
 import com.mena97villalobos.theframer.tv.protocol.FrameTvException
 import com.mena97villalobos.theframer.tv.protocol.TvDeviceInfo
 import com.mena97villalobos.theframer.tv.protocol.TvEndpoint
 import com.mena97villalobos.theframer.tv.protocol.apiVersion
 import com.mena97villalobos.theframer.tv.protocol.artModeStatus
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** What an attempt to connect may do. */
 internal enum class ConnectMode {
@@ -41,7 +44,10 @@ internal class TvConnector(
     private val platform: TvPlatform,
     private val endpointFor: (host: String, plain: Boolean) -> TvEndpoint,
 ) {
-    private val client by lazy { platform.newClient() }
+    private val lazyClient = lazy { platform.newClient() }
+
+    /** Built on first use and off the caller's thread, because setting up TLS takes a while. */
+    private suspend fun client(): FrameTvClient = withContext(Dispatchers.Default) { lazyClient.value }
 
     /**
      * Connects to [target] and remembers it. [onWait] hears each time the wait changes, with true while somebody has
@@ -50,7 +56,7 @@ internal class TvConnector(
     suspend fun open(target: TvTarget, mode: ConnectMode, onWait: (needsAllow: Boolean) -> Unit): TvConnection {
         val endpoint = endpointFor(target.host, target.plain)
         onWait(false)
-        val info = client.deviceInfo(endpoint)
+        val info = client().deviceInfo(endpoint)
         val tvKey = info.id?.takeIf { it.isNotBlank() } ?: target.host
         if (target.expectedKey != null && target.expectedKey != tvKey) {
             // Another device has the TV's old address now.
@@ -98,7 +104,7 @@ internal class TvConnector(
         token?.let { platform.tokens.saveToken(tv.tvKey, it) }
         platform.tokens.rememberTv(tv)
         onWait(false)
-        return client.openArt(endpoint, token)
+        return client().openArt(endpoint, token)
     }
 
     private suspend fun pair(
@@ -108,6 +114,7 @@ internal class TvConnector(
         onWait: (Boolean) -> Unit,
     ): String? = coroutineScope {
         val asked = mode == ConnectMode.Asked
+        val client = client()
         val hint = launch {
             delay(ALLOW_HINT_MILLIS)
             if (asked) onWait(true)
@@ -128,12 +135,16 @@ internal class TvConnector(
     }
 
     /** What the TV used last says about itself, asked briefly; null when it is not there. */
-    suspend fun look(tv: RememberedTv): TvDeviceInfo? = runCatchingTv {
-        client.deviceInfo(endpointFor(tv.host, tv.plain), client.timeouts.presenceMillis)
-    }.getOrNull()?.takeIf { tv.tvKey == tv.host || it.id == tv.tvKey }
+    suspend fun look(tv: RememberedTv): TvDeviceInfo? {
+        val client = client()
+        return runCatchingTv {
+            client.deviceInfo(endpointFor(tv.host, tv.plain), client.timeouts.presenceMillis)
+        }.getOrNull()?.takeIf { tv.tvKey == tv.host || it.id == tv.tvKey }
+    }
 
     /** Searches the network, then asks each TV it finds about itself. */
     suspend fun search(): List<DiscoveredTv> = coroutineScope {
+        val client = client()
         platform.discoverHosts().map { host ->
             async { DiscoveredTv(host, runCatchingTv { client.deviceInfo(endpointFor(host, false)) }.getOrNull()) }
         }.awaitAll()
@@ -145,7 +156,9 @@ internal class TvConnector(
         ?.host
 
     /** Releases the HTTP client. Open connections should be closed first. */
-    fun close() = client.close()
+    fun close() {
+        if (lazyClient.isInitialized()) lazyClient.value.close()
+    }
 }
 
 /**
@@ -154,7 +167,8 @@ internal class TvConnector(
  */
 internal suspend fun searchEach(vararg searches: suspend () -> List<String>): List<String> = coroutineScope {
     val results = searches.map { search -> async { runCatchingTv { search() } } }.awaitAll()
-    results.mapNotNull { it.exceptionOrNull() }.takeIf { it.size == results.size }?.firstOrNull()?.let { throw it }
+    val failures = results.mapNotNull { it.exceptionOrNull() }
+    if (failures.size == results.size) throw failures.first()
     results.flatMap { it.getOrDefault(emptyList()) }.distinct()
 }
 

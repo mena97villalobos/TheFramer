@@ -111,7 +111,9 @@ internal class TvActions(private val controller: TvController, private val acces
         access.runWithAccess(onDenied = controller.finder::onLocalNetworkDenied) { controller.connect(host) }
 
     /** Connects to the TV used last, because the user asked for it. */
-    fun reconnect() = access.runWithAccess(onDenied = {}) { controller.connectToLast(ConnectMode.Asked) }
+    fun reconnect() = access.runWithAccess(onDenied = controller::onLocalNetworkDenied) {
+        controller.connectToLast(ConnectMode.Asked)
+    }
 
     fun cancel() = controller.cancelConnect()
 

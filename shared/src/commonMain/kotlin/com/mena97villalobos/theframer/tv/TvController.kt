@@ -15,7 +15,7 @@ import kotlinx.coroutines.launch
 internal fun defaultEndpoint(host: String, plain: Boolean): TvEndpoint =
     if (plain) TvEndpoint(host, tls = false) else TvEndpoint(host)
 
-/** What art API 4 and later call a TV that is off, or shows art. */
+/** The power state of a TV that is off. 2025 Frames are reported to say it while they show art, too. */
 private const val POWER_STANDBY = "standby"
 
 /**
@@ -91,9 +91,16 @@ internal class TvController(
             if (!alive) {
                 val info = connector.look(last)
                 info?.name?.takeIf { it != last.name }?.let { platform.tokens.rememberTv(last.copy(name = it)) }
-                mutableState.update { it.copy(presence = info.toPresence(), last = platform.tokens.lastTv()) }
+                mutableState.update { it.seen(info).copy(last = platform.tokens.lastTv()) }
             }
         }
+    }
+
+    /** The user refused local network access (Android 17), so the TV cannot be reached. */
+    fun onLocalNetworkDenied() = mutableState.update {
+        val host = it.last?.host.orEmpty()
+        val state = ConnectionState.Failed(host, ConnectProblem.Other, LOCAL_NETWORK_NEEDED, ConnectMode.Asked)
+        it.copy(connection = state)
     }
 
     /** Asks for the art mode again, for the details: the TV switches it without telling. */
@@ -163,8 +170,18 @@ private fun initialState(platform: TvPlatform): TvUiState {
 /** What this state says about whether the TV is there; [before] when it says nothing. */
 private fun ConnectionState.presence(before: TvPresence): TvPresence = when {
     this is ConnectionState.Connected -> TvPresence.Awake
+    this is ConnectionState.Dropped -> TvPresence.Unknown
     this is ConnectionState.Failed && problem == ConnectProblem.NotFound -> TvPresence.NotFound
     else -> before
+}
+
+/** This state after a look at the TV, which gave [info]. A TV that is there again is not "not found" any more. */
+private fun TvUiState.seen(info: TvDeviceInfo?): TvUiState {
+    val outdated = info != null && (connection as? ConnectionState.Failed)?.problem == ConnectProblem.NotFound
+    return copy(
+        presence = info.toPresence(),
+        connection = if (outdated) ConnectionState.Disconnected else connection,
+    )
 }
 
 private fun TvDeviceInfo?.toPresence(): TvPresence = when {

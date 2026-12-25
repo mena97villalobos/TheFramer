@@ -10,7 +10,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** What the last look at a TV that is not connected found. */
+/**
+ * What the last look at a TV that is not connected found. [Asleep] is what the TV calls standby. It can be sent to all
+ * the same, and Frames of 2025 are reported to say standby while they show art.
+ */
 enum class TvPresence { Unknown, Checking, Awake, Asleep, NotFound }
 
 /** Where the app stands with the TV, for the screens that only need a line about it. */
@@ -111,6 +114,9 @@ internal class ControllerTvLink(
                 }
             }
             try {
+                // The TV may be busy with something else first, such as the thumbnails of its screen.
+                val connected = controller.state.value.connection is ConnectionState.Connected
+                onStep(if (connected) TvStep.Sending(null) else TvStep.Connecting(needsAllow = false))
                 controller.pictures.deliver(image.toOutgoing(), onStep)
             } finally {
                 waits.cancel()

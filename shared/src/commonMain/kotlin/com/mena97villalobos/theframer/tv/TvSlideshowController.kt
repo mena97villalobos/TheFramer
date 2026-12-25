@@ -79,9 +79,15 @@ internal class TvSlideshowController(private val access: TvSessionAccess, privat
     }
 }
 
-/** Whether [TvSlideshowState.choice] says something else than the TV reported, so that applying it changes anything. */
+/**
+ * Whether applying [TvSlideshowState.choice] would change anything. A slideshow this app has no words for can always be
+ * replaced by what the form says.
+ */
 internal val TvSlideshowState.canApply: Boolean
-    get() = !loading && !applying && edited && reported?.matches(choice.toReport()) != true
+    get() {
+        val different = reported?.matches(choice.toReport()) != true
+        return !loading && !applying && different && (edited || reported?.source == SlideshowSource.Other)
+    }
 
 /** This state after the TV answered. A choice the user has started keeps its values. */
 private fun TvSlideshowState.withReport(report: SlideshowReport?, intervals: List<Int>): TvSlideshowState {

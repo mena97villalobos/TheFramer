@@ -63,6 +63,7 @@ internal fun TvPicturesScreen(
 ) {
     val library by controller.library.state.collectAsState()
     val slideshow by controller.slideshow.state.collectAsState()
+    val batch by controller.batch.state.collectAsState()
     var part by rememberSaveable { mutableStateOf(TvPart.Pictures) }
     var sheet by rememberSaveable { mutableStateOf(TvSheet.None) }
     val name = state.last?.displayName ?: UNNAMED_TV
@@ -72,6 +73,10 @@ internal fun TvPicturesScreen(
     val wide = wideWindow
     ToastWhenDone(library.notice, toasts, controller.library::clearNotice)
     ToastWhenDone(slideshow.notice, toasts, controller.slideshow::clearNotice)
+    ToastWhenDone(batch.notice, toasts) {
+        controller.batch.clearNotice()
+        if (sheet == TvSheet.AddPictures) sheet = TvSheet.None
+    }
     ScreenScaffold(
         modifier = modifier,
         topBar = {
@@ -102,6 +107,7 @@ internal fun TvPicturesScreen(
         ) {
             if (shown) {
                 ConnectionBanner(state.connection, name, actions)
+                if (sheet != TvSheet.AddPictures) BatchBanner(batch, onOpen = { sheet = TvSheet.AddPictures })
                 if (!wide) PinnedParts(parts)
                 TvPartContent(
                     part = part,
@@ -119,7 +125,7 @@ internal fun TvPicturesScreen(
     }
     when (sheet) {
         TvSheet.None -> Unit
-        TvSheet.AddPictures -> AddPicturesSheet(controller.batch, toasts, onClose = { sheet = TvSheet.None })
+        TvSheet.AddPictures -> AddPicturesSheet(batch, controller.batch, onClose = { sheet = TvSheet.None })
         TvSheet.Details -> TvDetailsSheet(state, controller, onClose = { sheet = TvSheet.None })
     }
 }
@@ -232,6 +238,23 @@ private fun ConnectionBanner(connection: ConnectionState, name: String, actions:
             liveRegion = LiveRegionMode.Polite,
         )
     }
+}
+
+/** A send of several pictures whose sheet was closed: how far it is, or why it stopped. */
+@Composable
+private fun BatchBanner(batch: TvBatchState, onOpen: () -> Unit) {
+    val problem = batch.notice?.takeIf { it.tone != NoticeTone.Done }
+    val text = batch.progress?.line ?: problem?.message ?: return
+    InfoBanner(
+        tone = if (problem?.tone == NoticeTone.Failed) StatusTone.Danger else StatusTone.Info,
+        icon = if (problem?.tone == NoticeTone.Failed) DesignIcons.Warning else DesignIcons.Info,
+        text = text,
+        modifier = Modifier.padding(horizontal = screenGutter).padding(bottom = DesignSpace.s12),
+        actionLabel = "Open",
+        onAction = onOpen,
+        liveRegion = LiveRegionMode.Polite,
+        leading = if (batch.progress != null) ({ LoadingSpinner(null) }) else null,
+    )
 }
 
 /** Instead of the pictures: what the app is waiting for, or why there are none and the way out. */
