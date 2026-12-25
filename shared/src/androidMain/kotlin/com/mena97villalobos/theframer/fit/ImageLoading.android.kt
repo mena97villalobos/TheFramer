@@ -10,6 +10,7 @@ import androidx.exifinterface.media.ExifInterface
 import com.mena97villalobos.theframer.core.AndroidAppContext
 import com.mena97villalobos.theframer.core.ImageSource
 import com.mena97villalobos.theframer.core.PictureProblem
+import com.mena97villalobos.theframer.gallery.galleryImageHttp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -22,7 +23,7 @@ private const val SECURE_SCHEME = "https://"
 private val downloads by lazy {
     PictureDownloads(
         dir = File(AndroidAppContext.get().cacheDir, DOWNLOAD_DIR),
-        http = pictureHttpClient(),
+        http = galleryImageHttp,
         opens = { it.isFile && storedSize(Uri.fromFile(it)) != null },
     )
 }

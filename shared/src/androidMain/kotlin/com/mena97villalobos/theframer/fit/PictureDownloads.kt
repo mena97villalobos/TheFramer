@@ -1,11 +1,7 @@
 package com.mena97villalobos.theframer.fit
 
 import com.mena97villalobos.theframer.core.PictureProblem
-import com.mena97villalobos.theframer.gallery.galleryUserAgent
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.okhttp.OkHttp
-import io.ktor.client.plugins.HttpTimeout
-import io.ktor.client.plugins.UserAgent
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
@@ -23,8 +19,6 @@ import java.io.OutputStream
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
-private const val CONNECT_MILLIS = 15_000L
-private const val STALL_MILLIS = 30_000L
 private const val CHUNK_BYTES = 64 * 1024
 private const val PERCENT = 100
 
@@ -34,18 +28,6 @@ private const val NAME_PREFIX = "whole-"
 private const val UNREACHABLE = "The picture could not be downloaded. Check the connection and try again."
 private const val REFUSED = "The museum did not send the picture. Try again in a moment."
 private const val CUT_OFF = "The download was cut off. Try again."
-
-/**
- * The client for whole pictures. Originals are large, so there is no limit on how long one may take, only on how long
- * the server may be silent.
- */
-internal fun pictureHttpClient(stallMillis: Long = STALL_MILLIS): HttpClient = HttpClient(OkHttp) {
-    install(UserAgent) { agent = galleryUserAgent }
-    install(HttpTimeout) {
-        connectTimeoutMillis = CONNECT_MILLIS
-        socketTimeoutMillis = stallMillis
-    }
-}
 
 /**
  * The museum pictures downloaded into [dir]. A picture is there whole or not at all: it is written under another name

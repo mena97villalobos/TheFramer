@@ -1,6 +1,9 @@
 package com.mena97villalobos.theframer.fit
 
 import com.mena97villalobos.theframer.core.PictureProblem
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.HttpTimeout
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -69,7 +72,9 @@ private fun OutputStream.head(vararg lines: String, status: String = "200 OK") {
 class PictureDownloadsTest {
     private val picture = ByteArray(PICTURE_BYTES) { PICTURE_MARK }
     private val dir: File = createTempDirectory("downloads").toFile()
-    private val http = pictureHttpClient(stallMillis = 500)
+
+    /** Like the app's own client for pictures, which waits longer for a silent server. */
+    private val http = HttpClient(OkHttp) { install(HttpTimeout) { socketTimeoutMillis = 500 } }
 
     private val downloads = PictureDownloads(dir, http, ::startsLikeAPicture)
 
