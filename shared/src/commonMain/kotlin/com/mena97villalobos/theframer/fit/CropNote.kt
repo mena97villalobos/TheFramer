@@ -17,11 +17,21 @@ import com.mena97villalobos.designsystem.component.SectionBlurb
 internal sealed interface CropNote {
     data object None : CropNote
 
+    /** The picture can be moved, and was not yet. */
+    data object Movable : CropNote
+
     /** The crop has few pixels. */
     data object Soft : CropNote
 
     /** The picture is still on its way; [share] of it has arrived, null while nobody can say. */
     data class Opening(val caption: String, val share: Float?) : CropNote
+}
+
+/** What there is to say about the crop at [state]: that it is soft, or, on an [isUntouched] picture, that it moves. */
+internal fun CropGeometry.noteAt(state: CropState, isUntouched: Boolean): CropNote = when {
+    isSoft(state) -> CropNote.Soft
+    isUntouched && movesAt(state).isNotEmpty() -> CropNote.Movable
+    else -> CropNote.None
 }
 
 /**
@@ -37,8 +47,10 @@ internal fun NoteLine(note: CropNote, modifier: Modifier = Modifier) {
     }
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
         SectionBlurb("This part of the picture is small, so it may look soft on the TV.", spoken)
-        if (note is CropNote.Opening) {
-            MeterBar(note.caption, note.share, Modifier.fillMaxWidth(), live = true)
+        when (note) {
+            CropNote.Movable -> SectionBlurb("Drag the picture to choose the part the TV shows.")
+            is CropNote.Opening -> MeterBar(note.caption, note.share, Modifier.fillMaxWidth(), live = true)
+            CropNote.None, CropNote.Soft -> Unit
         }
     }
 }

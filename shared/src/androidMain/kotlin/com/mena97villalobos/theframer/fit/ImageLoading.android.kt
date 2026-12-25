@@ -39,7 +39,8 @@ internal actual suspend fun loadImage(source: ImageSource, onProgress: (Float) -
             if (source is ImageSource.Remote) downloads.discard(source.url)
             throw PictureProblem(NOT_A_PICTURE)
         }
-        LoadedImage(preview.asImageBitmap(), OriginalImage(source, stored.width, stored.height, orientation))
+        val original = OriginalImage(source, stored.width, stored.height, orientation, bytes = fileSize(uri))
+        LoadedImage(preview.asImageBitmap(), original)
     }
 
 internal actual suspend fun LoadedImage.turnedRight(): LoadedImage = pictureWork(NOT_TURNED) {
@@ -57,6 +58,10 @@ internal suspend fun locate(source: ImageSource, onProgress: (Float) -> Unit = {
         Uri.fromFile(downloads.fetch(source.url, onProgress))
     }
 }
+
+/** The size of the file at [uri]; -1 when the phone does not say. */
+private fun fileSize(uri: Uri): Long =
+    catchingFailure { resolver.openFileDescriptor(uri, "r")?.use { it.statSize } }.getOrNull() ?: -1
 
 /** The EXIF orientation of [uri]; [ExifOrientation.Normal] when it has none or it cannot be read. */
 private fun readOrientation(uri: Uri): ExifOrientation = catchingFailure {
