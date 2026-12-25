@@ -19,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -28,6 +29,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.isSpecified
 import com.mena97villalobos.designsystem.button.ButtonPair
 import com.mena97villalobos.designsystem.button.GhostIconButton
 import com.mena97villalobos.designsystem.button.OutlineButton
@@ -46,10 +50,15 @@ import com.mena97villalobos.theframer.gallery.Artwork
 import com.mena97villalobos.theframer.gallery.byline
 import com.mena97villalobos.theframer.gallery.shownTitle
 import com.mena97villalobos.theframer.kit.FramerIcons
+import com.mena97villalobos.theframer.kit.PANEL_ASPECT
 import com.mena97villalobos.theframer.kit.TvView
 import com.mena97villalobos.theframer.kit.TvViewState
+import kotlin.math.roundToInt
 
 private const val TITLE_LINES = 2
+
+/** The least of its pane a picture takes, as one part in so many; below that the pane scrolls instead. */
+private const val SMALLEST_PICTURE = 3
 
 /** Which picture Home shows: [day]'s own, or the one "Show another" stepped to [skips] times that day. */
 private data class DayChoice(val day: Long, val skips: Int = 0)
@@ -83,8 +92,9 @@ internal fun rememberDayPicture(pictures: List<Artwork>): DayPicture {
 internal class DayPictureActions(val onOpen: () -> Unit, val onSend: () -> Unit, val onAdjust: () -> Unit)
 
 /**
- * [artwork] as the TV shows it, its name, and what to do with it. [pictureModifier] sizes the picture, which runs to
- * the edges on a phone held upright; [textModifier] keeps the rest off them.
+ * [artwork] as the TV shows it, its name, and what to do with it. The picture runs to the edges, and [textModifier]
+ * keeps the rest off them. With a [room], the height it should all fit into, the picture is only as large as the name
+ * and the buttons leave it.
  */
 @Composable
 internal fun DayPictureCard(
@@ -94,11 +104,12 @@ internal fun DayPictureCard(
     modifier: Modifier = Modifier,
     pictureModifier: Modifier = Modifier,
     textModifier: Modifier = Modifier,
+    room: Dp = Dp.Unspecified,
 ) {
     val view = remember(artwork.key) { TvViewState() }
     // Coming back is when the phone is likely to be online again.
     OnForeground { if (view.hasFailed) view.retry() }
-    Column(modifier) {
+    val picture: @Composable () -> Unit = {
         Box(pictureModifier) {
             TvView(
                 model = artwork.previewUrl,
@@ -115,6 +126,8 @@ internal fun DayPictureCard(
             )
             if (view.hasFailed) OfflinePicture(view::retry, Modifier.matchParentSize())
         }
+    }
+    val text: @Composable () -> Unit = {
         Column(textModifier) {
             DayCaption(artwork, onShowAnother)
             ButtonPair(
@@ -134,7 +147,35 @@ internal fun DayPictureCard(
             )
         }
     }
+    PictureOverText(picture, text, room, modifier)
 }
+
+/** Measures the [text] first, so that [picture] can be given what it leaves of the [room]. */
+@Composable
+private fun PictureOverText(
+    picture: @Composable () -> Unit,
+    text: @Composable () -> Unit,
+    room: Dp,
+    modifier: Modifier = Modifier,
+) {
+    Layout(contents = listOf(picture, text), modifier = modifier) { (pictures, texts), constraints ->
+        val words = texts.first().measure(constraints.copy(minHeight = 0))
+        val width = if (room.isSpecified) {
+            pictureWidth(constraints.maxWidth, room.roundToPx() - words.height)
+        } else {
+            constraints.maxWidth
+        }
+        val shown = pictures.first().measure(Constraints.fixedWidth(width))
+        layout(constraints.maxWidth, shown.height + words.height) {
+            shown.placeRelative(0, 0)
+            words.placeRelative(0, shown.height)
+        }
+    }
+}
+
+/** The width of a picture in the TV's shape that is [height] tall, in a pane [pane] wide: at least a third of it. */
+internal fun pictureWidth(pane: Int, height: Int): Int =
+    (height * PANEL_ASPECT).roundToInt().coerceIn(pane / SMALLEST_PICTURE, pane)
 
 @Composable
 private fun DayCaption(artwork: Artwork, onShowAnother: () -> Unit) {

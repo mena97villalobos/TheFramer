@@ -5,13 +5,13 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,7 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.unit.min
+import androidx.compose.ui.unit.Dp
 import com.mena97villalobos.designsystem.button.CircleIconButton
 import com.mena97villalobos.designsystem.component.InfoBanner
 import com.mena97villalobos.designsystem.component.LoadingSpinner
@@ -42,15 +42,12 @@ import com.mena97villalobos.theframer.gallery.GalleryKind
 import com.mena97villalobos.theframer.gallery.shownTitle
 import com.mena97villalobos.theframer.gallery.themesFor
 import com.mena97villalobos.theframer.kit.FramerIcons
-import com.mena97villalobos.theframer.kit.PANEL_ASPECT
 import com.mena97villalobos.theframer.kit.landscape
 import com.mena97villalobos.theframer.kit.screenGutter
 import com.mena97villalobos.theframer.kit.sideInsets
 import com.mena97villalobos.theframer.send.SendController
 import com.mena97villalobos.theframer.send.closedSendLine
 
-/** How much of a landscape window's height the picture may take, so that its buttons fit above the gesture bar. */
-private const val LANDSCAPE_PICTURE_HEIGHT = 0.42f
 private const val LANDSCAPE_PICTURE_PANE = 0.46f
 
 /** The rail shows the newest of the saved ones; the others are behind "See all". */
@@ -77,8 +74,8 @@ internal fun HomeScreen(
         ScreenScaffold(modifier = modifier) {
             Row(Modifier.fillMaxSize().windowInsetsPadding(sideInsets).windowInsetsPadding(WindowInsets.statusBars)) {
                 BoxWithConstraints(Modifier.weight(LANDSCAPE_PICTURE_PANE).fillMaxHeight()) {
-                    val pictureWidth = min(maxWidth - screenGutter, maxHeight * LANDSCAPE_PICTURE_HEIGHT * PANEL_ASPECT)
-                    ScrollingPane {
+                    val gestureBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                    ScrollingPane(clearance = DesignSpace.s8) {
                         SendingBanner(services.send, Modifier.padding(start = screenGutter))
                         today.artwork?.let { artwork ->
                             DayPictureCard(
@@ -87,8 +84,8 @@ internal fun HomeScreen(
                                 onShowAnother = today.onShowAnother,
                                 modifier = Modifier.padding(start = screenGutter),
                                 pictureModifier = Modifier
-                                    .width(pictureWidth)
                                     .clip(RoundedCornerShape(LocalDesignMetrics.current.radiusCard)),
+                                room = maxHeight - gestureBar - DesignSpace.s8,
                             )
                         }
                     }
@@ -128,15 +125,20 @@ private fun HomeBar(onSettings: () -> Unit) {
     TopBar(title = "TheFramer", actions = { CircleIconButton(DesignIcons.Settings, "Settings", onSettings) })
 }
 
+/** A column that scrolls; [clearance] is the space it keeps between its end and the gesture bar. */
 @Composable
-private fun ScrollingPane(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+private fun ScrollingPane(
+    modifier: Modifier = Modifier,
+    clearance: Dp = DesignSpace.s24,
+    content: @Composable () -> Unit,
+) {
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             // Inside the scroll: the list runs under the gesture bar while scrolling and ends above it.
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(bottom = DesignSpace.s24),
+            .padding(bottom = clearance),
         verticalArrangement = Arrangement.spacedBy(DesignSpace.s20),
     ) { content() }
 }
