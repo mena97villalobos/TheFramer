@@ -255,6 +255,22 @@ class GalleryFeedTest {
     }
 
     @Test
+    fun aListThatGoesOnDoesNotHoldBackForASourceThatHangs() = runTest {
+        val fast = FakeCollection(Chicago, listOf(pageOf(Chicago, 1..20)), takes = 100)
+        val hanging = FakeCollection(Cleveland, listOf(pageOf(Cleveland, 1..20)), takes = 60_000)
+        val feed = feedOf(fast, hanging)
+        feed.start()
+        wait(500)
+        feed.stop()
+        runCurrent()
+        feed.start()
+        wait(PATIENCE_MS)
+        assertEquals(setOf(Cleveland), feed.state.value.asking)
+        assertTrue(feed.state.value.hasMore)
+        advanceUntilIdle()
+    }
+
+    @Test
     fun nothingFeaturedIsNoAnswerButNothingFoundIsOne() = runTest {
         val empty = pageOf(Chicago, IntRange.EMPTY)
         val opening = feedOf(FakeCollection(Chicago, listOf(empty)))

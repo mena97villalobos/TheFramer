@@ -119,6 +119,7 @@ internal class GalleryFeed(
     fun stop() = act {
         started = false
         patience?.cancel()
+        patience = null
         lanes.forEach { lane ->
             lane.asking?.cancel()
             lane.asking = null
