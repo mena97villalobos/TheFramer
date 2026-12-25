@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -29,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -51,6 +53,7 @@ import com.mena97villalobos.designsystem.tokens.DesignIconSize
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.designsystem.tokens.DesignTypeScale
 import com.mena97villalobos.theframer.core.PlatformBackHandler
+import com.mena97villalobos.theframer.kit.FramerIcons
 import com.mena97villalobos.theframer.kit.Glyph
 import com.mena97villalobos.theframer.kit.PANEL_ASPECT
 import com.mena97villalobos.theframer.kit.Picture
@@ -59,7 +62,9 @@ import com.mena97villalobos.theframer.kit.screenGutter
 
 private const val PORTRAIT_COLUMNS = 2
 private const val LOADING_TILES = 6
-private const val AWAY_ALPHA = 0.5f
+
+/** How faint a picture is that nothing can be done with just now. */
+internal const val AWAY_ALPHA = 0.5f
 private const val WIDE_TILE_STEPS = 4
 private val WideTile = DesignSpace.s40 * WIDE_TILE_STEPS
 
@@ -122,9 +127,10 @@ internal fun TvPictureGrid(
                 )
             }
         }
-        items(listing.pictures, key = { it.contentId }) { picture ->
+        itemsIndexed(listing.pictures, key = { _, picture -> picture.contentId }) { index, picture ->
             PictureTile(
                 picture = picture,
+                spoken = picture.spokenTitle(index + 1, listing.pictures.size),
                 thumbnail = listing.thumbnails[picture.contentId],
                 thumbnailsDone = thumbnailsDone,
                 selected = picture.contentId in state.selected,
@@ -213,6 +219,7 @@ private fun PulsingWell(modifier: Modifier = Modifier) {
 @Composable
 private fun PictureTile(
     picture: TvPicture,
+    spoken: String,
     thumbnail: ByteArray?,
     thumbnailsDone: Boolean,
     selected: Boolean,
@@ -228,31 +235,36 @@ private fun PictureTile(
         selecting = selecting,
         onClickLabel = if (selecting) "Select" else "Open",
         onLongClickLabel = "Select several",
-        badge = if (picture.inSlideshow) ({ SlideshowBadge() }) else null,
+        badge = if (picture.inSlideshow) ({ PictureBadge(FramerIcons.Heart, "My pick") }) else null,
         modifier = modifier.fillMaxWidth().aspectRatio(PANEL_ASPECT),
     ) {
-        TvThumbnail(picture, thumbnail, thumbnailsDone, Modifier.fillMaxSize())
+        TvThumbnail(picture, thumbnail, thumbnailsDone, Modifier.fillMaxSize(), spoken)
     }
 }
 
-/** The mark of a picture in the slideshow: in words, or the star alone where large text would cut the word. */
+/** A mark on a picture: [icon] and [text], or the glyph alone where large text would cut the words. */
 @Composable
-private fun SlideshowBadge() {
-    val inset = Modifier.padding(DesignSpace.s4)
+internal fun PictureBadge(icon: ImageVector, text: String, modifier: Modifier = Modifier) {
+    val inset = modifier.padding(DesignSpace.s4)
     if (largeText) {
         val colors = LocalDesignColors.current
         Box(inset.clip(CircleShape).background(colors.InverseSurface).padding(DesignSpace.s6)) {
-            Glyph(DesignIcons.Star, "In the slideshow", size = DesignIconSize.inline, tint = colors.OnInverseSurface)
+            Glyph(icon, text, size = DesignIconSize.inline, tint = colors.OnInverseSurface)
         }
     } else {
-        StatusChip(StatusTone.Info, "Slideshow", inset, icon = DesignIcons.Star)
+        StatusChip(StatusTone.Info, text, inset, icon = icon)
     }
 }
 
 /** A picture on the TV, small: pulsing until its [bytes] arrive, and a plain glyph when [done] and there are none. */
 @Composable
-internal fun TvThumbnail(picture: TvPicture, bytes: ByteArray?, done: Boolean, modifier: Modifier = Modifier) {
-    val title = picture.displayTitle
+internal fun TvThumbnail(
+    picture: TvPicture,
+    bytes: ByteArray?,
+    done: Boolean,
+    modifier: Modifier = Modifier,
+    spoken: String = picture.displayTitle,
+) {
     if (bytes != null) {
         val context = LocalPlatformContext.current
         // Named for the memory cache, which has no key for bytes, so scrolling back does not decode it again. By its
@@ -261,9 +273,9 @@ internal fun TvThumbnail(picture: TvPicture, bytes: ByteArray?, done: Boolean, m
             val key = "tv:${picture.contentId}:${bytes.contentHashCode()}"
             ImageRequest.Builder(context).data(bytes).memoryCacheKey(key).build()
         }
-        Picture(request, title, modifier)
+        Picture(request, spoken, modifier)
     } else {
-        Box(modifier.semantics { contentDescription = title }, contentAlignment = Alignment.Center) {
+        Box(modifier.semantics { contentDescription = spoken }, contentAlignment = Alignment.Center) {
             if (done) {
                 Glyph(DesignIcons.Image, contentDescription = null, tint = LocalDesignColors.current.TextSubtler)
             } else {

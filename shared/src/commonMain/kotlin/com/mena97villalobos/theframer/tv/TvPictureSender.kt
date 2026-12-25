@@ -52,7 +52,6 @@ internal class TvPictureSender(
             onStep(TvStep.Showing)
             showPlaced(connection, picture, placed) { onStep(TvStep.Sending(it)) }
         }
-        result?.exceptionOrNull()?.let { logTvFailure("Sending the picture failed", it) }
         return when {
             result == null -> TvOutcome.NoTv
 

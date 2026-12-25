@@ -89,15 +89,15 @@ internal class TvLibraryController(
         }
     }
 
-    /** Puts [ids] in the TV's Favourites, which "My picks" goes through, or takes them out; then checks the list. */
+    /** Puts [ids] in My picks, which are the TV's Favourites, or takes them out; then checks the list. */
     fun setInSlideshow(ids: Set<String>, inSlideshow: Boolean) = act { connection ->
         ids.forEach { connection.session.setFavourite(it, inSlideshow) }
         val now = connection.listPictures()
         val missed = now.count { it.contentId in ids && it.inSlideshow != inSlideshow }
         mutableState.update { it.withPictures(now).copy(selected = it.selected - ids) }
         when {
-            missed == 0 && inSlideshow -> TvNotice("Added to the slideshow", NoticeTone.Done)
-            missed == 0 -> TvNotice("Taken out of the slideshow", NoticeTone.Done)
+            missed == 0 && inSlideshow -> TvNotice("Added to My picks", NoticeTone.Done)
+            missed == 0 -> TvNotice("Taken out of My picks", NoticeTone.Done)
             missed == ids.size -> TvNotice("The TV did not change it. Try again.", NoticeTone.Failed)
             else -> TvNotice("The TV did not change $missed of the ${ids.size} pictures.", NoticeTone.Failed)
         }
@@ -184,6 +184,7 @@ internal fun myPhotos(
                 sentOn = sentDay(it.imageDate, dayLabel),
                 title = picture?.title,
                 artist = picture?.artist,
+                export = picture?.path,
             )
         }
 }

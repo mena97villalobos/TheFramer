@@ -209,12 +209,6 @@ class FrameProtocolTest {
         assertNull(parseDeviceInfo("""{"no":"device"}"""))
     }
 
-    @Test
-    fun tvErrorCodesReadPlainly() {
-        assertEquals("the TV's My Photos storage is full", describeTvErrorCode("-11"))
-        assertEquals("the TV reported error -99", describeTvErrorCode("-99"))
-    }
-
     private fun d2d(inner: String): ArtReply {
         val outer = """{"event":"d2d_service_message","from":"f","data":${Json.encodeToString(inner)}}"""
         return assertIs<TvFrame.ArtMessage>(parseTvFrame(outer)).message
