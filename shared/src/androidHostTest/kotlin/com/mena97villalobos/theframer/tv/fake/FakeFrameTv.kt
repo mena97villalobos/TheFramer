@@ -80,6 +80,8 @@ class FakeFrameTv(
         val answerDelete: Boolean = true,
         val imageAddedDelayMillis: Long = 0,
         val applyFavourites: Boolean = true,
+        /** Whether the remote channel says anything at all once it is open: a TV that is still starting does not. */
+        val remoteAnswers: Boolean = true,
         /** What a client with a token the TV forgot gets on the remote channel; null for the same as a new client. */
         val staleToken: Pairing? = null,
         /** Whether the TV says at all that it kept an upload. */
@@ -95,6 +97,7 @@ class FakeFrameTv(
         /** Sent in place of the picture list. */
         val contentListText: String? = null,
         val answerThumbnails: Boolean = true,
+        /** The pictures the TV refuses to show, and the error it gives for it: -4 is "no such picture". */
         val refuseSelectOf: Set<String> = emptySet(),
         val refuseSelectWith: String = "-4",
         /** Refuses to show an upload before its `image_added` went out: the TV does not know the id until then. */
@@ -271,6 +274,10 @@ class FakeFrameTv(
     private suspend fun DefaultWebSocketServerSession.remoteChannel(name: String?, token: String?) {
         pairingNames += name.orEmpty()
         remoteTokens += token
+        if (!behaviour.remoteAnswers) {
+            holdOpen()
+            return
+        }
         if (token != null && token in issuedTokens) {
             val listedName = if (behaviour.strangerToken == null) name else "U21hcnRUaGluZ3M="
             val listedToken = behaviour.strangerToken ?: token

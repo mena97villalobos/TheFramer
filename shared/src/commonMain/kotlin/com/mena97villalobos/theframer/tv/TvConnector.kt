@@ -17,7 +17,11 @@ import kotlinx.coroutines.withContext
 
 /** What an attempt to connect may do. */
 internal enum class ConnectMode {
-    /** Nobody asked for it: only with a stored pairing, and it stops where the TV would have to ask for Allow. */
+    /**
+     * Nobody asked for it: only with a stored pairing, and it stops where the TV would have to ask for Allow. The app
+     * hears that a pairing is gone only by trying it. What a Frame of 2026 does with a token it forgot is not known: it
+     * may refuse it at once, or put its prompt on the screen until the app gives up, ten seconds later.
+     */
     Quiet,
 
     /** The user asked for it, so the TV may ask to press Allow. */
@@ -142,6 +146,10 @@ internal class TvConnector(
         }
         try {
             client.pair(endpoint, stored, client.timeouts.run { if (asked) pairingMillis else openMillis })
+        } catch (e: FrameTvException.PairingTimedOut) {
+            // Silence says nothing about the pairing. It is only taken for a forgotten one when somebody is there to
+            // press Allow, because a TV may also ignore a token it does not know.
+            throw if (e.silent && !asked) FrameTvException.NotReady() else e
         } finally {
             hint.cancel()
         }

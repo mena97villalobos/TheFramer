@@ -11,8 +11,8 @@ internal sealed class FrameTvException(message: String) : Exception(message) {
     /** Something else answers at the address the TV had: the router gave it to another device. */
     class OtherDevice : FrameTvException("Another device has the TV's address")
 
-    /** `ms.channel.timeOut` while pairing, or no answer in time: Allow was not pressed. */
-    class PairingTimedOut : FrameTvException("The TV did not allow the connection in time")
+    /** Allow was not pressed: the TV said `ms.channel.timeOut`, or it was [silent] all the time it was given. */
+    class PairingTimedOut(val silent: Boolean = false) : FrameTvException("The TV did not allow the connection in time")
 
     /** `ms.channel.unauthorized`: the user pressed Deny. */
     class PairingDenied : FrameTvException("The TV refused the connection")

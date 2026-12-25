@@ -164,6 +164,28 @@ class TvControllerTest {
     }
 
     @Test
+    fun aTvThatIsSilentHasNotForgottenThePhone() = runBlocking {
+        pairedEarlier()
+        tv.behaviour = tv.behaviour.copy(remoteAnswers = false)
+        val hurried = TestPlatform(jpeg, timeouts = TEST_TIMEOUTS.copy(openMillis = 700, pairingMillis = 700))
+        hurried.tokens.tokens += platform.tokens.tokens
+        hurried.tokens.last = platform.tokens.last
+        val controller = controller(hurried)
+        controller.connectToLast(ConnectMode.Quiet)
+        val failed = controller.awaitFailed()
+        assertEquals(ConnectProblem.Other, failed.problem, failed.message)
+        assertTrue("did not answer" in failed.message, failed.message)
+
+        // Whoever asked for it gets another chance to press Allow: the TV may be ignoring a token it forgot.
+        tv.remoteTokens.clear()
+        controller.connectToLast(ConnectMode.Asked)
+        controller.awaitState { it.connection is ConnectionState.Connecting }
+        assertEquals(ConnectProblem.NotPaired, controller.awaitFailed().problem)
+        assertEquals(listOf(platform.tokens.tokens[tv.deviceId], null), tv.remoteTokens.toList())
+        controller.close()
+    }
+
+    @Test
     fun aQuietConnectReachesNothingItMayNot() = runBlocking {
         pairedEarlier()
         val last = checkNotNull(platform.tokens.last)
