@@ -29,13 +29,14 @@ import com.mena97villalobos.theframer.kit.SheetHeader
 internal fun TvPictureSheet(
     picture: TvPicture,
     thumbnail: ByteArray?,
+    thumbnailsDone: Boolean,
     state: TvLibraryState,
     library: TvLibraryController,
     connected: Boolean,
     onClose: () -> Unit,
 ) {
     var confirming by rememberSaveable { mutableStateOf(false) }
-    val body: @Composable (Modifier) -> Unit = { PictureAndSupport(picture, thumbnail, it) }
+    val body: @Composable (Modifier) -> Unit = { PictureAndSupport(picture, thumbnail, thumbnailsDone, it) }
     val actions: @Composable (Modifier) -> Unit = {
         PictureActions(picture, state, library, connected, onDelete = { confirming = true }, modifier = it)
     }
@@ -69,10 +70,15 @@ internal fun TvPictureSheet(
 }
 
 @Composable
-private fun PictureAndSupport(picture: TvPicture, thumbnail: ByteArray?, modifier: Modifier = Modifier) {
+private fun PictureAndSupport(
+    picture: TvPicture,
+    thumbnail: ByteArray?,
+    thumbnailsDone: Boolean,
+    modifier: Modifier = Modifier,
+) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(DesignSpace.s16)) {
         SectionCard {
-            TvThumbnail(picture, thumbnail, done = true, Modifier.fillMaxWidth().aspectRatio(PANEL_ASPECT))
+            TvThumbnail(picture, thumbnail, thumbnailsDone, Modifier.fillMaxWidth().aspectRatio(PANEL_ASPECT))
         }
         // The title says when it was sent for a picture without a name of its own.
         if (picture.title != null) {

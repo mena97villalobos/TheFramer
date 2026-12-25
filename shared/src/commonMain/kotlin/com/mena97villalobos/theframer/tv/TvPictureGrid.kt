@@ -90,6 +90,8 @@ internal fun TvPictureGrid(
     modifier: Modifier = Modifier,
 ) {
     val listing = state.loaded ?: return
+    // Without a connection no more will come.
+    val thumbnailsDone = listing.thumbnailsDone || !connected
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     var picking by rememberSaveable { mutableStateOf(false) }
     val selecting = picking || state.selected.isNotEmpty()
@@ -124,7 +126,7 @@ internal fun TvPictureGrid(
             PictureTile(
                 picture = picture,
                 thumbnail = listing.thumbnails[picture.contentId],
-                thumbnailsDone = listing.thumbnailsDone || !connected,
+                thumbnailsDone = thumbnailsDone,
                 selected = picture.contentId in state.selected,
                 selecting = selecting,
                 onClick = {
@@ -143,6 +145,7 @@ internal fun TvPictureGrid(
         TvPictureSheet(
             picture = picture,
             thumbnail = listing.thumbnails[picture.contentId],
+            thumbnailsDone = thumbnailsDone,
             state = state,
             library = library,
             connected = connected,
