@@ -45,8 +45,8 @@ import com.mena97villalobos.theframer.kit.sideInsets
 import com.mena97villalobos.theframer.send.SendController
 import com.mena97villalobos.theframer.send.closedSendLine
 
-/** How much of a landscape window the picture may take from the top, so its buttons fit under it. */
-private const val LANDSCAPE_PICTURE_HEIGHT = 0.5f
+/** How much of a landscape window's height the picture may take, so that its buttons fit above the gesture bar. */
+private const val LANDSCAPE_PICTURE_HEIGHT = 0.42f
 private const val LANDSCAPE_PICTURE_PANE = 0.46f
 
 /** The rail shows the newest of the saved ones; the others are behind "See all". */

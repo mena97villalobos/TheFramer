@@ -13,9 +13,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +63,16 @@ internal fun PictureRail(
 ) {
     // Two tiles and the edge of a third on a phone, so that it shows there is more.
     val tileWidth = DesignSpace.s40 * if (largeText) LARGE_TILE_FACTOR else TILE_FACTOR
+    val state = rememberLazyListState()
+    val first = items.firstOrNull()?.key
+    var knownFirst by rememberSaveable { mutableStateOf(first) }
+    LaunchedEffect(first) {
+        // A list holds its place when something comes in before it, which would hide the picture that was just sent.
+        if (first != knownFirst) {
+            knownFirst = first
+            state.scrollToItem(0)
+        }
+    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(DesignSpace.s4)) {
         Row(
             modifier = Modifier
@@ -68,6 +84,7 @@ internal fun PictureRail(
             if (onSeeAll != null) TextActionButton("See all", onSeeAll)
         }
         LazyRow(
+            state = state,
             contentPadding = PaddingValues(horizontal = screenGutter),
             horizontalArrangement = Arrangement.spacedBy(DesignSpace.s12),
         ) {

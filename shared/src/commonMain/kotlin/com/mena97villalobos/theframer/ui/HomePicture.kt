@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -137,7 +138,8 @@ private fun DayCaption(artwork: Artwork, onShowAnother: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // The picture above already says it to a screen reader.
             MonoLabel("Picture of the day", Modifier.weight(1f).clearAndSetSemantics {})
-            GhostIconButton(FramerIcons.Shuffle, "Show another", onShowAnother)
+            // The button is wider than its glyph; moved so that the glyph ends where the buttons below do.
+            GhostIconButton(FramerIcons.Shuffle, "Show another", onShowAnother, Modifier.offset(x = DesignSpace.s12))
         }
         Column(
             modifier = Modifier.semantics(mergeDescendants = true) {

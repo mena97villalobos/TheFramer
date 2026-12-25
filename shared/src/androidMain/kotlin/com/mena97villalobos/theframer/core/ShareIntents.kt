@@ -4,7 +4,9 @@ import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
 import com.mena97villalobos.theframer.fit.catchingFailure
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -57,15 +59,28 @@ private fun Intent.streams(): List<String> = catchingFailure {
     }
 }.getOrDefault(emptyList()).map { it.toString() }
 
-/** Copies the picture at [uri] into the cache, after deleting the copies that are more than a day old. */
+/**
+ * Deletes the copies of pictures shared more than a day ago, in the background. Not for a restored app: its editor may
+ * be open on one of them.
+ */
+fun deleteOldShares() {
+    CoroutineScope(Dispatchers.IO).launch { deleteOldCopies() }
+}
+
+private fun sharedDir(): File = File(AndroidAppContext.get().cacheDir, SHARED_DIR)
+
+private fun deleteOldCopies() {
+    val oldest = System.currentTimeMillis() - COPY_MAX_AGE_MILLIS
+    sharedDir().listFiles().orEmpty().filter { it.lastModified() < oldest }.forEach { it.delete() }
+}
+
+/** Copies the picture at [uri] into the cache. */
 private suspend fun copyShared(uri: Uri): ImageSource.Local = withContext(Dispatchers.IO) {
-    val context = AndroidAppContext.get()
-    val dir = File(context.cacheDir, SHARED_DIR).apply { mkdirs() }
-    val now = System.currentTimeMillis()
-    dir.listFiles().orEmpty().filter { now - it.lastModified() > COPY_MAX_AGE_MILLIS }.forEach { it.delete() }
-    val copy = File(dir, "shared-$now")
+    deleteOldCopies()
+    val copy = File(sharedDir().apply { mkdirs() }, "shared-${System.currentTimeMillis()}")
     try {
-        val stream = checkNotNull(context.contentResolver.openInputStream(uri)) { "Nothing to read at the address." }
+        val resolver = AndroidAppContext.get().contentResolver
+        val stream = checkNotNull(resolver.openInputStream(uri)) { "Nothing to read at the address." }
         stream.use { input -> copy.outputStream().use { input.copyTo(it) } }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(copy.path, bounds)

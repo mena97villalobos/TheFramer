@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.mena97villalobos.theframer.core.AndroidAppContext
+import com.mena97villalobos.theframer.core.deleteOldShares
 import com.mena97villalobos.theframer.core.receiveShare
 import com.mena97villalobos.theframer.gallery.configureGallery
 import com.mena97villalobos.theframer.ui.App
@@ -20,7 +21,10 @@ class MainActivity : ComponentActivity() {
         // Restored after a process death, or opened from the recent apps, the activity still carries the intent it was
         // first started with. A picture shared then was opened then.
         val seenBefore = savedInstanceState != null || intent.hasFlag(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
-        if (!seenBefore) receiveShare(intent)
+        if (!seenBefore) {
+            deleteOldShares()
+            receiveShare(intent)
+        }
         setContent { App() }
     }
 

@@ -26,7 +26,12 @@ internal actual fun rememberShareImage(): (image: ExportedImage, title: String) 
                 clipData = ClipData.newUri(context.contentResolver, title, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(Intent.createChooser(send, null))
+            val chooser = Intent.createChooser(send, null).apply {
+                // This app takes shared pictures too, and offering it here would lead in a circle.
+                val self = context.packageManager.getLaunchIntentForPackage(context.packageName)?.component
+                putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, listOfNotNull(self).toTypedArray())
+            }
+            context.startActivity(chooser)
         }
     }
 }
