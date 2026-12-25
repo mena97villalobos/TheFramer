@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -33,8 +34,12 @@ internal fun TvDetailsSheet(state: TvUiState, controller: TvController, onClose:
     val name = state.last?.displayName ?: UNNAMED_TV
     val connected = state.connection as? ConnectionState.Connected
     val danger = LocalDesignColors.current.Danger
-    // The TV turns art mode on and off without telling.
-    LaunchedEffect(controller) { controller.refreshArtMode() }
+    val look by controller.look.state.collectAsState()
+    LaunchedEffect(controller) {
+        // The TV turns art mode on and off without telling.
+        controller.refreshArtMode()
+        controller.look.load()
+    }
     BottomSheet(onDismiss = onClose, wrapContent = true, scrollable = true, paneTitle = "TV details") {
         Column(
             modifier = Modifier.fillMaxWidth().padding(bottom = DesignSpace.s24),
@@ -52,6 +57,7 @@ internal fun TvDetailsSheet(state: TvUiState, controller: TvController, onClose:
                     Fact("Art API", connected.apiVersion ?: "Not reported", mono = connected.apiVersion != null)
                 }
             }
+            LookSection(look, controller.look, enabled = connected != null)
             SectionLabel("How sending works")
             SectionBlurb(HOW_IT_WORKS)
             OutlineButton(

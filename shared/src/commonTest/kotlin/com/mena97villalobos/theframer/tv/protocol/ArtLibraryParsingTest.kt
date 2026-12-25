@@ -69,6 +69,21 @@ class ArtLibraryParsingTest {
     }
 
     @Test
+    fun theLookOfArtModeAsRecorded() {
+        // From the 2022 Frame's fixture in the samsungframetv project.
+        val data = """[{"item": "brightness", "value": "0", "min": "0", "max": "10"},""" +
+            """ {"item": "color_temperature", "value": "3", "min": "-5", "max": "5"},""" +
+            """ {"item": "motion_timer", "value": "off", "valid_values": "[\"off\", \"5\"]"}]"""
+        val expected = mapOf(
+            ArtLookSetting.Brightness to ArtLookValue(0, 0..10),
+            ArtLookSetting.ColourTone to ArtLookValue(3, -5..5),
+        )
+        assertEquals(expected, parseArtLook(reply("data" to data)))
+        assertEquals(emptyMap(), parseArtLook(reply("data" to """[{"item": "brightness", "value": "0"}]""")))
+        assertEquals(emptyMap(), parseArtLook(reply()))
+    }
+
+    @Test
     fun slideshowNameFollowsTheApiVersion() {
         assertEquals("auto_rotation", slideshowNames("2.03").first())
         assertEquals("slideshow", slideshowNames("4.3.4.0").first())
