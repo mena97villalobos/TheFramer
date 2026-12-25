@@ -217,6 +217,16 @@ class CropGeometryTest {
         assertFalse(geometry.isUpscaled(justEnough))
     }
 
+    @Test
+    fun aRectScalesIntoASmallerCopyAndStaysInside() {
+        val rect = PixelRect(left = 1000, top = 375, width = 3000, height = 1688)
+        assertEquals(PixelRect(512, 192, 1536, 864), rect.scaledTo(2048, 1536, 4000, 3000))
+        val whole = PixelRect(0, 0, 4000, 3000)
+        assertEquals(PixelRect(0, 0, 2047, 1535), whole.scaledTo(2047, 1535, 4000, 3000))
+        val corner = PixelRect(3999, 2999, 1, 1)
+        assertEquals(PixelRect(9, 9, 1, 1), corner.scaledTo(10, 10, 4000, 3000))
+    }
+
     private fun sourceUnder(geometry: CropGeometry, state: CropState, x: Double, y: Double): Pair<Double, Double> {
         val perFrame = geometry.cropWidth(state) / frame
         return (geometry.cropLeft(state) + x * perFrame) to (geometry.cropTop(state) + y * perFrame)

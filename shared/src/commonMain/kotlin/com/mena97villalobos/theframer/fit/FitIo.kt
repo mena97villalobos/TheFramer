@@ -5,32 +5,46 @@ import com.mena97villalobos.theframer.core.ArtworkCredit
 import com.mena97villalobos.theframer.core.ExportedImage
 import com.mena97villalobos.theframer.core.FramePanel
 import com.mena97villalobos.theframer.core.ImageSource
+import com.mena97villalobos.theframer.core.PictureProblem
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * A picture opened for the editor: a downsampled, already oriented [preview] to draw, the full-resolution oriented
- * size ([width] by [height]) the crop math works in, and what the export needs to read the original again.
+ * A picture opened for the editor: a [preview] to draw, smaller and already turned upright, and what the export needs
+ * to read the original [source] again. The crop math works in the original's pixels, [width] by [height] once turned.
  */
 internal class LoadedImage(
     val preview: ImageBitmap,
-    val width: Int,
-    val height: Int,
+    val source: ImageSource,
     val rawWidth: Int,
     val rawHeight: Int,
     val orientation: ExifOrientation,
-    val location: String,
-)
+) {
+    val width: Int = orientation.orientedWidth(rawWidth, rawHeight)
+    val height: Int = orientation.orientedHeight(rawWidth, rawHeight)
 
-/** Opens [source]: downloads a remote picture to the cache first, reads its EXIF orientation and decodes a preview. */
-internal expect suspend fun loadImage(source: ImageSource): LoadedImage
+    /** Where the crop may go and where it starts, for the editor, for Reset and for a picture sent as it is. */
+    val geometry: CropGeometry = CropGeometry(width, height)
+}
 
-/** Writes [crop] (oriented source pixels) of [image] as a JPEG at the panel size and returns it. */
-internal expect suspend fun exportCrop(image: LoadedImage, crop: PixelRect, credit: ArtworkCredit?): ExportedImage
+/** The credit a museum picture carries; the user's own photo has none. */
+internal val ImageSource.credit: ArtworkCredit? get() = (this as? ImageSource.Remote)?.credit
+
+/**
+ * Opens [source]: downloads a museum picture first, telling [onProgress] the share that arrived when it is known, reads
+ * the EXIF orientation and decodes a preview. Throws a [PictureProblem].
+ */
+internal expect suspend fun loadImage(source: ImageSource, onProgress: (Float) -> Unit = {}): LoadedImage
+
+/** Writes [crop] (oriented source pixels) of [image] as a JPEG at the panel size. Throws a [PictureProblem]. */
+internal expect suspend fun exportCrop(image: LoadedImage, crop: PixelRect): ExportedImage
+
+/** [crop] of [image] as the editor shows it, for the app's image loader. */
+internal expect fun cropPreview(image: LoadedImage, crop: PixelRect): Any
 
 /** A screen-sized preview of an exported JPEG. */
 internal expect suspend fun loadExportPreview(image: ExportedImage): ImageBitmap
 
-/** Copies [image] into the shared photo library. */
+/** Copies [image] into the shared photo library. Throws a [PictureProblem]. */
 internal expect suspend fun saveToPhotos(image: ExportedImage)
 
 /** Which raw pixels to decode for a crop, and the decoder sample size that keeps it at least panel-wide. */
@@ -45,13 +59,18 @@ internal fun planExport(crop: PixelRect, orientation: ExifOrientation, rawWidth:
 
 /**
  * The affine transform (as in [ExifOrientation.rawToOrientedAffine]) that orients a decoded raw region of
- * [regionWidth] by [regionHeight] pixels and stretches it onto the whole panel.
+ * [regionWidth] by [regionHeight] pixels and stretches it onto a whole sheet of [width] by [height].
  */
-internal fun exportAffine(orientation: ExifOrientation, regionWidth: Int, regionHeight: Int): Affine =
-    orientation.rawToOrientedAffine(regionWidth.toDouble(), regionHeight.toDouble()).thenScale(
-        sx = FramePanel.WIDTH.toDouble() / orientation.orientedWidth(regionWidth, regionHeight),
-        sy = FramePanel.HEIGHT.toDouble() / orientation.orientedHeight(regionWidth, regionHeight),
-    )
+internal fun sheetAffine(
+    orientation: ExifOrientation,
+    regionWidth: Int,
+    regionHeight: Int,
+    width: Int,
+    height: Int,
+): Affine = orientation.rawToOrientedAffine(regionWidth.toDouble(), regionHeight.toDouble()).thenScale(
+    sx = width.toDouble() / orientation.orientedWidth(regionWidth, regionHeight),
+    sy = height.toDouble() / orientation.orientedHeight(regionWidth, regionHeight),
+)
 
 /** Runs [block], turning any failure but cancellation into a failed [Result]. */
 internal inline fun <T> catchingFailure(block: () -> T): Result<T> = try {
@@ -60,4 +79,9 @@ internal inline fun <T> catchingFailure(block: () -> T): Result<T> = try {
     throw cancelled
 } catch (failure: Exception) {
     Result.failure(failure)
+}
+
+/** Runs [block]; a failure without a sentence for the user leaves as a [PictureProblem] that says [otherwise]. */
+internal inline fun <T> explaining(otherwise: String, block: () -> T): T = catchingFailure(block).getOrElse { failure ->
+    throw failure as? PictureProblem ?: PictureProblem(otherwise, failure)
 }

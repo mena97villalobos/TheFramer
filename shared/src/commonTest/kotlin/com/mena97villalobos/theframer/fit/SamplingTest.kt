@@ -5,12 +5,27 @@ import kotlin.test.assertEquals
 
 class SamplingTest {
     @Test
-    fun previewSampleKeepsTheLongSideAtLeastTheTarget() {
-        assertEquals(1, largestSampleSizeKeeping(1000, PREVIEW_LONG_SIDE))
-        assertEquals(1, largestSampleSizeKeeping(2048, PREVIEW_LONG_SIDE))
-        assertEquals(1, largestSampleSizeKeeping(4095, PREVIEW_LONG_SIDE))
-        assertEquals(2, largestSampleSizeKeeping(4096, PREVIEW_LONG_SIDE))
-        assertEquals(4, largestSampleSizeKeeping(12000, PREVIEW_LONG_SIDE))
+    fun thePreviewIsSizedByTheCropNotByTheLongSide() {
+        // A photo keeps its size on the phone, a panorama its height: 2048 across the 16:9 part of both.
+        assertEquals(2048.0 / 4000, previewScale(4000, 3000))
+        assertEquals(2048.0 / 3000, previewScale(3000, 4000))
+        assertEquals(2048.0 / (2000 * 16.0 / 9), previewScale(12000, 2000), 1e-9)
+        assertEquals(1.0, previewScale(1500, 1000))
+    }
+
+    @Test
+    fun aVeryLongPanoramaIsHeldToThePixelLimit() {
+        val scale = previewScale(40000, 2000)
+        assertEquals(PREVIEW_MAX_PIXELS.toDouble(), 40000 * scale * 2000 * scale, 1.0)
+    }
+
+    @Test
+    fun samplingKeepsTheLongSideAtLeastTheTarget() {
+        assertEquals(1, largestSampleSizeKeeping(1000, 2048))
+        assertEquals(1, largestSampleSizeKeeping(2048, 2048))
+        assertEquals(1, largestSampleSizeKeeping(4095, 2048))
+        assertEquals(2, largestSampleSizeKeeping(4096, 2048))
+        assertEquals(4, largestSampleSizeKeeping(12000, 2048))
     }
 
     @Test

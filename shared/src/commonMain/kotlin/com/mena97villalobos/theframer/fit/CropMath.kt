@@ -9,6 +9,15 @@ import kotlin.math.roundToInt
 internal data class PixelRect(val left: Int, val top: Int, val width: Int, val height: Int) {
     val right: Int get() = left + width
     val bottom: Int get() = top + height
+
+    /** This part of a picture of [fromWidth] by [fromHeight] pixels in a copy of [toWidth] by [toHeight]. */
+    fun scaledTo(toWidth: Int, toHeight: Int, fromWidth: Int, fromHeight: Int): PixelRect {
+        val scaledLeft = (left.toLong() * toWidth / fromWidth).toInt().coerceIn(0, toWidth - 1)
+        val scaledTop = (top.toLong() * toHeight / fromHeight).toInt().coerceIn(0, toHeight - 1)
+        val scaledRight = (right.toLong() * toWidth / fromWidth).toInt().coerceIn(scaledLeft + 1, toWidth)
+        val scaledBottom = (bottom.toLong() * toHeight / fromHeight).toInt().coerceIn(scaledTop + 1, toHeight)
+        return PixelRect(scaledLeft, scaledTop, scaledRight - scaledLeft, scaledBottom - scaledTop)
+    }
 }
 
 /**

@@ -184,7 +184,7 @@ private fun FitWorkspace(
                         val rect = geometry.cropRect(currentCrop())
                         export = ExportPhase.Running
                         scope.launch {
-                            catchingFailure { exportCrop(image, rect, credit) }.fold(
+                            catchingFailure { exportCrop(image, rect) }.fold(
                                 onSuccess = {
                                     export = ExportPhase.Idle
                                     currentOnExportChange(it)
