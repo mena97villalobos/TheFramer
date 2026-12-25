@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.mena97villalobos.designsystem.button.ButtonPair
 import com.mena97villalobos.designsystem.button.OutlineButton
 import com.mena97villalobos.designsystem.button.SolidButton
 import com.mena97villalobos.designsystem.component.SectionBlurb
@@ -23,6 +24,12 @@ import com.mena97villalobos.designsystem.theme.LocalDesignColors
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.theframer.kit.PANEL_ASPECT
 import com.mena97villalobos.theframer.kit.SheetHeader
+
+/** The picture's share of the width on a phone on its side: the rest is what both buttons need next to each other. */
+private const val PICTURE_SHARE = 0.4f
+
+private const val SHOW = "Show on the TV"
+private const val DELETE = "Delete from the TV"
 
 /** One picture on the TV: show it, put it in the slideshow, or delete it. */
 @Composable
@@ -40,18 +47,24 @@ internal fun TvPictureSheet(
     val actions: @Composable (Modifier) -> Unit = {
         PictureActions(picture, state, library, connected, onDelete = { confirming = true }, modifier = it)
     }
-    BottomSheet(onDismiss = onClose, wrapContent = true, scrollable = true, paneTitle = picture.displayTitle) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(bottom = DesignSpace.s24),
-            verticalArrangement = Arrangement.spacedBy(DesignSpace.s16),
-        ) {
-            SheetHeader(title = picture.displayTitle, onClose = onClose)
-            if (wideWindow) {
+    BottomSheet(
+        onDismiss = onClose,
+        heightFraction = sheetHeight,
+        wrapContent = true,
+        scrollable = true,
+        paneTitle = picture.displayTitle,
+    ) {
+        if (wideWindow) {
+            Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(DesignSpace.s12)) {
+                SheetHeader(title = picture.displayTitle, onClose = onClose)
                 Row(horizontalArrangement = Arrangement.spacedBy(DesignSpace.s16)) {
-                    body(Modifier.weight(1f))
-                    actions(Modifier.weight(1f))
+                    body(Modifier.weight(PICTURE_SHARE))
+                    actions(Modifier.weight(1f - PICTURE_SHARE))
                 }
-            } else {
+            }
+        } else {
+            Column(Modifier.padding(bottom = DesignSpace.s24), Arrangement.spacedBy(DesignSpace.s16)) {
+                SheetHeader(title = picture.displayTitle, onClose = onClose)
                 body(Modifier)
                 actions(Modifier)
             }
@@ -99,15 +112,13 @@ private fun PictureActions(
 ) {
     val enabled = connected && !state.busy
     val danger = LocalDesignColors.current.Danger
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(DesignSpace.s16)) {
-        if (!connected) SectionBlurb("Connect to the TV to change this picture.")
-        state.notice?.takeIf { it.tone != NoticeTone.Done }?.let { NoticeBanner(it) }
-        SolidButton(
-            text = "Show on the TV",
-            onClick = { library.show(picture.contentId) },
-            enabled = enabled,
-            modifier = Modifier.fillMaxWidth(),
-        )
+    val show: @Composable (String, Modifier) -> Unit = { label, sized ->
+        SolidButton(label, { library.show(picture.contentId) }, sized, enabled = enabled)
+    }
+    val delete: @Composable (String, Modifier) -> Unit = { label, sized ->
+        OutlineButton(label, onDelete, sized, danger, danger, enabled, contentPadX = DesignSpace.s12)
+    }
+    val slideshow: @Composable () -> Unit = {
         SettingsGroup {
             SettingsSwitchRow(
                 title = "In the slideshow",
@@ -117,13 +128,18 @@ private fun PictureActions(
                 enabled = enabled,
             )
         }
-        OutlineButton(
-            text = "Delete from the TV",
-            onClick = onDelete,
-            enabled = enabled,
-            borderColor = danger,
-            textColor = danger,
-            modifier = Modifier.fillMaxWidth(),
-        )
+    }
+    val wide = wideWindow
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(if (wide) DesignSpace.s12 else DesignSpace.s16)) {
+        if (!connected) SectionBlurb("Connect to the TV to change this picture.")
+        state.notice?.takeIf { it.tone != NoticeTone.Done }?.let { NoticeBanner(it) }
+        if (wide) {
+            ButtonPair(SHOW, DELETE, first = show, second = delete)
+            slideshow()
+        } else {
+            show(SHOW, Modifier.fillMaxWidth())
+            slideshow()
+            delete(DELETE, Modifier.fillMaxWidth())
+        }
     }
 }
