@@ -14,6 +14,7 @@ class PersonNamesTest {
             "Hulley, Thomas, -1847" to "Thomas Hulley",
             "Reynolds, J., active 1852" to "J. Reynolds",
             "Smith, Anne, approximately 1790-" to "Anne Smith",
+            "Beresford, G. de la Poer (George de la Poer), 1864-1938" to "G. de la Poer Beresford",
             "Matsuzaki." to "Matsuzaki",
             "Walter Hood Fitch" to "Walter Hood Fitch",
         )

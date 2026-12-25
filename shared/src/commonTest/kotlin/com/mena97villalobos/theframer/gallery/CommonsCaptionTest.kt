@@ -45,12 +45,28 @@ class CommonsCaptionTest {
     }
 
     @Test
+    fun aTitleInAnotherScriptGivesWayToTheOneInTheFilesName() {
+        // The Met's own uploads, as Commons had them on 2026-12-25.
+        val fuji = caption(
+            file = "File:冨嶽三十六景 武陽佃島-Tsukudajima in Musashi Province (Buyō Tsukudajima) MET DP141089.jpg",
+            name = """<div class="fn">冨嶽三十六景　武陽佃島</div>""",
+        )
+        assertEquals("Tsukudajima in Musashi Province (Buyō Tsukudajima)", fuji.title)
+
+        assertEquals("Untitled", caption(file = "File:山水 冊頁.jpg", name = "山水 冊頁").title)
+        assertEquals("Fälldin's Farm", caption(file = "File:山水-Farm.jpg", name = "Fälldin's Farm").title)
+    }
+
+    @Test
     fun whatOnlyNamesTheFileIsNoPartOfATitle() {
         fun title(name: String) = caption(name = name).title
 
         assertEquals("Lofoten, Norway", title("Lofoten, Norway (Unsplash)"))
         assertEquals("Postalm, Austria", title("Postalm, Austria (Unsplash OoQKL4cLZuc)"))
         assertEquals("Castle", title("Castle unsplash"))
+        assertEquals("Two Children Teasing a Cat", title("Two Children Teasing a Cat MET 1994.142 2"))
+        assertEquals("Gudvangen", title("Gudvangen MET DP-19487-001"))
+        assertEquals("The day we met 3 cats", title("The day we met 3 cats"))
         assertEquals("Panorama of Yosemite", title("Panorama of Yosemite without labels"))
         assertEquals("Red lighthouse in Sokcho", title("Red lighthouse in Sokcho 02"))
         assertEquals("Zabreznica, Žirovnica 2014", title("Zabreznica, Žirovnica 2014"))
@@ -122,6 +138,7 @@ class CommonsCaptionTest {
 
         assertEquals("Frederic Church", artist("""<bdi><a href="x"><span>Frederic Church</span></a></bdi>"""))
         assertEquals("Ivan Aivazovsky", artist("Ivan Aivazovsky (1817 - 1900) – painter (Russian)<br> Born in X."))
+        assertEquals("Shen Zhuo", artist("Creator:Shen Zhuo"))
         assertEquals("Vilhelms Purvītis", artist("Vilhelms Purvītis – Creator Details on Google Art Project"))
         assertEquals("Heinrich C. Berann", artist("Berann, Heinrich C.; United States. National Park Service"))
         assertEquals("Georges Seurat", artist("Seurat, Georges (1859 - 1891) – Artist (French)"))

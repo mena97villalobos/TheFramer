@@ -14,6 +14,9 @@ internal fun String.withoutFullStop(): String = replace(FULL_STOP, "")
 /** The years in a library's catalogue: "1764-1838", "-1847", "1825 or 1826-", "active 1817", "approximately 1790-". */
 private val LIFE_DATES = Regex(""",\s*(?:(?:active|approximately|born|died)\s+)*-?\s*\d.*$""", RegexOption.IGNORE_CASE)
 
+/** What an initial stands for: "Beresford, G. (George)". */
+private val SPELLED_OUT = Regex("""\s*\([^)]*\)""")
+
 /** The person a library's catalogue enters as "Hall, Sidney, active 1817": "Sidney Hall". */
 internal fun nameFromCatalogue(entry: String): String =
-    entry.trim().replace(LIFE_DATES, "").withoutFullStop().lastNameLast()
+    entry.replace(SPELLED_OUT, "").replace(LIFE_DATES, "").trim().withoutFullStop().lastNameLast()

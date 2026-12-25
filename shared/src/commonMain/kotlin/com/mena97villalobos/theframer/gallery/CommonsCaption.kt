@@ -72,24 +72,34 @@ internal fun plainHtml(html: String): String =
 private val ENGLISH = Regex("""<(div|span|bdi)\b[^>]*\blang="en"[^>]*>([\s\S]*?)</\1>""", RegexOption.IGNORE_CASE)
 private val GOOGLE_NAME = Regex(""" - Google Art Project.*$""")
 
-/** The English title when there is one. Google's files have theirs in the file's name, after the painter's. */
+/**
+ * The English title when there is one. Google's files have theirs in the file's name, after the painter's, and The
+ * Met's have it there where the record gives the Chinese or Japanese one only: "山水 冊頁-Landscape MET DP161194".
+ */
 private fun title(file: String, name: String): String {
     val english = ENGLISH.find(name.replace(HIDDEN, ""))?.groupValues?.get(2)?.let(::plainHtml).orEmpty()
     val fileName = file.removePrefix("File:").replace(EXTENSION, "").replace('_', ' ')
+    val written = plainHtml(name).ifEmpty { fileName }
     val title = when {
         english.isNotEmpty() -> english
         GOOGLE_NAME.containsMatchIn(fileName) -> fileName.replace(GOOGLE_NAME, "").substringAfter(" - ")
-        else -> plainHtml(name).ifEmpty { fileName }
+        written.any { it.isLetter() } && written.none(::isLatin) -> fileName.dropWhile { !isLatin(it) }
+        else -> written
     }
     return title.tidied()
 }
+
+/** The last code of the Latin letters with their accents. */
+private const val LATIN_END = 0x24F
+
+private fun isLatin(char: Char): Boolean = char.isLetter() && char.code <= LATIN_END
 
 private val EXTENSION = Regex("""\.(?:jpe?g|png|tiff?)$""", RegexOption.IGNORE_CASE)
 
 /** What files are called that is no part of a title: where they come from, which copy they are, a number. */
 private val FILE_NOTES = Regex(
     """^\d{14}!|\s*\(Unsplash[^)]*\)|\s+unsplash$|\s+(?:with(?:out)? labels|courtesy copy|LOC \d+)\b""" +
-        """|\s+0\d$|\s*\(\d{5,}\)$""",
+        """|\s+0\d$|\s*\(\d{5,}\)$|\s+(?-i:MET) (?:[A-Z]+-?)?\d[\w .-]*$""",
     RegexOption.IGNORE_CASE,
 )
 private val LANGUAGE = Regex("""^(?:English|French|German|Dutch|Italian|Spanish|Polish|Danish|Swedish|Norwegian): """)
@@ -128,7 +138,7 @@ private const val LONGEST_NAME = 80
 private fun artist(html: String): String {
     // Unsplash writes a photographer as "Johannes Groll" and then a link with the account's name.
     val name = plainHtml(if ("unsplash.com/" in html) html.substringBefore("<a ").ifBlank { html } else html)
-        .replace(AFTER_NAME, "").trim(' ', ',', '-').withoutFullStop()
+        .removePrefix("Creator:").replace(AFTER_NAME, "").trim(' ', ',', '-').withoutFullStop()
     val inOrder = name.lastNameLast()
     return if (inOrder.isEmpty() || NOBODY.matches(inOrder)) NOBODY_KNOWN else inOrder.shortened(LONGEST_NAME)
 }
