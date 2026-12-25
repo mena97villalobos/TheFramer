@@ -87,6 +87,36 @@ class CommonsCaptionTest {
     }
 
     @Test
+    fun whoPhotographedAPaintingDidNotPaintIt() {
+        // From the live record on 2026-12-25; others by him say plain "2016-11-04".
+        fun pieta(date: String, kind: GalleryKind = GalleryKind.Paintings) = caption(
+            file = "File:Accademia - Pietà Martinengo by Giovanni Bellini Cat.883.jpg",
+            artist = """<a href="//commons.wikimedia.org/wiki/User:Archaeodontosaurus">Didier Descouens</a>""",
+            date = date,
+            kind = kind,
+        )
+
+        listOf("Taken on 4&nbsp;November 2016", "2016-11-04").forEach { date ->
+            assertEquals("Unknown artist", pieta(date).artist, date)
+            assertEquals("", pieta(date).date, date)
+            assertEquals("Accademia - Pietà Martinengo by Giovanni Bellini Cat.883", pieta(date).title, date)
+        }
+        assertEquals("Didier Descouens", pieta("Taken on 4 November 2016", GalleryKind.Photographs).artist)
+    }
+
+    @Test
+    fun aPainterKeepsTheNameWhereOnlyTheScanIsOfOurTime() {
+        val bellini = caption(artist = "Giovanni Bellini", date = "1490; 2016-09-13 09:44:17")
+        assertEquals("Giovanni Bellini" to "1490", bellini.artist to bellini.date)
+
+        val google = caption("File:Edouard Manet - Olympia - Google Art Project.jpg", "", "Édouard Manet", "2011-02-01")
+        assertEquals("Édouard Manet", google.artist)
+
+        val map = caption(artist = "Willem Blaeu", date = "2010-04-16 09:32:02", kind = GalleryKind.Maps)
+        assertEquals("Willem Blaeu" to "", map.artist to map.date)
+    }
+
+    @Test
     fun aNameLosesItsLinksItsYearsAndItsTrade() {
         fun artist(html: String) = caption(artist = html).artist
 

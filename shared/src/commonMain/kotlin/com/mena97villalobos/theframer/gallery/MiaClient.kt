@@ -66,8 +66,7 @@ internal fun MiaWorkDto.toArtworkOrNull(): Artwork? {
         source = ArtSource.Mia,
         id = id.toString(),
         title = title.trim().ifBlank { "Untitled" },
-        // "Utagawa Hiroshige; Publisher: ...": the first is the one who made the picture.
-        artist = artist.substringBefore(';').trim().ifBlank { "Unknown artist" },
+        artist = painter(),
         date = dated,
         medium = medium,
         // The size of the canvas; the frame's follows on the next lines.
@@ -78,6 +77,16 @@ internal fun MiaWorkDto.toArtworkOrNull(): Artwork? {
         width = width,
         height = height,
     )
+}
+
+/**
+ * Who made the picture: the first name in "Utagawa Hiroshige; Publisher: ...". Where nobody is known the museum writes
+ * the place there: "Japan", "India (Mewar)", "Persia (Iran)".
+ */
+private fun MiaWorkDto.painter(): String {
+    val name = artist.substringBefore(';').trim()
+    val isPlace = country.isNotBlank() && (name.substringBefore(" (") == country || name.endsWith("($country)"))
+    return if (name.isEmpty() || isPlace) "Unknown artist" else name
 }
 
 @Serializable
@@ -102,6 +111,7 @@ internal data class MiaWorkDto(
     val id: Long,
     val title: String = "",
     val artist: String = "",
+    val country: String = "",
     val dated: String = "",
     val medium: String = "",
     val dimension: String = "",

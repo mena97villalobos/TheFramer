@@ -71,10 +71,12 @@ class WellcomeClientTest {
         val organisation = found(
             image("a", contributors = """{"agent":{"label":"Kew Gardens","type":"Organisation"}}"""),
         )
-        val person = found(image("a", contributors = """{"agent":{"label":"Matsuzaki.","type":"Person"}}"""))
+        val person = found(
+            image("a", contributors = """{"agent":{"label":"Thévenin, Charles, 1764-1838.","type":"Person"}}"""),
+        )
 
         assertEquals("Unknown artist", organisation.single().artist)
-        assertEquals("Matsuzaki", person.single().artist)
+        assertEquals("Charles Thévenin", person.single().artist)
     }
 
     @Test

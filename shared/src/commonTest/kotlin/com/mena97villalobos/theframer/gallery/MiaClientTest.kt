@@ -14,9 +14,10 @@ private fun work(
     display: String = "Full",
     size: Pair<Int, Int> = 6614 to 3990,
     file: String = ""","Primary_RenditionNumber":"mia_4000303.jpg"""",
+    country: String = "France",
 ) = """
     {"_index":"objects2","_id":"$id","_source":{"id":$id,"title":"Grainstack, Sun in the Mist","artist":"$artist",
-      "dated":"1891","medium":"Oil on canvas",
+      "country":"$country","dated":"1891","medium":"Oil on canvas",
       "dimension":"23 5/8 x 39 1/2in. (60 x 100.3cm)\r\n33 x 48 3/4 x 3 7/8 in. (outer frame)",
       "rights_type":"$rights","image":"valid","image_width":${size.first},"image_height":${size.second},
       "Rights_Image_Display":"$display","Cache_Location":"010000\\400\\30\\10436"$file}}"""
@@ -115,6 +116,17 @@ class MiaClientTest {
     fun thePublisherIsNotPartOfTheArtistsName() = runTest {
         assertEquals("Utagawa Hiroshige", found(work(artist = "Utagawa Hiroshige; Publisher: X")).single().artist)
         assertEquals("Unknown artist", found(work(artist = "")).single().artist)
+    }
+
+    @Test
+    fun aPlaceIsNotAnArtist() = runTest {
+        // As the museum wrote them on 2026-12-25 where nobody is known.
+        val places = listOf("Japan" to "Japan", "India (Mewar)" to "India", "Persia (Iran)" to "Iran")
+
+        places.forEach { (artist, country) ->
+            assertEquals("Unknown artist", found(work(artist = artist, country = country)).single().artist, artist)
+        }
+        assertEquals("Malwa School", found(work(artist = "Malwa School", country = "India")).single().artist)
     }
 
     @Test
