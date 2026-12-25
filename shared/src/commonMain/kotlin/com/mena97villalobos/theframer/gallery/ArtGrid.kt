@@ -63,8 +63,8 @@ internal fun ArtGrid(
         modifier = modifier.fillMaxSize(),
         state = state,
         contentPadding = PaddingValues(
+            // Nothing at the top: the bar over it keeps its own distance.
             start = screenGutter + safe.calculateStartPadding(direction),
-            top = DesignSpace.s8,
             end = screenGutter + safe.calculateEndPadding(direction),
             bottom = DesignSpace.s24 + safe.calculateBottomPadding(),
         ),

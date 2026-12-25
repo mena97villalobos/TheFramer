@@ -70,10 +70,10 @@ internal fun GalleryChoices(
     val isLow = lowWindow
     // In large text the two do not fit one row, and a low window needs the width for the subjects.
     val countHasOwnLine = isLow || largeText
-    Column(verticalArrangement = Arrangement.spacedBy(DesignSpace.s4)) {
+    Column {
         if (!isLow) {
             KindRow(request.kind, onSelect = { kind -> onAsk { showKind(kind) } })
-            ThemeRow(request, onAsk, onSurprise)
+            ThemeRow(request, onAsk, onSurprise, Modifier.padding(top = DesignSpace.s4))
         }
         Row(
             horizontalArrangement = Arrangement.spacedBy(DesignSpace.s16),
@@ -83,15 +83,15 @@ internal fun GalleryChoices(
             Box(Modifier.weight(1f)) { CollectionButton(request.source, onChooseCollection) }
             if (count != null && !countHasOwnLine) CountLine(count, speaks)
         }
-        if (count != null && countHasOwnLine) CountLine(count, speaks)
+        if (count != null && countHasOwnLine) CountLine(count, speaks, Modifier.padding(top = DesignSpace.s4))
     }
 }
 
 @Composable
-private fun CountLine(count: String, speaks: Boolean) {
+private fun CountLine(count: String, speaks: Boolean, modifier: Modifier = Modifier) {
     SectionBlurb(
         text = count,
-        modifier = Modifier.semantics { if (speaks) liveRegion = LiveRegionMode.Polite },
+        modifier = modifier.semantics { if (speaks) liveRegion = LiveRegionMode.Polite },
         subdued = true,
     )
 }
