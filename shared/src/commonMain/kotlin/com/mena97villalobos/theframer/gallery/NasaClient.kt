@@ -1,93 +1,80 @@
 package com.mena97villalobos.theframer.gallery
 
 import io.ktor.client.HttpClient
-import io.ktor.client.call.body
-import io.ktor.client.request.get
 import io.ktor.client.request.parameter
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlin.math.max
 
 /**
  * The NASA Image and Video Library (images-api.nasa.gov, no key), images only. A search answers with each item's
- * links: the original (`canonical`), smaller copies and a preview. The original is used when it is a JPEG or PNG
- * (some are TIFF, which Android cannot show); items whose original is known to be under [MIN_LONG_SIDE] px on its
- * long side are dropped, so nothing is upscaled far on a 4K panel. Many links carry no size: those items are kept.
+ * links: the original (`canonical`) and smaller copies. The original is used when it is a JPEG or PNG (some are TIFF,
+ * which Android cannot show) of at least 1920 px on its long side, so nothing is upscaled far on a 4K panel.
  *
  * NASA's images are generally not subject to US copyright, but the API has no rights field. Items whose text claims
  * a copyright (a "©" or the word) are dropped.
  */
-class NasaClient(
-    private val http: HttpClient,
-    private val baseUrl: String = BASE_URL,
-) : ArtCollection {
-    override val source: ArtSource = ArtSource.Nasa
-
-    private val featuredLock = Mutex()
-    private var featuredCache: List<Artwork>? = null
-
-    /** Nebulae: the term whose results had the most large landscape originals among those tried on 2026-12-20. */
-    override suspend fun featured(): GalleryResult<List<Artwork>> = featuredLock.withLock {
-        featuredCache?.let { return GalleryResult.Success(it) }
-        val result = fetch(FEATURED_TERM)
-        if (result is GalleryResult.Success) featuredCache = result.value
-        result
-    }
-
-    override suspend fun search(query: String): GalleryResult<List<Artwork>> {
-        val term = query.trim()
-        if (term.isEmpty()) return GalleryResult.Success(emptyList())
-        return fetch(term)
-    }
-
-    private suspend fun fetch(term: String): GalleryResult<List<Artwork>> = guardedGallery {
-        val response = http.get("$baseUrl/search") {
-            parameter("q", term)
+class NasaClient(private val http: HttpClient) : PagedCollection(ArtSource.Nasa) {
+    override suspend fun load(query: String, batch: Int): ArtPage {
+        val answer = http.getJson<NasaSearchDto>("$API/search") {
+            parameter("q", query.ifEmpty { FEATURED_SEARCH })
             parameter("media_type", "image")
-            parameter("page_size", PAGE_SIZE)
-        }
-        response.requireGallerySuccess()
-        response.body<NasaSearchDto>().collection.items
-            .mapNotNull { it.toCandidateOrNull() }
-            .sortedByDescending { it.isLandscape }
-            .take(GALLERY_SEARCH_LIMIT)
-            .map { it.artwork }
+            parameter("page_size", BATCH)
+            parameter("page", batch + 1)
+        }.collection
+        val pictures = answer.items.mapNotNull { it.toPictureOrNull() }.sortedByDescending { it.isWide }
+        return ArtPage(pictures.map { it.artwork }, hasMore = (batch + 1) * BATCH < answer.metadata.totalHits)
     }
 
-    companion object {
-        const val BASE_URL = "https://images-api.nasa.gov"
-        const val FEATURED_TERM = "nebula"
+    private companion object {
+        const val API = "https://images-api.nasa.gov"
 
-        /** Results asked for per search, so enough remain after the filters for a full page. */
-        const val PAGE_SIZE = 100
+        /** The term whose results had the most large landscape originals among those tried on 2026-12-20. */
+        const val FEATURED_SEARCH = "nebula"
 
-        /** Originals known to be smaller than this on their long side are left out. */
-        const val MIN_LONG_SIDE = 1920
+        /** The most the API sends at once: the filters leave some 60 of them. */
+        const val BATCH = 100
     }
 }
 
-internal class NasaCandidate(val artwork: Artwork, val isLandscape: Boolean)
+/** An artwork and whether it is wide, which its copies tell when the original's size is not known. */
+internal class NasaPicture(val artwork: Artwork, val isWide: Boolean)
+
+/** Originals smaller than this on their long side are left out. */
+private const val MIN_LONG_SIDE = 1920
+
+/** Items without a copy at least this wide are left out: a few have only a 75 px one. */
+private const val MIN_PREVIEW_WIDTH = 300
 
 private val DECODABLE = Regex("""\.(jpe?g|png)$""", RegexOption.IGNORE_CASE)
 private val COPYRIGHT = Regex("""©|\bcopyright\b""", RegexOption.IGNORE_CASE)
 private const val DETAILS_URL = "https://images.nasa.gov/details"
 private const val YEAR_LENGTH = 4
 
-internal fun NasaItemDto.toCandidateOrNull(): NasaCandidate? {
+/** The artwork the item describes, or null when it may not be used or is too small. */
+internal fun NasaItemDto.toPictureOrNull(): NasaPicture? {
     val data = data.firstOrNull()?.takeIf { it.isUsable() }
-    val original = (links.firstOrNull { it.rel == "canonical" } ?: links.firstOrNull { "~orig." in it.href })
-        ?.takeIf { it.isUsable() }
-    return if (data == null || original == null) null else candidate(data, original)
+    val decodable = links.filter { DECODABLE.containsMatchIn(it.href) }
+    val original = decodable.firstOrNull { it.rel == "canonical" }
+    val copies = decodable.filter { it.rel != "canonical" && it.width != null && it.height != null }
+    if (data == null || original == null || !isLargeEnough(original, copies)) return null
+    return picture(data, original, copies.sortedBy { it.width })
 }
 
 private fun NasaDataDto.isUsable(): Boolean =
     mediaType == "image" && nasaId.isNotBlank() &&
         listOfNotNull(title, description, secondaryCreator, photographer).none { COPYRIGHT.containsMatchIn(it) }
 
-private fun NasaLinkDto.isUsable(): Boolean {
-    val knownTooSmall = width != null && height != null && maxOf(width, height) < NasaClient.MIN_LONG_SIDE
-    return DECODABLE.containsMatchIn(href) && !knownTooSmall
+private val NasaLinkDto.longSide: Int get() = max(width ?: 0, height ?: 0)
+
+/**
+ * Where the original gives no size, its largest copy tells: the library makes the 1920 px one only when the original
+ * is that large. Of 13 items without it, 11 were smaller (2026-12-25).
+ */
+private fun isLargeEnough(original: NasaLinkDto, copies: List<NasaLinkDto>): Boolean {
+    val largest = copies.maxByOrNull { it.longSide } ?: return false
+    val known = if (original.longSide > 0) original else largest
+    return known.longSide >= MIN_LONG_SIDE && (largest.width ?: 0) >= MIN_PREVIEW_WIDTH
 }
 
 private val HTML_TAG = Regex("<[^>]*>")
@@ -101,9 +88,11 @@ private fun NasaDataDto.credit(): String {
         .firstOrNull { it.isNotBlank() && it != "NASA" } ?: "NASA"
 }
 
-private fun NasaItemDto.candidate(data: NasaDataDto, original: NasaLinkDto): NasaCandidate {
-    val preview = links.firstOrNull { it.rel == "preview" } ?: links.firstOrNull { "~small." in it.href } ?: original
-    val size = if (original.width != null && original.height != null) original.width to original.height else null
+/** [copies] from the narrowest to the widest. */
+private fun picture(data: NasaDataDto, original: NasaLinkDto, copies: List<NasaLinkDto>): NasaPicture {
+    fun atLeast(width: Int) = copies.firstOrNull { (it.width ?: 0) >= width } ?: copies.last()
+    val width = original.width ?: 0
+    val height = original.height ?: 0
     val artwork = Artwork(
         source = ArtSource.Nasa,
         id = data.nasaId,
@@ -111,12 +100,16 @@ private fun NasaItemDto.candidate(data: NasaDataDto, original: NasaLinkDto): Nas
         artist = data.credit(),
         date = data.dateCreated.orEmpty().take(YEAR_LENGTH),
         medium = "",
-        dimensions = size?.let { (width, height) -> "$width x $height px" }.orEmpty(),
+        dimensions = "",
         imageUrl = original.href.https(),
-        thumbnailUrl = preview.href.https(),
+        thumbnailUrl = atLeast(THUMBNAIL_WIDTH).href.https(),
         objectUrl = "$DETAILS_URL/${data.nasaId}",
+        previewUrl = atLeast(PREVIEW_WIDTH).href.https(),
+        width = width,
+        height = height,
     )
-    return NasaCandidate(artwork, isLandscape = size != null && size.first >= size.second)
+    val shape = if (width > 0) original else copies.last()
+    return NasaPicture(artwork, isWide = (shape.width ?: 0) > (shape.height ?: 0))
 }
 
 private fun String.https(): String = if (startsWith("http://")) "https://" + removePrefix("http://") else this
@@ -125,7 +118,13 @@ private fun String.https(): String = if (startsWith("http://")) "https://" + rem
 internal data class NasaSearchDto(val collection: NasaCollectionDto = NasaCollectionDto())
 
 @Serializable
-internal data class NasaCollectionDto(val items: List<NasaItemDto> = emptyList())
+internal data class NasaCollectionDto(
+    val metadata: NasaMetadataDto = NasaMetadataDto(),
+    @Serializable(with = ReadableRecords::class) val items: List<NasaItemDto> = emptyList(),
+)
+
+@Serializable
+internal data class NasaMetadataDto(@SerialName("total_hits") val totalHits: Int = 0)
 
 @Serializable
 internal data class NasaItemDto(

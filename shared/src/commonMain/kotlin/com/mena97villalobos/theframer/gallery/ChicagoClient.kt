@@ -1,85 +1,97 @@
 package com.mena97villalobos.theframer.gallery
 
 import io.ktor.client.HttpClient
-import io.ktor.client.call.body
-import io.ktor.client.request.get
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.parameter
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlin.math.min
 
-/**
- * Which artworks a [ChicagoClient] reads: the [source] it reports, the museum's artwork type, and the search that
- * stands in for a featured set. A null [featuredQuery] features the museum's boosted (best-known) works instead.
- */
-class ChicagoScope(val source: ArtSource, val artworkTypeId: Int, val featuredQuery: String?) {
+/** Which works of the Art Institute of Chicago a [ChicagoClient] reads, and which of them it shows first. */
+class ChicagoScope private constructor(
+    val source: ArtSource,
+    /** The museum's artwork types. */
+    val types: List<Int>,
+    /** The search that stands for the featured set; the museum's best-known works ("boosted") when it is null. */
+    val featuredSearch: String?,
+) {
     companion object {
-        val Paintings = ChicagoScope(ArtSource.Chicago, artworkTypeId = 1, featuredQuery = null)
+        private const val PAINTING = 1
+        private const val PHOTOGRAPH = 2
 
-        /** Photographs (type 2). Only five are boosted, so the featured set is a landscape search. */
-        val Photographs = ChicagoScope(ArtSource.ChicagoPhotographs, artworkTypeId = 2, featuredQuery = "landscape")
+        val Paintings = ChicagoScope(ArtSource.Chicago, listOf(PAINTING), featuredSearch = null)
+
+        /** Only five photographs are boosted, so the featured set is a search. */
+        val Photographs = ChicagoScope(ArtSource.ChicagoPhotographs, listOf(PHOTOGRAPH), featuredSearch = "landscape")
     }
 }
 
 /**
- * The Art Institute of Chicago public API (no key). Requests are filtered to public-domain works of the [scope]'s
- * type, whose images are CC0. Images come from its IIIF server, which serves at most 3000 px (3840 is refused). The
- * server challenges curl's User-Agent; OkHttp's default passes.
+ * The Art Institute of Chicago's public API (no key). Every request is filtered to public-domain works of the
+ * [scope]'s types, whose images are CC0. The search reads titles, artists, subjects and the museum's descriptions of
+ * the pictures, and every word has to be found: the API's plain `q` parameter only ranks beside a filter, so it
+ * answers any word at all with the whole collection. Images come from its IIIF server, which sends 3000 px at most
+ * (3840 is refused).
  */
-class ChicagoClient(
-    private val http: HttpClient,
-    private val baseUrl: String = BASE_URL,
-    private val iiifUrl: String = IIIF_URL,
-    private val scope: ChicagoScope = ChicagoScope.Paintings,
-) : ArtCollection {
-    override val source: ArtSource = scope.source
-
-    private val featuredLock = Mutex()
-    private var featuredCache: List<Artwork>? = null
-
-    /** The scope's featured works (boosted, or its featured search), landscape ones first. */
-    override suspend fun featured(): GalleryResult<List<Artwork>> = featuredLock.withLock {
-        featuredCache?.let { return GalleryResult.Success(it) }
-        val query = scope.featuredQuery
-        when (val result = fetch(query = query, boosted = query == null, limit = BOOSTED_LIMIT)) {
-            is GalleryResult.Success -> {
-                val ordered = result.value.sortedByDescending { it.isLandscape }.map { it.toArtwork() }
-                featuredCache = ordered.take(GALLERY_SEARCH_LIMIT)
-                GalleryResult.Success(featuredCache.orEmpty())
-            }
-
-            is GalleryResult.Failure -> result
+class ChicagoClient(private val http: HttpClient, private val scope: ChicagoScope = ChicagoScope.Paintings) :
+    PagedCollection(scope.source) {
+    override suspend fun load(query: String, batch: Int): ArtPage {
+        val words = query.ifEmpty { scope.featuredSearch }
+        val size = if (words == null) MAX_BATCH else PAGE_SIZE
+        val answer = http.getJson<ChicagoPageDto>("$API/artworks/search") {
+            freeWorksOf(scope)
+            if (words == null) parameter("query[bool][filter][2][term][is_boosted]", true) else matching(words)
+            parameter("fields", FIELDS)
+            parameter("limit", size)
+            parameter("page", batch + 1)
         }
+        val works = answer.data.mapNotNull { it.toArtworkOrNull(scope.source) }.wideFirst()
+        // The API refuses to go past its first 1,000 results.
+        val hasMore = batch + 1 < answer.pagination.totalPages && (batch + 2) * size <= MAX_RESULTS
+        return ArtPage(works, hasMore)
     }
 
-    override suspend fun search(query: String): GalleryResult<List<Artwork>> {
-        val term = query.trim()
-        if (term.isEmpty()) return GalleryResult.Success(emptyList())
-        return when (val result = fetch(query = term, boosted = false, limit = GALLERY_SEARCH_LIMIT)) {
-            is GalleryResult.Success -> GalleryResult.Success(result.value.map { it.toArtwork() })
-            is GalleryResult.Failure -> result
-        }
+    private companion object {
+        const val API = "https://api.artic.edu/api/v1"
+        const val MAX_BATCH = 100
+        const val MAX_RESULTS = 1000
+        const val FIELDS =
+            "id,title,artist_title,artist_display,date_display,medium_display,dimensions,image_id,is_public_domain," +
+                "thumbnail"
     }
+}
 
-    private suspend fun fetch(query: String?, boosted: Boolean, limit: Int): GalleryResult<List<ChicagoArtworkDto>> =
-        guardedGallery {
-            val response = http.get("$baseUrl/artworks/search") {
-                if (query != null) parameter("q", query)
-                parameter("$MUST[term][is_public_domain]", true)
-                parameter("$MUST[term][artwork_type_id]", scope.artworkTypeId)
-                if (boosted) parameter("$MUST[term][is_boosted]", true)
-                parameter("fields", FIELDS)
-                parameter("limit", limit)
-            }
-            response.requireGallerySuccess()
-            response.body<ChicagoPageDto>().data.filter { it.isPublicDomain && !it.imageId.isNullOrBlank() }
-        }
+private fun HttpRequestBuilder.freeWorksOf(scope: ChicagoScope) {
+    parameter("query[bool][filter][0][term][is_public_domain]", true)
+    scope.types.forEachIndexed { index, type ->
+        parameter("query[bool][filter][1][terms][artwork_type_id][$index]", type)
+    }
+}
 
-    private val ChicagoArtworkDto.isLandscape: Boolean
-        get() = (thumbnail?.width ?: 0) >= (thumbnail?.height ?: 0)
+private val SEARCHED_FIELDS = listOf("title", "artist_title", "subject_titles", "term_titles", "thumbnail.alt_text")
 
-    private fun ChicagoArtworkDto.toArtwork(): Artwork = Artwork(
+private fun HttpRequestBuilder.matching(words: String) {
+    val match = "query[bool][must][0][multi_match]"
+    parameter("$match[query]", words)
+    parameter("$match[type]", "cross_fields")
+    parameter("$match[operator]", "and")
+    SEARCHED_FIELDS.forEachIndexed { index, field -> parameter("$match[fields][$index]", field) }
+}
+
+private const val IIIF = "https://www.artic.edu/iiif/2"
+private const val PAGES = "https://www.artic.edu/artworks"
+
+/** The IIIF server's largest size, on the long side. */
+private const val MAX_IMAGE_SIZE = 3000
+
+/** The artwork the record describes, or null when its image is missing or not free to use. */
+internal fun ChicagoArtworkDto.toArtworkOrNull(source: ArtSource): Artwork? {
+    if (!isPublicDomain || imageId.isNullOrBlank()) return null
+    // Of the scan, although the field is called thumbnail.
+    val scan = PixelSize(thumbnail?.width ?: 0, thumbnail?.height ?: 0)
+    val size = scan.fittedInto(MAX_IMAGE_SIZE)
+    val image = "$IIIF/$imageId/full"
+    return Artwork(
         source = source,
         id = id.toString(),
         title = title.ifBlank { "Untitled" },
@@ -89,34 +101,26 @@ class ChicagoClient(
         date = dateDisplay.orEmpty(),
         medium = mediumDisplay.orEmpty(),
         dimensions = dimensions.orEmpty(),
-        imageUrl = "$iiifUrl/$imageId/full/!$MAX_IMAGE_SIZE,$MAX_IMAGE_SIZE/0/default.jpg",
-        thumbnailUrl = "$iiifUrl/$imageId/full/$THUMBNAIL_WIDTH,/0/default.jpg",
-        objectUrl = "$WEBSITE_URL/artworks/$id",
+        imageUrl = "$image/!$MAX_IMAGE_SIZE,$MAX_IMAGE_SIZE/0/default.jpg",
+        thumbnailUrl = "$image/${size.widthUpTo(THUMBNAIL_WIDTH)},/0/default.jpg",
+        objectUrl = "$PAGES/$id",
+        previewUrl = "$image/${size.widthUpTo(PREVIEW_WIDTH)},/0/default.jpg",
+        width = size.width,
+        height = size.height,
     )
-
-    companion object {
-        const val BASE_URL = "https://api.artic.edu/api/v1"
-        const val IIIF_URL = "https://www.artic.edu/iiif/2"
-        private const val WEBSITE_URL = "https://www.artic.edu"
-        private const val MUST = "query[bool][must][]"
-        private const val FIELDS =
-            "id,title,artist_title,artist_display,date_display,medium_display,dimensions,image_id,is_public_domain," +
-                "thumbnail"
-
-        /** The IIIF server's largest size: 3000 px on the long side. */
-        private const val MAX_IMAGE_SIZE = 3000
-        private const val THUMBNAIL_WIDTH = 400
-
-        /**
-         * Featured candidates to choose from (120 boosted public-domain paintings exist on 2026-12-19), so landscape
-         * ones can lead.
-         */
-        const val BOOSTED_LIMIT = 60
-    }
 }
 
+/** [wanted], or this width when it is smaller: a IIIF server refuses to enlarge. */
+internal fun PixelSize.widthUpTo(wanted: Int): Int = if (width > 0) min(width, wanted) else wanted
+
 @Serializable
-internal data class ChicagoPageDto(val data: List<ChicagoArtworkDto> = emptyList())
+internal data class ChicagoPageDto(
+    val pagination: ChicagoPaginationDto = ChicagoPaginationDto(),
+    @Serializable(with = ReadableRecords::class) val data: List<ChicagoArtworkDto> = emptyList(),
+)
+
+@Serializable
+internal data class ChicagoPaginationDto(@SerialName("total_pages") val totalPages: Int = 0)
 
 @Serializable
 internal data class ChicagoArtworkDto(
