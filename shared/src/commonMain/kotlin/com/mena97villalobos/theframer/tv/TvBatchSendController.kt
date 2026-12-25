@@ -43,7 +43,10 @@ internal class TvBatchSendController(
         state.copy(selected = selected, notice = null)
     }
 
-    /** Whether each sent picture also goes into the slideshow. */
+    /** Unticks [paths]: the TV has them, so there is nothing to send. */
+    fun leaveOut(paths: Set<String>) = mutableState.update { it.copy(selected = it.selected - paths) }
+
+    /** Whether each sent picture also goes into My picks. */
     fun setAddToSlideshow(add: Boolean) = mutableState.update { it.copy(addToSlideshow = add) }
 
     /** Takes the result line away once it was read. */

@@ -11,7 +11,8 @@ internal const val MY_PICKS_SUPPORT = "The slideshow can show only these."
 
 /**
  * One picture in My Photos. [inSlideshow] is true when it is also in the TV's Favourites; [sentOn] is the day it was
- * sent, as the app writes one; [title] and [artist] are known when this app sent it and it came from a museum.
+ * sent, as the app writes one; [title] and [artist] are known when this app sent it and it came from a museum. [export]
+ * is the path of the export it was sent from, when this app did.
  */
 internal data class TvPicture(
     val contentId: String,
@@ -19,6 +20,7 @@ internal data class TvPicture(
     val sentOn: String? = null,
     val title: String? = null,
     val artist: String? = null,
+    val export: String? = null,
 )
 
 /** What to call this picture: its title, or when it was sent. */
@@ -35,6 +37,10 @@ internal data class TvLibraryState(
 
 /** The pictures listed, when there is a list. */
 internal val TvLibraryState.loaded: LibraryListing.Loaded? get() = listing as? LibraryListing.Loaded
+
+/** The exports that are on the TV, by path: this app sent them and the TV lists them. */
+internal val TvLibraryState.exportsOnTv: Set<String>
+    get() = loaded?.pictures.orEmpty().mapNotNull { it.export }.toSet()
 
 /** Reading My Photos from the TV. */
 internal sealed interface LibraryListing {

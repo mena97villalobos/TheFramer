@@ -36,13 +36,16 @@ import com.mena97villalobos.designsystem.theme.StatusTone
 import com.mena97villalobos.designsystem.theme.displayStyle
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.designsystem.tokens.DesignTypeScale
+import com.mena97villalobos.theframer.core.ImageSource
 import com.mena97villalobos.theframer.core.PlatformBackHandler
+import com.mena97villalobos.theframer.fit.rememberPhotoPicker
 import com.mena97villalobos.theframer.kit.Toasts
 import com.mena97villalobos.theframer.kit.screenGutter
 
 /**
  * What is on the TV and its slideshow, or finding and pairing a TV when none was. [controller] is the app's one
- * connection: it stays open when this screen goes, and so does whatever it is sending.
+ * connection: it stays open when this screen goes, and so does whatever it is sending. A photo picked here goes to
+ * [onPickPhoto], to be fitted first.
  */
 @Composable
 internal fun TvScreen(
@@ -50,7 +53,12 @@ internal fun TvScreen(
     toasts: Toasts,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onPickPhoto: (ImageSource) -> Unit = {},
+    onOpenGallery: () -> Unit = {},
 ) {
+    // Before anything that comes and goes. A picker that went with its sheet, or with the layout of a phone that was
+    // turned meanwhile, would hand the chosen photo to nobody.
+    val ways = NewPictureWays(rememberPhotoPicker(onPickPhoto), onOpenGallery)
     val state by controller.state.collectAsState()
     val access = rememberLocalNetworkAccess()
     val actions = remember(controller, access) { TvActions(controller, access) }
@@ -90,6 +98,7 @@ internal fun TvScreen(
             controller = controller,
             toasts = toasts,
             actions = actions,
+            ways = ways,
             onFindAnother = {
                 controller.finder.reset()
                 finding = true

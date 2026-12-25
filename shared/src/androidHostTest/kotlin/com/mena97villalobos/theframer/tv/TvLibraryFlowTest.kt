@@ -324,6 +324,36 @@ class TvLibraryFlowTest {
     }
 
     @Test
+    fun anExportIsMarkedAsOnTheTvWhileTheTvListsIt() = runBlocking {
+        platform.exports = listOf(KeptExport("/one.jpg", 1_000), KeptExport("/two.jpg", 2_000))
+        connect()
+        loadedLibrary()
+        assertEquals(emptySet(), controller.library.state.value.exportsOnTv)
+        controller.batch.loadExports()
+        controller.batch.state.await { it.exports.size == 2 }
+        controller.batch.toggle("/one.jpg")
+        controller.batch.sendSelected()
+        controller.library.state.await { it.exportsOnTv == setOf("/one.jpg") }
+
+        // Deleted with the remote: the app hears of it with the next list, and the export can be sent again.
+        tv.library.photos.remove(tv.uploads.single().contentId)
+        controller.library.refresh()
+        controller.library.state.await { it.exportsOnTv.isEmpty() }
+        Unit
+    }
+
+    @Test
+    fun whatTheTvHasIsNotLeftTicked() = runBlocking {
+        platform.exports = listOf(KeptExport("/one.jpg", 1_000), KeptExport("/two.jpg", 2_000))
+        controller.batch.loadExports()
+        controller.batch.state.await { it.exports.size == 2 }
+        controller.batch.toggle("/one.jpg")
+        controller.batch.toggle("/two.jpg")
+        controller.batch.leaveOut(setOf("/one.jpg", "/older.jpg"))
+        assertEquals(setOf("/two.jpg"), controller.batch.state.value.selected)
+    }
+
+    @Test
     fun aBatchSendsAPictureAgainUnlessTheListNamesIt() = runBlocking {
         platform.exports = listOf(KeptExport("/one.jpg", savedAtMillis = 1_000))
         connect()

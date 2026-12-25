@@ -57,6 +57,7 @@ internal fun TvPicturesScreen(
     controller: TvController,
     toasts: Toasts,
     actions: TvActions,
+    ways: NewPictureWays,
     onFindAnother: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -120,10 +121,11 @@ internal fun TvPicturesScreen(
             }
         }
     }
+    val closeSheet = { sheet = TvSheet.None }
     when (sheet) {
         TvSheet.None -> Unit
-        TvSheet.AddPictures -> AddPicturesSheet(batch, controller.batch, onClose = { sheet = TvSheet.None })
-        TvSheet.Details -> TvDetailsSheet(state, controller, onClose = { sheet = TvSheet.None })
+        TvSheet.AddPictures -> AddPicturesSheet(batch, controller.batch, library.exportsOnTv, ways, closeSheet)
+        TvSheet.Details -> TvDetailsSheet(state, controller, closeSheet)
     }
 }
 

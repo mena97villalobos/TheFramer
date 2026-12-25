@@ -61,7 +61,9 @@ import com.mena97villalobos.theframer.kit.screenGutter
 
 private const val PORTRAIT_COLUMNS = 2
 private const val LOADING_TILES = 6
-private const val AWAY_ALPHA = 0.5f
+
+/** How faint a picture is that nothing can be done with just now. */
+internal const val AWAY_ALPHA = 0.5f
 private const val WIDE_TILE_STEPS = 4
 private val WideTile = DesignSpace.s40 * WIDE_TILE_STEPS
 

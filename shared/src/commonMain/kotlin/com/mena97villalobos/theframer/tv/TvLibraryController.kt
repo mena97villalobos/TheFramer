@@ -184,6 +184,7 @@ internal fun myPhotos(
                 sentOn = sentDay(it.imageDate, dayLabel),
                 title = picture?.title,
                 artist = picture?.artist,
+                export = picture?.path,
             )
         }
 }
