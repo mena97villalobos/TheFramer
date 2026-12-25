@@ -119,7 +119,7 @@ private fun ArtworkUpright(artwork: Artwork, view: TvViewState, onOpenPage: () -
 
 @Composable
 private fun CropNote(view: TvViewState) {
-    view.crop?.let { cropNote(it.percent) }?.let { SectionBlurb(it) }
+    view.crop?.let { cropNote(it.percent, always = view.showsWhole) }?.let { SectionBlurb(it) }
 }
 
 /** The text scrolls next to the picture. The buttons come before the facts, to be in reach at once. */
