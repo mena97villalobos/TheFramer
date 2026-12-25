@@ -26,6 +26,9 @@ internal sealed class FrameTvException(message: String) : Exception(message) {
     /** An `error` event for one of our requests, with the TV's string `error_code`. */
     class TvError(val request: String, val code: String) : FrameTvException("The TV refused $request (code $code)")
 
+    /** Every byte of the picture was sent, but the TV neither confirmed it nor lists it. */
+    class UploadNotConfirmed : FrameTvException("The TV did not confirm the picture")
+
     /** The connection dropped in the middle of a request. */
     class ConnectionLost : FrameTvException("The connection to the TV dropped")
 

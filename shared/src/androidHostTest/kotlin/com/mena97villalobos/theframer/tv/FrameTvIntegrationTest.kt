@@ -8,8 +8,14 @@ import com.mena97villalobos.theframer.tv.protocol.FrameTvTimeouts
 import com.mena97villalobos.theframer.tv.protocol.SelectOutcome
 import com.mena97villalobos.theframer.tv.protocol.TvEndpoint
 import com.mena97villalobos.theframer.tv.protocol.UploadProgress
+import com.mena97villalobos.theframer.tv.protocol.apiVersion
+import com.mena97villalobos.theframer.tv.protocol.artModeStatus
 import com.mena97villalobos.theframer.tv.protocol.d2dHeader
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -218,6 +224,38 @@ class FrameTvIntegrationTest {
         } finally {
             art.close()
         }
+    }
+
+    @Test
+    fun aRefusalDuringTheTransferIsTheTvsErrorNotABrokenTransfer() = runBlocking {
+        tv.behaviour = tv.behaviour.copy(refuseTransfer = "-11")
+        val art = client.openArt(endpoint, client.pair(endpoint, null))
+        try {
+            // Large enough that the TV hangs up long before the last byte.
+            val error = assertFailsWith<FrameTvException.TvError> { art.upload(ByteArray(24 * 1024 * 1024), "") {} }
+            assertEquals("-11", error.code)
+        } finally {
+            art.close()
+        }
+    }
+
+    @Test
+    fun theNetworkFailingWhileWaitingForAllowIsADroppedConnection() = runBlocking {
+        tv.behaviour = tv.behaviour.copy(pairingDelayMillis = 60_000)
+        val pairing = async(Dispatchers.IO) { runCatching { client.pair(endpoint, storedToken = null) } }
+        withTimeout(5_000) { while (tv.pairingNames.isEmpty()) delay(20) }
+        tv.close()
+        assertIs<FrameTvException.ConnectionLost>(pairing.await().exceptionOrNull())
+        Unit
+    }
+
+    @Test
+    fun theEndOfAChannelIsNoticedWithoutARequest() = runBlocking {
+        val art = client.openArt(endpoint, client.pair(endpoint, null))
+        tv.dropArtChannels()
+        withTimeout(5_000) { art.awaitEnd() }
+        assertFailsWith<FrameTvException.ConnectionLost> { art.artModeStatus() }
+        Unit
     }
 
     @Test

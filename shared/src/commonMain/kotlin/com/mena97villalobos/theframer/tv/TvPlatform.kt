@@ -1,5 +1,6 @@
 package com.mena97villalobos.theframer.tv
 
+import com.mena97villalobos.theframer.core.TextStore
 import com.mena97villalobos.theframer.tv.protocol.FrameTvClient
 
 /** Pairing tokens and the last TV used. Tokens are secrets: never log or display them. */
@@ -20,21 +21,35 @@ internal interface TvTokenStore {
     fun rememberTv(tv: RememberedTv)
 }
 
-/** The last TV connected to: its address, its token key, and whether the developer plain connection was on. */
-internal data class RememberedTv(val host: String, val plain: Boolean, val tvKey: String = host)
+/**
+ * The last TV connected to: its address, its token key, whether the developer plain connection was on, and what it
+ * calls itself (null until it said so).
+ */
+internal data class RememberedTv(
+    val host: String,
+    val plain: Boolean,
+    val tvKey: String = host,
+    val name: String? = null,
+)
 
 /** What the TV screen needs from the platform: networking, discovery, storage, files and the build type. */
 internal interface TvPlatform {
     /** True only in debuggable builds; gates the "plain connection (fake TV)" developer toggle. */
     val isDebugBuild: Boolean
 
+    /** Whether the phone lets this app reach the local network right now. Asking for it takes a screen. */
+    val localNetworkGranted: Boolean
+
     /** Token storage. */
     val tokens: TvTokenStore
+
+    /** Where the pictures sent to the TV are noted. */
+    val sends: TextStore
 
     /** A client for the TV; the caller closes it. */
     fun newClient(): FrameTvClient
 
-    /** SSDP search for Samsung TVs on the local network; returns their addresses, de-duplicated. */
+    /** Searches the local network for Samsung TVs; returns their addresses, de-duplicated. */
     suspend fun discoverHosts(): List<String>
 
     /** The bytes of the exported JPEG at [path]. */
@@ -48,15 +63,15 @@ internal interface TvPlatform {
 }
 
 /**
- * One exported JPEG still on the phone; [savedAtLabel] is its save time for display, in local time, and [title] the
- * artwork it was made from, null for the user's own photo.
+ * One exported JPEG still on the phone; [savedAtLabel] is its save time for display, in local time, and [title] and
+ * [artist] the artwork it was made from, null for the user's own photo.
  */
 internal data class KeptExport(
     val path: String,
-    val sizeBytes: Long,
     val savedAtMillis: Long,
     val savedAtLabel: String = "",
     val title: String? = null,
+    val artist: String? = null,
 )
 
 /** The platform implementation. */

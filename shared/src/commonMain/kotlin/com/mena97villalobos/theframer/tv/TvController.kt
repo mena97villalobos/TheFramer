@@ -1,331 +1,174 @@
 package com.mena97villalobos.theframer.tv
 
-import com.mena97villalobos.theframer.core.ExportedImage
-import com.mena97villalobos.theframer.tv.protocol.ArtSession
-import com.mena97villalobos.theframer.tv.protocol.FrameTvException
-import com.mena97villalobos.theframer.tv.protocol.SelectOutcome
+import com.mena97villalobos.theframer.tv.protocol.TvDeviceInfo
 import com.mena97villalobos.theframer.tv.protocol.TvEndpoint
-import com.mena97villalobos.theframer.tv.protocol.UploadProgress
-import com.mena97villalobos.theframer.tv.protocol.describeTvErrorCode
-import kotlinx.coroutines.CancellationException
+import com.mena97villalobos.theframer.tv.protocol.artModeStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
-
-/** The connected TV: its address, storage key, open art channel and art API version. */
-private class Connection(val host: String, val tvKey: String, val session: ArtSession, val apiVersion: String?)
-
-/** The open art channel for the library, slideshow and batch controllers, one piece of work at a time. */
-internal interface TvSessionAccess {
-    /**
-     * Runs [block] on the open channel while no other work uses it. Null when no TV is connected; a failure comes
-     * back as a failed result, after the connection is dropped if it was lost.
-     */
-    suspend fun <T> withSession(block: suspend (session: ArtSession, apiVersion: String?) -> T): Result<T>?
-}
 
 /** Production endpoints (wss 8002, http 8001), or plain ws/http on the same ports for the developer toggle. */
 internal fun defaultEndpoint(host: String, plain: Boolean): TvEndpoint =
     if (plain) TvEndpoint(host, tls = false) else TvEndpoint(host)
 
+/** What art API 4 and later call a TV that is off, or shows art. */
+private const val POWER_STANDBY = "standby"
+
 /**
- * Drives the TV screen: discovery, pairing, upload, select and forget. All work runs in [scope]. [endpointFor] lets
- * tests point the controller at a fake TV's ports.
+ * The app's TV: connecting to it, and the one connection the other TV controllers share. All work runs in [scope].
+ * [endpointFor] lets tests point it at a fake TV's ports.
  */
 internal class TvController(
     private val platform: TvPlatform,
     private val scope: CoroutineScope,
-    private val endpointFor: (host: String, plain: Boolean) -> TvEndpoint = ::defaultEndpoint,
+    endpointFor: (host: String, plain: Boolean) -> TvEndpoint = ::defaultEndpoint,
 ) {
-    private val client = platform.newClient()
     private val mutableState = MutableStateFlow(initialState(platform))
-    private val sessionLock = Mutex()
-    private var connection: Connection? = null
+    private val connector = TvConnector(platform, endpointFor)
+    private val keeper = TvConnectionKeeper(connector, platform, scope, ::onConnection)
+    private val log = TvSendLog(platform.sends)
+    private var connecting: Job? = null
+    private var looking: Job? = null
 
-    /** Connecting, sending or showing: the last one started, for callers that wait until it is over. */
-    var work: Job? = null
-        private set
+    /** Looking for a TV to connect to. */
+    val finder = TvFinder(connector, scope, startHost = mutableState.value.last?.host.orEmpty())
 
-    /** The open channel, shared with the other TV controllers. */
-    val access = object : TvSessionAccess {
-        override suspend fun <T> withSession(
-            block: suspend (session: ArtSession, apiVersion: String?) -> T,
-        ): Result<T>? {
-            val current = connection ?: return null
-            val result = sessionLock.withLock { runCatchingTv { block(current.session, current.apiVersion) } }
-            result.exceptionOrNull()?.let { dropIfLost(it, current) }
-            return result
-        }
-    }
+    /** Puts pictures on the TV, each one once. */
+    val pictures = TvPictureSender(keeper, platform, log)
 
     /** The pictures in My Photos. */
-    val library = TvLibraryController(access, scope)
+    val library = TvLibraryController(keeper, log, scope, platform::imageDateNow)
 
     /** The slideshow settings. */
-    val slideshow = TvSlideshowController(access, scope)
+    val slideshow = TvSlideshowController(keeper, scope)
 
     /** Sending several kept exports at once. */
-    val batch = TvBatchSendController(access, platform, scope) { library.refresh() }
+    val batch = TvBatchSendController(keeper, pictures, platform, scope) { library.refresh() }
 
-    /** The screen state. */
+    /** The connection, and the TV it is to. */
     val state: StateFlow<TvUiState> = mutableState.asStateFlow()
 
-    /** The manual address field changed. */
-    fun onHostInput(value: String) {
-        mutableState.update { it.copy(hostInput = value.trim()) }
-    }
-
     /** The developer toggle changed; ignored in release builds. */
-    fun onPlainConnection(enabled: Boolean) {
+    fun onPlainConnection(enabled: Boolean) =
         mutableState.update { it.copy(plainConnection = enabled && platform.isDebugBuild) }
+
+    /** Connects to the TV at [host], pairing with it if needed: the user asked for that one. */
+    fun connect(host: String) {
+        val target = TvTarget(host.trim(), mutableState.value.plainConnection)
+        if (target.host.isEmpty() || connecting?.isActive == true) return
+        finder.onHostInput(target.host)
+        connecting = scope.launch { keeper.open(target, ConnectMode.Asked) }
     }
 
-    /** The user refused local network access (Android 17), so neither search nor connect can work. */
-    fun onLocalNetworkDenied(host: String? = null) {
-        val message = "TheFramer needs permission to reach devices on your local network to talk to the TV. " +
-            "Allow it when asked, or in Settings > Apps > TheFramer > Permissions."
-        mutableState.update { state ->
-            if (host.isNullOrBlank()) {
-                state.copy(discovery = DiscoveryState.Failed(message))
-            } else {
-                state.copy(connection = ConnectionState.Failed(host, message))
+    /**
+     * Connects to the TV used last, unless it is connected and answering. [ConnectMode.Quiet] does nothing where the
+     * app may not act by itself, and stops when the TV would ask for Allow.
+     */
+    fun connectToLast(mode: ConnectMode) {
+        if (connecting?.isActive == true) return
+        val allowed = mode == ConnectMode.Asked || reachableAlone() != null
+        if (allowed) connecting = scope.launch { keeper.openLast(mode) }
+    }
+
+    /** Gives up connecting; what was half open is closed. */
+    fun cancelConnect() {
+        connecting?.cancel()
+    }
+
+    /** Looks whether the TV used last is there, without pairing or a prompt. The answer is [TvUiState.presence]. */
+    fun check() {
+        val last = reachableAlone()
+        if (last == null || looking?.isActive == true || connecting?.isActive == true) return
+        val connected = mutableState.value.connection is ConnectionState.Connected
+        if (!connected) mutableState.update { it.copy(presence = TvPresence.Checking) }
+        looking = scope.launch {
+            // An open connection answers for itself, and is dropped here when it turns out to be dead.
+            val alive = connected && keeper.withSession { }?.isSuccess == true
+            if (!alive) {
+                val info = connector.look(last)
+                info?.name?.takeIf { it != last.name }?.let { platform.tokens.rememberTv(last.copy(name = it)) }
+                mutableState.update { it.copy(presence = info.toPresence(), last = platform.tokens.lastTv()) }
             }
         }
     }
 
-    /** Runs an SSDP search, then asks each TV found for its device info. */
-    fun search() {
-        if (mutableState.value.discovery == DiscoveryState.Searching) return
-        mutableState.update { it.copy(discovery = DiscoveryState.Searching) }
+    /** Asks for the art mode again, for the details: the TV switches it without telling. */
+    fun refreshArtMode() {
         scope.launch {
-            val result = try {
-                val hosts = platform.discoverHosts()
-                val tvs = hosts.map { host ->
-                    async { DiscoveredTv(host, runCatchingTv { client.deviceInfo(TvEndpoint(host)) }.getOrNull()) }
-                }.awaitAll()
-                DiscoveryState.Done(tvs)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                DiscoveryState.Failed("Searching the network failed. Check that the phone is on the TV's Wi-Fi.")
-            }
-            mutableState.update { it.copy(discovery = result) }
-        }
-    }
-
-    /** Connects to [host] (or the address field): device info, pairing, art channel, status. */
-    fun connect(host: String = mutableState.value.hostInput) {
-        val target = host.trim()
-        if (target.isEmpty() || work?.isActive == true) return
-        mutableState.update { it.copy(hostInput = target, send = SendState.Idle) }
-        work = scope.launch {
-            connection.also { connection = null }?.closeSession()
-            onConnectionChanged(connected = false)
-            val result = runCatchingTv { openConnection(target) }
-            result.exceptionOrNull()?.let { error ->
-                logTvFailure("Connecting to the TV failed", error)
-                mutableState.update { it.copy(connection = ConnectionState.Failed(target, error.userMessage())) }
+            val artMode = keeper.withSession { it.session.artModeStatus() }?.getOrNull() ?: return@launch
+            mutableState.update { state ->
+                val connected = state.connection as? ConnectionState.Connected ?: return@update state
+                state.copy(connection = connected.copy(artMode = artMode))
             }
         }
     }
 
-    private suspend fun openConnection(host: String) {
-        val plain = mutableState.value.plainConnection
-        val endpoint = endpointFor(host, plain)
-        mutableState.setConnection(ConnectionState.Reaching(host))
-        val info = client.deviceInfo(endpoint)
-        val tvKey = info.id?.takeIf { it.isNotBlank() } ?: host
-        val stored = platform.tokens.token(tvKey)
-        mutableState.setConnection(ConnectionState.Pairing(host, needsAllow = stored == null))
-        val token = client.pair(endpoint, stored)
-        val (session, usedToken) = try {
-            client.openArt(endpoint, token) to token
-        } catch (_: FrameTvException.TokenRejected) {
-            // The stored pairing went stale (TVs forget tokens after a long power-off): pair once more from scratch.
-            platform.tokens.forget(tvKey, host)
-            mutableState.setConnection(ConnectionState.Pairing(host, needsAllow = true))
-            val fresh = client.pair(endpoint, null)
-            client.openArt(endpoint, fresh) to fresh
-        }
-        usedToken?.let { platform.tokens.saveToken(tvKey, it) }
-        platform.tokens.rememberTv(RememberedTv(host, plain, tvKey))
-        val apiVersion = runCatchingTv { session.apiVersion() }.getOrNull()
-        val artMode = runCatchingTv { session.artModeStatus() }.getOrNull()
-        connection = Connection(host, tvKey, session, apiVersion)
-        mutableState.setConnection(ConnectionState.Connected(host, info, apiVersion, artMode))
-        onConnectionChanged(connected = true)
-    }
-
-    /** Uploads [image] to the connected TV. */
-    fun send(image: ExportedImage) {
-        val current = connection ?: return
-        if (work?.isActive == true) return
-        work = scope.launch {
-            mutableState.setSend(SendState.Uploading(SendStep.Preparing, null))
-            val result = sessionLock.withLock {
-                runCatchingTv {
-                    val bytes = platform.readImage(image.path)
-                    current.session.upload(bytes, platform.imageDateNow()) { mutableState.setSend(it.toSendState()) }
-                }
-            }
-            if (result.isSuccess) library.refresh()
-            mutableState.setSend(
-                result.fold(
-                    onSuccess = { SendState.Uploaded(it) },
-                    onFailure = {
-                        logTvFailure("Sending the picture failed", it)
-                        SendState.Failed(it.userMessage(), contentId = null)
-                    },
-                ),
-            )
-            result.exceptionOrNull()?.let { dropIfLost(it, current) }
-        }
-    }
-
-    /** Shows the uploaded picture now. */
-    fun showNow() {
-        val current = connection
-        val contentId = when (val send = mutableState.value.send) {
-            is SendState.Uploaded -> send.contentId
-            is SendState.Failed -> send.contentId
-            else -> null
-        }
-        if (current == null || contentId == null || work?.isActive == true) return
-        work = scope.launch {
-            mutableState.setSend(SendState.Selecting(contentId))
-            val result = sessionLock.withLock { runCatchingTv { current.session.select(contentId) } }
-            mutableState.setSend(
-                result.fold(
-                    onSuccess = { SendState.Shown(contentId, confirmed = it == SelectOutcome.Confirmed) },
-                    onFailure = {
-                        logTvFailure("Showing the picture failed", it)
-                        SendState.Failed(it.userMessage(), contentId)
-                    },
-                ),
-            )
-            result.exceptionOrNull()?.let { dropIfLost(it, current) }
-        }
-    }
-
-    /** Deletes the stored pairing for the current (or last) TV and disconnects. */
+    /** Deletes the pairing with the TV used last and disconnects. */
     fun forget() {
-        val state = mutableState.value
-        val host = connection?.host ?: state.connection.host() ?: state.hostInput
-        val last = platform.tokens.lastTv()?.takeIf { it.host == host }
-        val tvKey = connection?.tvKey ?: last?.tvKey ?: host
-        work?.cancel()
+        connecting?.cancel()
+        looking?.cancel()
+        batch.cancel()
         scope.launch {
-            connection.also { connection = null }?.closeSession()
-            platform.tokens.forget(tvKey, host)
-            mutableState.update { it.copy(connection = ConnectionState.Disconnected, send = SendState.Idle) }
-            onConnectionChanged(connected = false)
+            keeper.disconnect()
+            platform.tokens.lastTv()?.let { platform.tokens.forget(it.tvKey, it.host) }
+            library.reset()
+            slideshow.reset()
+            finder.reset()
+            mutableState.update { it.copy(last = null, presence = TvPresence.Unknown) }
         }
     }
 
-    /** Closes the art channel and the HTTP client; call when the screen leaves. */
+    /** Closes the connection and the HTTP client; call when the app is done. */
     suspend fun close() {
-        connection.also { connection = null }?.closeSession()
-        client.close()
+        keeper.disconnect()
+        connector.close()
     }
 
-    /** After a dropped connection, go back to the connect section instead of a dead "Connected" state. */
-    private fun dropIfLost(error: Throwable, lost: Connection) {
-        if (error !is FrameTvException.ConnectionLost || connection !== lost) return
-        connection = null
-        logTvFailure("The TV connection dropped", error)
-        mutableState.setConnection(ConnectionState.Failed(lost.host, error.userMessage()))
-        onConnectionChanged(connected = false)
-        scope.launch { lost.closeSession() }
+    private fun onConnection(connection: ConnectionState) {
+        val before = mutableState.value.last?.tvKey
+        val now = (connection as? ConnectionState.Connected)?.tv
+        // What is on screen stays through a dropped connection, but not when another TV takes its place.
+        if (now != null && before != null && now.tvKey != before) {
+            library.reset()
+            slideshow.reset()
+        }
+        mutableState.update {
+            it.copy(
+                connection = connection,
+                last = platform.tokens.lastTv(),
+                presence = connection.presence(it.presence),
+            )
+        }
+    }
+
+    /** The TV used last, when the app may look for it without being asked. */
+    private fun reachableAlone(): RememberedTv? = platform.tokens.lastTv()?.takeIf {
+        platform.mayReachAlone(it) && (!platform.isDebugBuild || mutableState.value.plainConnection)
     }
 }
-
-/** Loads the library, slideshow and exports when a TV connects; clears them when it goes. */
-private fun TvController.onConnectionChanged(connected: Boolean) {
-    if (connected) {
-        library.refresh()
-        slideshow.load()
-        batch.loadExports()
-    } else {
-        library.reset()
-        slideshow.reset()
-    }
-}
-
-private suspend fun Connection.closeSession() = withContext(NonCancellable) { session.close() }
 
 private fun initialState(platform: TvPlatform): TvUiState {
     val last = platform.tokens.lastTv()
     return TvUiState(
         developerOptionsAvailable = platform.isDebugBuild,
         plainConnection = platform.isDebugBuild && last?.plain == true,
-        hostInput = last?.host.orEmpty(),
+        last = last,
     )
 }
 
-private fun MutableStateFlow<TvUiState>.setConnection(value: ConnectionState) = update { it.copy(connection = value) }
-
-private fun MutableStateFlow<TvUiState>.setSend(value: SendState) = update { it.copy(send = value) }
-
-private fun ConnectionState.host(): String? = when (this) {
-    is ConnectionState.Reaching -> host
-    is ConnectionState.Pairing -> host
-    is ConnectionState.Connected -> host
-    is ConnectionState.Failed -> host
-    ConnectionState.Disconnected -> null
+/** What this state says about whether the TV is there; [before] when it says nothing. */
+private fun ConnectionState.presence(before: TvPresence): TvPresence = when {
+    this is ConnectionState.Connected -> TvPresence.Awake
+    this is ConnectionState.Failed && problem == ConnectProblem.NotFound -> TvPresence.NotFound
+    else -> before
 }
 
-private fun UploadProgress.toSendState(): SendState.Uploading = when (this) {
-    UploadProgress.Requesting -> SendState.Uploading(SendStep.Preparing, null)
-
-    is UploadProgress.Transferring ->
-        SendState.Uploading(SendStep.Transferring, if (total > 0) sent.toFloat() / total else 0f)
-
-    UploadProgress.Confirming -> SendState.Uploading(SendStep.Confirming, 1f)
-}
-
-/** Like runCatching, but lets cancellation through. */
-internal inline fun <T> runCatchingTv(block: () -> T): Result<T> = try {
-    Result.success(block())
-} catch (e: CancellationException) {
-    throw e
-} catch (e: Exception) {
-    Result.failure(e)
-}
-
-/** A sentence for the user. Never includes URLs or tokens. */
-internal fun Throwable.userMessage(): String = when (this) {
-    is FrameTvException.Unreachable ->
-        "Could not reach the TV. Check the address, that the TV is on, and that the phone is on the same Wi-Fi."
-
-    is FrameTvException.PairingTimedOut ->
-        "The TV did not allow the connection. Connect again and press Allow on the TV within 30 seconds."
-
-    is FrameTvException.PairingDenied -> "The TV refused the connection. Connect again and press Allow this time."
-
-    is FrameTvException.TokenRejected ->
-        "The TV rejected the pairing. Use \"Forget this TV\", then connect again and press Allow."
-
-    is FrameTvException.NotReady -> "The TV's art service did not answer. Turn the TV on, wait a minute and retry."
-
-    is FrameTvException.NoReply -> "The TV stopped answering. Try again; if it repeats, restart the TV."
-
-    is FrameTvException.TvError -> "The TV refused: ${describeTvErrorCode(code)}."
-
-    is FrameTvException.ConnectionLost -> "The connection to the TV dropped. Connect again."
-
-    is FrameTvException.TransferFailed -> "A transfer between the phone and the TV failed midway. Try again."
-
-    is FrameTvException.Protocol -> "The TV answered in a way this app does not understand."
-
-    else -> "Something went wrong reading the picture or talking to the TV."
+private fun TvDeviceInfo?.toPresence(): TvPresence = when {
+    this == null -> TvPresence.NotFound
+    powerState.equals(POWER_STANDBY, ignoreCase = true) -> TvPresence.Asleep
+    else -> TvPresence.Awake
 }

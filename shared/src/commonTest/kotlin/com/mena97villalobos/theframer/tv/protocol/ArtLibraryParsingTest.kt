@@ -5,6 +5,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -28,10 +29,11 @@ class ArtLibraryParsingTest {
     }
 
     @Test
-    fun anEmptyOrMissingListIsEmpty() {
+    fun anEmptyListIsEmptyButAMissingOrBrokenOneIsNot() {
         assertTrue(parseContentList(reply("content_list" to "")).isEmpty())
-        assertTrue(parseContentList(reply()).isEmpty())
-        assertTrue(parseContentList(reply("content_list" to "not json")).isEmpty())
+        assertTrue(parseContentList(reply("content_list" to "[]")).isEmpty())
+        assertFailsWith<FrameTvException.Protocol> { parseContentList(reply()) }
+        assertFailsWith<FrameTvException.Protocol> { parseContentList(reply("content_list" to "not json")) }
     }
 
     @Test

@@ -3,16 +3,20 @@ package com.mena97villalobos.theframer.tv.protocol
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
+import kotlin.concurrent.Volatile
+import kotlin.time.Clock
 
 /** Upload stages, for the progress display. */
 internal sealed interface UploadProgress {
@@ -45,27 +49,43 @@ internal class ArtSession(
     val newConnectionId: () -> Long,
     val receiver: D2dReceiver = NoD2dReceiver,
 ) {
-    /** Content ids this session's uploads returned, so a late `image_added` is not taken for the next upload's. */
-    private val uploadedIds = mutableSetOf<String>()
+    /** The pictures that cannot be the next upload's. Reading the TV's list adds to it. */
+    val known = KnownPictures()
 
     private val events = MutableSharedFlow<SessionEvent>(extraBufferCapacity = INBOX_BUFFER)
+    private val ended = CompletableDeferred<Unit>()
 
-    @kotlin.concurrent.Volatile
-    private var closed = false
+    /** True from the last bytes of an upload to its confirmation: only then can an `image_added` be that upload's. */
+    @Volatile
+    private var confirming = false
+
+    @Volatile
+    private var lastHeardMillis = nowMillis()
 
     init {
         session.launch {
             try {
                 for (frame in session.incoming) {
+                    lastHeardMillis = nowMillis()
                     val decoded = (frame as? Frame.Text)?.let { parseTvFrame(it.readText()) }
-                    if (decoded is TvFrame.ArtMessage) events.emit(SessionEvent.Reply(decoded.message))
+                    if (decoded is TvFrame.ArtMessage) take(decoded.message)
                 }
             } finally {
-                closed = true
+                ended.complete(Unit)
                 events.tryEmit(SessionEvent.Closed)
             }
         }
     }
+
+    /**
+     * Whether the TV said nothing for so long that it may be gone. By the wall clock, because Android's monotonic one
+     * stands still while the phone sleeps; a clock that was set back counts as a long silence.
+     */
+    val isStale: Boolean
+        get() = nowMillis() - lastHeardMillis !in 0..timeouts.idleMillis
+
+    /** Suspends until this channel is over, whichever side ended it. */
+    suspend fun awaitEnd() = ended.await()
 
     /** Sends [request] with [fields] and returns the reply carrying its id, or null when the TV stays silent. */
     suspend fun request(
@@ -78,21 +98,10 @@ internal class ArtSession(
         inbox.awaitFor(outgoing, timeoutMillis) { true }
     }
 
-    /** The art API version: `api_version` (2022 and later), then `get_api_version` (2021 and earlier). */
-    suspend fun apiVersion(): String? {
-        val modern = try {
-            request("api_version")
-        } catch (e: FrameTvException.TvError) {
-            if (e.code.trim() != "-9") throw e
-            null
-        }
-        return modern?.string("version") ?: request("get_api_version")?.string("version")
-    }
-
-    /** `"on"` or `"off"`, or null when the TV does not answer. */
-    suspend fun artModeStatus(): String? = request("get_artmode_status")?.string("value")
-
-    /** Uploads a JPEG and returns the TV's content id for it. */
+    /**
+     * Uploads a JPEG and returns the TV's content id for it. When the TV takes the picture and never says so, its list
+     * is read to find it; [FrameTvException.UploadNotConfirmed] means it is not there either.
+     */
     suspend fun upload(jpeg: ByteArray, imageDate: String, onProgress: (UploadProgress) -> Unit): String =
         withInbox { inbox ->
             val outgoing = sendImageRequest(newId(), jpeg.size.toLong(), imageDate, newConnectionId())
@@ -102,19 +111,19 @@ internal class ArtSession(
                 ?: throw FrameTvException.NoReply("send_image")
             val connection = parseConnInfo(ready) ?: throw FrameTvException.Protocol("ready_to_use has no conn_info")
             delay(timeouts.preSocketDelayMillis)
-            d2d.send(connection, d2dHeader(jpeg.size.toLong(), connection.key), jpeg) { sent ->
-                onProgress(UploadProgress.Transferring(sent, jpeg.size.toLong()))
+            try {
+                transfer(connection, outgoing, jpeg, inbox, onProgress)
+                onProgress(UploadProgress.Confirming)
+                val added = inbox.awaitFor(outgoing, timeouts.imageAddedMillis, acceptIdless = true) { reply ->
+                    val contentId = reply.string("content_id")
+                    val stale = reply.correlationId == null && contentId != null && contentId in known
+                    contentId != null && !stale && (reply.event == "send_image" || reply.event == "image_added")
+                }
+                val contentId = added?.string("content_id") ?: findUnconfirmed(imageDate)
+                contentId?.also(known::add) ?: throw FrameTvException.UploadNotConfirmed()
+            } finally {
+                confirming = false
             }
-            onProgress(UploadProgress.Confirming)
-            val added = inbox.awaitFor(outgoing, timeouts.imageAddedMillis, acceptIdless = true) { reply ->
-                val contentId = reply.string("content_id")
-                // An id-less image_added for a picture already returned is a late echo of an earlier upload.
-                val stale = reply.correlationId == null && contentId in uploadedIds
-                contentId != null && !stale && (reply.event == "send_image" || reply.event == "image_added")
-            } ?: throw FrameTvException.NoReply("image_added")
-            val contentId = added.string("content_id") ?: throw FrameTvException.Protocol("no content_id")
-            uploadedIds += contentId
-            contentId
         }
 
     /** Shows [contentId] on the TV. A missing reply is [SelectOutcome.SentNotConfirmed]. */
@@ -130,13 +139,45 @@ internal class ArtSession(
         session.closeQuietly()
     }
 
+    /** Hands [message] to whoever waits for it. A picture announced outside an upload is known from then on. */
+    private suspend fun take(message: ArtReply) {
+        if (!confirming && message.event == "image_added" && message.correlationId == null) {
+            message.string("content_id")?.let(known::add)
+        }
+        events.emit(SessionEvent.Reply(message))
+    }
+
+    /**
+     * Sends the picture's bytes. A TV that refuses it half way (its storage is full, for one) closes the socket and
+     * says why on the art channel, so that reason wins over the broken transfer.
+     */
+    private suspend fun transfer(
+        connection: D2dConnection,
+        request: ArtRequest,
+        jpeg: ByteArray,
+        inbox: ReceiveChannel<SessionEvent>,
+        onProgress: (UploadProgress) -> Unit,
+    ) {
+        val total = jpeg.size.toLong()
+        try {
+            d2d.send(connection, d2dHeader(total, connection.key), jpeg) { sent ->
+                // Set before the last chunk leaves: the TV can confirm as soon as it has that one.
+                if (sent + D2D_CHUNK_BYTES >= total) confirming = true
+                onProgress(UploadProgress.Transferring(sent, total))
+            }
+        } catch (broken: FrameTvException.TransferFailed) {
+            inbox.awaitFor(request, timeouts.refusalMillis) { false }
+            throw broken
+        }
+    }
+
     private suspend fun send(request: ArtRequest) {
-        val sent = !closed && try {
+        val sent = !ended.isCompleted && try {
             session.send(Frame.Text(request.toFrame()))
             true
-        } catch (e: CancellationException) {
-            throw e
         } catch (_: Exception) {
+            // Ktor ends a closed session with a CancellationException of its own; only ours may pass on.
+            currentCoroutineContext().ensureActive()
             false
         }
         if (!sent) throw FrameTvException.ConnectionLost()
@@ -181,3 +222,5 @@ internal class ArtSession(
         found
     }
 }
+
+private fun nowMillis(): Long = Clock.System.now().toEpochMilliseconds()

@@ -1,13 +1,19 @@
 package com.mena97villalobos.theframer.tv
 
+import com.mena97villalobos.theframer.core.ArtworkCredit
 import com.mena97villalobos.theframer.core.ExportedImage
 import com.mena97villalobos.theframer.tv.fake.FakeFrameTv
+import com.mena97villalobos.theframer.tv.protocol.D2dLimits
+import com.mena97villalobos.theframer.tv.protocol.FrameTvTimeouts
 import com.mena97villalobos.theframer.tv.protocol.TvEndpoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.CopyOnWriteArrayList
@@ -20,10 +26,12 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-/** One tap on "Send to TV" from outside the TV screen, against the fake TV. */
+private const val HOST = "127.0.0.1"
+
+/** One tap on "Send to TV" from outside the TV screen, against the fake TV, when all goes well and when it does not. */
 class TvLinkTest {
     private val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1, 2, 3, 0xFF.toByte(), 0xD9.toByte())
-    private val image = ExportedImage(path = "/unused.jpg", width = 3840, height = 2160, sizeBytes = 7)
+    private val image = picture("/exports/a.jpg")
     private lateinit var tv: FakeFrameTv
     private lateinit var scope: CoroutineScope
     private lateinit var platform: TestPlatform
@@ -32,9 +40,29 @@ class TvLinkTest {
 
     @BeforeTest
     fun setUp() {
-        tv = FakeFrameTv().start()
+        tv = FakeFrameTv(behaviour = FakeFrameTv.Behaviour(answerSelect = true)).start()
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        platform = TestPlatform(jpeg)
+        start()
+    }
+
+    /** The app, paired with the TV some day before unless [paired] is false. */
+    private fun start(
+        paired: Boolean = true,
+        content: ByteArray = jpeg,
+        timeouts: FrameTvTimeouts = TEST_TIMEOUTS,
+        limits: D2dLimits = D2dLimits(),
+    ) {
+        platform = TestPlatform(content, timeouts = timeouts, limits = limits)
+        if (paired) {
+            tv.acceptToken("555")
+            platform.tokens.tokens[tv.deviceId] = "555"
+            platform.tokens.last = RememberedTv(HOST, plain = true, tvKey = tv.deviceId, name = "Fake Frame")
+        }
+        restart()
+    }
+
+    /** The same phone after the app was closed and opened again. */
+    private fun restart() {
         controller = TvController(platform, scope) { host, _ ->
             TvEndpoint(host, tls = false, wsPort = tv.wsPort, restPort = tv.httpPort)
         }
@@ -48,47 +76,229 @@ class TvLinkTest {
         tv.close()
     }
 
-    private suspend fun deliver(steps: MutableList<TvStep> = mutableListOf()): TvOutcome =
-        withTimeout(AWAIT_MILLIS) { link.deliver(image) { steps += it } }
+    private fun picture(path: String, title: String? = null) = ExportedImage(
+        path = path,
+        width = 3840,
+        height = 2160,
+        sizeBytes = 7,
+        credit = title?.let { ArtworkCredit(it, "Vincent van Gogh", "1889", "The Met", "", "CC0") },
+    )
+
+    private suspend fun deliver(
+        picture: ExportedImage = image,
+        steps: MutableList<TvStep> = CopyOnWriteArrayList(),
+    ): TvOutcome = withTimeout(AWAIT_MILLIS) { link.deliver(picture) { steps += it } }
+
+    private suspend fun eventually(condition: () -> Boolean) =
+        withTimeout(AWAIT_MILLIS) { while (!condition()) delay(20) }
 
     @Test
     fun connectsToTheKnownTvUploadsAndShows() = runBlocking {
-        platform.tokens.last = RememberedTv("127.0.0.1", plain = true)
         val steps = CopyOnWriteArrayList<TvStep>()
-        // The fake never answers select_image, as some TVs do not.
-        assertEquals(TvOutcome.Unconfirmed, deliver(steps))
+        assertEquals(TvOutcome.Shown, deliver(steps = steps))
         assertContentEquals(jpeg, tv.uploads.single().bytes)
         assertEquals(listOf("MY_F0049"), tv.selected)
         assertIs<TvStep.Connecting>(steps.first())
         assertEquals(TvStep.Showing, steps.last())
         val status = withTimeout(AWAIT_MILLIS) { link.status.first { it is TvLinkStatus.Ready } }
         assertEquals(TvLinkStatus.Ready("Fake Frame"), status)
+        // Exactly what the real TV has been sent since 0.1.3, and nothing in between.
+        assertEquals(listOf("api_version", "get_artmode_status", "send_image", "select_image"), tv.requestNames())
+        assertEquals(listOf<String?>("555"), tv.remoteTokens.toList())
     }
 
     @Test
     fun aSecondPictureUsesTheOpenConnection() = runBlocking {
-        platform.tokens.last = RememberedTv("127.0.0.1", plain = true)
         deliver()
         val steps = CopyOnWriteArrayList<TvStep>()
-        deliver(steps)
+        deliver(picture("/exports/b.jpg"), steps)
         assertEquals(2, tv.uploads.size)
+        assertEquals(1, tv.artConnections.get())
         assertTrue(steps.none { it is TvStep.Connecting }, "$steps")
     }
 
     @Test
-    fun withoutAKnownTvItSaysSo() = runBlocking {
-        assertEquals(TvLinkStatus.None, link.status.value)
-        assertEquals(TvOutcome.NoTv, deliver())
-        assertTrue(tv.uploads.isEmpty())
+    fun aTvThatNeverConfirmsIsSentNotShown() = runBlocking {
+        tv.behaviour = tv.behaviour.copy(answerSelect = false)
+        assertEquals(TvOutcome.Unconfirmed, deliver())
+        assertEquals(1, tv.artConnections.get(), "a TV that answers the question is not reconnected")
     }
 
     @Test
-    fun aPairingNobodyAllowedIsAReadableFailure() = runBlocking<Unit> {
-        tv.behaviour = tv.behaviour.copy(pairing = FakeFrameTv.Pairing.TimeOut)
-        platform.tokens.last = RememberedTv("127.0.0.1", plain = true)
+    fun sendingTheSameExportAgainOnlyShowsIt() = runBlocking {
+        deliver()
+        controller.close()
+        restart()
+        assertEquals(TvOutcome.Shown, deliver())
+        assertEquals(1, tv.uploads.size)
+        assertEquals(listOf("MY_F0049", "MY_F0049"), tv.selected)
+    }
+
+    @Test
+    fun anExportThatWasDeletedOnTheTvIsUploadedAgain() = runBlocking {
+        deliver()
+        tv.library.photos.clear()
+        assertEquals(TvOutcome.Shown, deliver())
+        assertEquals(2, tv.uploads.size)
+        assertEquals("MY_F0050", tv.selected.last())
+    }
+
+    @Test
+    fun aReusedPictureTheTvRefusesToShowIsUploadedAgain() = runBlocking {
+        deliver()
+        // Its list cannot be read, so only showing the picture tells that it is gone.
+        tv.behaviour = tv.behaviour.copy(contentListText = "no list", refuseSelectOf = setOf("MY_F0049"))
+        assertEquals(TvOutcome.Shown, deliver())
+        assertEquals(2, tv.uploads.size)
+        assertEquals("MY_F0050", tv.selected.last())
+    }
+
+    @Test
+    fun aFailedShowIsRetriedWithoutASecondUpload() = runBlocking {
+        tv.behaviour = tv.behaviour.copy(refuseSelectOf = setOf("MY_F0049"))
         val failed = assertIs<TvOutcome.Failed>(deliver())
-        assertTrue("Allow" in failed.message, failed.message)
+        assertTrue(failed.onTv)
+        tv.behaviour = tv.behaviour.copy(refuseSelectOf = emptySet())
+        assertEquals(TvOutcome.Shown, deliver())
+        assertEquals(1, tv.uploads.size)
+    }
+
+    @Test
+    fun aConnectionThatDroppedWhileIdleIsOpenedAgain() = runBlocking {
+        deliver()
+        tv.dropArtChannels()
+        withTimeout(AWAIT_MILLIS) { controller.state.first { it.connection is ConnectionState.Dropped } }
+        assertEquals(TvOutcome.Shown, deliver(picture("/exports/b.jpg")))
+        assertEquals(2, tv.uploads.size)
+        assertEquals(2, tv.artConnections.get())
+    }
+
+    @Test
+    fun aConnectionThatDiedInSilenceIsAskedAndOpenedAgainOnce() = runBlocking {
+        start(timeouts = TEST_TIMEOUTS.copy(idleMillis = 200, probeMillis = 300))
+        deliver()
+        tv.goSilent()
+        delay(400)
+        assertEquals(TvOutcome.Shown, deliver(picture("/exports/b.jpg")))
+        assertEquals(2, tv.uploads.size)
+        assertEquals(2, tv.artConnections.get())
+    }
+
+    @Test
+    fun aTvThatFallsSilentAfterTheUploadIsShownThePictureItHas() = runBlocking {
+        start(timeouts = TEST_TIMEOUTS.copy(selectMillis = 300, probeMillis = 300))
+        tv.behaviour = tv.behaviour.copy(silentAfterUpload = true)
+        assertEquals(TvOutcome.Shown, deliver())
+        assertEquals(1, tv.uploads.size)
+        assertEquals(listOf("MY_F0049"), tv.selected)
+        assertEquals(2, tv.artConnections.get())
+    }
+
+    @Test
+    fun aMissingConfirmationIsLookedUpInTheTvsList() = runBlocking {
+        start(timeouts = TEST_TIMEOUTS.copy(imageAddedMillis = 300))
+        tv.library.photos += listOf("MY_F0001", "MY_F0002")
+        tv.behaviour = tv.behaviour.copy(confirmUploads = false)
+        assertEquals(TvOutcome.Shown, deliver())
+        assertEquals(listOf("MY_F0049"), tv.selected)
+        assertEquals(1, tv.uploads.size)
+    }
+
+    @Test
+    fun anUploadNobodyConfirmsIsNotSentTwiceWhenTriedAgain() = runBlocking {
+        start(timeouts = TEST_TIMEOUTS.copy(imageAddedMillis = 300))
+        // The TV keeps the picture but neither says so nor gives a list that can be read.
+        tv.behaviour = tv.behaviour.copy(confirmUploads = false, contentListText = "[broken")
+        val failed = assertIs<TvOutcome.Failed>(deliver())
         assertFalse(failed.onTv)
-        assertIs<TvLinkStatus.Away>(link.status.value)
+        tv.behaviour = tv.behaviour.copy(contentListText = null)
+        assertEquals(TvOutcome.Shown, deliver())
+        assertEquals(1, tv.uploads.size)
+        assertEquals(listOf("MY_F0049"), tv.selected)
+    }
+
+    @Test
+    fun theTvsReasonForRefusingAPictureIsSaid() = runBlocking {
+        tv.behaviour = tv.behaviour.copy(refuseTransfer = "-11")
+        val failed = assertIs<TvOutcome.Failed>(deliver())
+        assertTrue("storage is full" in failed.message, failed.message)
+        assertFalse(failed.onTv)
+    }
+
+    @Test
+    fun aTransferThatStallsEndsInAReadableFailure() = runBlocking {
+        val large = ByteArray(24 * 1024 * 1024)
+        start(content = large, limits = D2dLimits(stallMillis = 500, drainMillis = 500))
+        tv.behaviour = tv.behaviour.copy(stallTransfer = true)
+        val failed = assertIs<TvOutcome.Failed>(deliver())
+        assertTrue("cut off" in failed.message, failed.message)
+        // The connection is free again: the next picture goes through.
+        tv.behaviour = tv.behaviour.copy(stallTransfer = false)
+        assertEquals(TvOutcome.Shown, deliver(picture("/exports/b.jpg")))
+    }
+
+    @Test
+    fun cancellingHalfWayLeavesNothingOnTheTvAndTheNextSendWorks() = runBlocking {
+        val large = ByteArray(24 * 1024 * 1024)
+        start(content = large)
+        tv.behaviour = tv.behaviour.copy(stallTransfer = true)
+        val steps = CopyOnWriteArrayList<TvStep>()
+        val sending = scope.launch { link.deliver(image) { step -> steps += step } }
+        eventually { steps.any { it is TvStep.Sending && (it.fraction ?: 0f) > 0f } }
+        withTimeout(5_000) { sending.cancelAndJoin() }
+        assertTrue(tv.uploads.isEmpty())
+        tv.behaviour = tv.behaviour.copy(stallTransfer = false)
+        assertEquals(TvOutcome.Shown, deliver(picture("/exports/b.jpg")))
+        assertEquals(1, tv.uploads.size)
+    }
+
+    @Test
+    fun aForgottenPairingIsPairedAgainBecauseTheUserAskedToSend() = runBlocking {
+        tv.forgetPairings()
+        tv.behaviour = tv.behaviour.copy(staleToken = FakeFrameTv.Pairing.TimeOut, pairingDelayMillis = 200)
+        val steps = CopyOnWriteArrayList<TvStep>()
+        assertEquals(TvOutcome.Shown, deliver(steps = steps))
+        assertTrue(TvStep.Connecting(needsAllow = true) in steps, "$steps")
+    }
+
+    @Test
+    fun aTvThatIsOffIsAReadableFailureAndTheNextTryArrivesOnce() = runBlocking {
+        tv.close()
+        val failed = assertIs<TvOutcome.Failed>(deliver())
+        assertTrue("did not answer" in failed.message, failed.message)
+        assertEquals(TvPresence.NotFound, assertIs<TvLinkStatus.Away>(controller.state.value.toLinkStatus()).presence)
+        tv = FakeFrameTv(behaviour = FakeFrameTv.Behaviour(answerSelect = true)).start()
+        // The same TV, on again.
+        tv.acceptToken("555")
+        platform.tokens.tokens[tv.deviceId] = "555"
+        platform.tokens.last = platform.tokens.last?.copy(tvKey = tv.deviceId)
+        assertEquals(TvOutcome.Shown, deliver())
+        assertEquals(1, tv.uploads.size)
+    }
+
+    @Test
+    fun withoutAKnownTvItSaysSo() = runBlocking {
+        start(paired = false)
+        assertEquals(TvLinkStatus.None, link.status.value)
+        assertEquals(TvOutcome.NoTv, deliver())
+        assertEquals(0, tv.deviceInfoRequests.get())
+    }
+
+    @Test
+    fun withoutThePhonesPermissionItSaysWhereToGiveIt() = runBlocking {
+        platform.localNetworkGranted = false
+        val failed = assertIs<TvOutcome.Failed>(deliver())
+        assertTrue("phone's settings" in failed.message, failed.message)
+        assertEquals(0, tv.deviceInfoRequests.get())
+    }
+
+    @Test
+    fun aSentPictureKeepsItsNameOnTheTv() = runBlocking {
+        deliver(picture("/exports/olive.jpg", title = "Olive Trees"))
+        controller.library.refresh()
+        val state = withTimeout(AWAIT_MILLIS) { controller.library.state.first { it.loaded != null } }
+        val picture = state.loaded?.pictures?.single()
+        assertEquals("Olive Trees", picture?.displayTitle)
+        assertEquals("Vincent van Gogh", picture?.artist)
     }
 }

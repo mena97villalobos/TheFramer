@@ -6,10 +6,23 @@ internal data class TvNotice(val message: String, val tone: NoticeTone)
 /** How a [TvNotice] reads: done, done as far as the app can tell, or failed. */
 internal enum class NoticeTone { Done, Unsure, Failed }
 
-/** One picture in My Photos. [inSlideshow] is true when it is also in the TV's Favourites. */
-internal data class TvPicture(val contentId: String, val inSlideshow: Boolean, val imageDate: String?)
+/**
+ * One picture in My Photos. [inSlideshow] is true when it is also in the TV's Favourites; [sentOn] is the day it was
+ * sent, as "19 December"; [title] and [artist] are known when this app sent it and it came from a museum.
+ */
+internal data class TvPicture(
+    val contentId: String,
+    val inSlideshow: Boolean,
+    val sentOn: String? = null,
+    val title: String? = null,
+    val artist: String? = null,
+)
 
-/** The "On the TV" section. */
+/** What to call this picture: its title, or when it was sent. */
+internal val TvPicture.displayTitle: String
+    get() = title ?: sentOn?.let { "Picture sent $it" } ?: "Picture on the TV"
+
+/** The pictures on the TV. */
 internal data class TvLibraryState(
     val listing: LibraryListing = LibraryListing.Idle,
     val selected: Set<String> = emptySet(),
@@ -17,9 +30,12 @@ internal data class TvLibraryState(
     val notice: TvNotice? = null,
 )
 
+/** The pictures listed, when there is a list. */
+internal val TvLibraryState.loaded: LibraryListing.Loaded? get() = listing as? LibraryListing.Loaded
+
 /** Reading My Photos from the TV. */
 internal sealed interface LibraryListing {
-    /** No TV connected. */
+    /** Not asked yet. */
     data object Idle : LibraryListing
 
     /** Asking the TV for its list. */
@@ -36,29 +52,52 @@ internal sealed interface LibraryListing {
     data class Failed(val message: String) : LibraryListing
 }
 
-/**
- * "Sent 2026-12-19 12:00" from the TV's `image_date` ("2026:12:19 12:00:00"), or null when the TV gave none or
- * another shape.
- */
-internal fun sentLabel(imageDate: String?): String? {
-    val match = imageDate?.trim()?.let(IMAGE_DATE::matchEntire) ?: return null
-    val (year, month, day, hour, minute) = match.destructured
-    return "Sent $year-$month-$day $hour:$minute"
-}
+private val IMAGE_DATE = Regex("""(\d{4}):(\d{2}):(\d{2}) \d{2}:\d{2}:\d{2}""")
+private val MONTHS = listOf(
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+)
 
-private val IMAGE_DATE = Regex("""(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):\d{2}""")
+/**
+ * "19 December" from the TV's `image_date` ("2026:12:19 12:00:00"), with the year when it is not the one in [now], in
+ * the same shape. Null when the TV gave no date or one that cannot be read.
+ */
+internal fun sentDay(imageDate: String?, now: String): String? {
+    val match = imageDate?.trim()?.let(IMAGE_DATE::matchEntire) ?: return null
+    val (year, month, day) = match.destructured
+    val name = MONTHS.getOrNull(month.toInt() - 1)
+    val dayOfMonth = "${day.toInt()} $name"
+    return if (name == null || now.startsWith(year)) dayOfMonth.takeIf { name != null } else "$dayOfMonth $year"
+}
 
 /** Which pictures the slideshow goes through. [Other] is a folder this app does not offer (an Art Store one). */
 internal enum class SlideshowSource { Off, AllPhotos, Picked, Other }
 
-/** The "Slideshow" section: what the TV reported, and the choice being edited. */
+/** What the slideshow should do. */
+internal data class SlideshowChoice(
+    val source: SlideshowSource = SlideshowSource.Off,
+    val minutes: Int = DEFAULT_SLIDESHOW_MINUTE,
+    val shuffle: Boolean = false,
+)
+
+/** The slideshow: what the TV reported, and the [choice] being edited. */
 internal data class TvSlideshowState(
     val loading: Boolean = false,
     val reported: SlideshowReport? = null,
     val intervals: List<Int> = DEFAULT_SLIDESHOW_MINUTES,
-    val source: SlideshowSource = SlideshowSource.Off,
-    val minutes: Int = DEFAULT_SLIDESHOW_MINUTE,
-    val shuffle: Boolean = false,
+    val choice: SlideshowChoice = SlideshowChoice(),
+    /** Whether the user changed [choice] since it was read from the TV or applied. */
+    val edited: Boolean = false,
     val applying: Boolean = false,
     val notice: TvNotice? = null,
 )
@@ -66,7 +105,7 @@ internal data class TvSlideshowState(
 /** The slideshow as the TV last reported it. */
 internal data class SlideshowReport(val source: SlideshowSource, val minutes: Int?, val shuffle: Boolean)
 
-/** The "Send several" section. */
+/** Sending several kept exports. */
 internal data class TvBatchState(
     val exports: List<KeptExport> = emptyList(),
     val selected: Set<String> = emptySet(),

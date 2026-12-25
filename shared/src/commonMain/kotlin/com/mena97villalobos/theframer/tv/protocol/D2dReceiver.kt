@@ -9,7 +9,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /** Receives the files the TV sends over a D2D socket (thumbnails), keyed by the header's `fileID`. */
 internal fun interface D2dReceiver {
@@ -29,24 +28,15 @@ private const val BITS_PER_BYTE = 8
 private const val BYTE_MASK = 0xFF
 private const val MAX_HEADER_BYTES = 64 * 1024
 private const val MAX_FILE_BYTES = 16L * 1024 * 1024
-private const val RECEIVE_TIMEOUT_MILLIS = 30_000L
 
 /** The ktor-network receiver: plain TCP, or TLS through [securer] when the TV says `secured`. */
-internal class KtorD2dReceiver(
-    private val securer: SocketSecurer,
-    private val timeoutMillis: Long = RECEIVE_TIMEOUT_MILLIS,
-) : D2dReceiver {
+internal class KtorD2dReceiver(private val securer: SocketSecurer, private val limits: D2dLimits = D2dLimits()) :
+    D2dReceiver {
     override suspend fun receive(connection: D2dConnection, maxFiles: Int): Map<String, ByteArray> =
         withContext(Dispatchers.IO) {
             SelectorManager(Dispatchers.IO).use { selector ->
-                val plain = connectD2d(selector, connection)
-                val socket = if (connection.secured) secureD2d(securer, plain, connection.ip) else plain
-                try {
-                    withTimeoutOrNull(timeoutMillis) { readFiles(socket.openReadChannel(), maxFiles) }
-                        ?: throw FrameTvException.TransferFailed()
-                } finally {
-                    socket.close()
-                    plain.close()
+                openD2d(selector, connection, securer, limits, coroutineContext).use { sockets ->
+                    withinLimit(limits.receiveMillis) { readFiles(sockets.socket.openReadChannel(), maxFiles) }
                 }
             }
         }
