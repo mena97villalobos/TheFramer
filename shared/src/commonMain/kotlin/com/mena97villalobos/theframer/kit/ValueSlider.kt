@@ -1,6 +1,5 @@
 package com.mena97villalobos.theframer.kit
 
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.mena97villalobos.designsystem.input.DesignSlider
@@ -21,7 +20,6 @@ internal fun ValueSlider(
     step: Float = 0f,
     enabled: Boolean = true,
     onValueChangeFinished: (() -> Unit)? = null,
-    interactionSource: MutableInteractionSource? = null,
 ) {
     DesignSlider(
         value = value,
@@ -34,6 +32,5 @@ internal fun ValueSlider(
         stateDescription = stateDescription,
         onValueChangeFinished = onValueChangeFinished,
         inactiveColor = LocalDesignColors.current.ControlBorder,
-        interactionSource = interactionSource,
     )
 }

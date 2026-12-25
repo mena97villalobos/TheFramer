@@ -1,9 +1,6 @@
 package com.mena97villalobos.theframer.fit
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
@@ -13,10 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -26,7 +20,6 @@ import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
@@ -36,14 +29,13 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.mena97villalobos.designsystem.theme.LocalDesignColors
-import com.mena97villalobos.designsystem.tokens.DesignMotion
 import com.mena97villalobos.theframer.kit.PANEL_ASPECT
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** How much of the ground lies over the picture around the frame while it shows. */
+/** How much of the ground lies over the picture around the frame. */
 private const val DIMMED = 0.65f
 
 /** How much one tap on a zoom button does. */
@@ -55,7 +47,7 @@ internal fun zoomLabel(state: CropState): String = "Zoom ${oneDecimal(state.zoom
 /**
  * The TV's 16:9 frame, as large as the space allows, with the crop of [image] in it. Dragging, pinching and a double
  * tap, which fits the picture again ([onFit]), work on the whole stage: that is more room for two fingers than the
- * frame. While the user moves the picture, or [showRest] says so, what lies outside the crop shows dimmed around it.
+ * frame. What the TV cuts off shows dimmed around the frame, so that one sees what there is to move to.
  *
  * [crop] is read at gesture and draw time, so fast gestures never work from a stale state and recompose nothing.
  */
@@ -67,33 +59,18 @@ internal fun CropStage(
     onFit: () -> Unit,
     onReset: () -> Unit,
     enabled: Boolean,
-    showRest: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val geometry = image.geometry
     val ground = LocalDesignColors.current.ScreenBg
-    var isMoving by remember { mutableStateOf(false) }
-    val rest by animateFloatAsState(
-        targetValue = if (enabled && (isMoving || showRest)) 1f else 0f,
-        animationSpec = DesignMotion.standard(),
-        label = "rest of the picture",
-    )
-    val gestures = if (enabled) {
-        Modifier.cropGestures(geometry, crop, onCropChange, onFit, onMove = { isMoving = it })
-    } else {
-        Modifier
-    }
+    val gestures = if (enabled) Modifier.cropGestures(geometry, crop, onCropChange, onFit) else Modifier
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val frameWidth = minOf(maxWidth, maxHeight * PANEL_ASPECT)
         Canvas(Modifier.fillMaxSize().clipToBounds().then(gestures)) {
             val frame = frameIn(size)
-            if (rest > 0f) {
-                drawCrop(image, crop(), frame)
-                clipRect(frame.left, frame.top, frame.right, frame.bottom, ClipOp.Difference) {
-                    drawRect(ground, alpha = 1f - (1f - DIMMED) * rest)
-                }
-            } else {
-                clipRect(frame.left, frame.top, frame.right, frame.bottom) { drawCrop(image, crop(), frame) }
+            drawCrop(image, crop(), frame)
+            clipRect(frame.left, frame.top, frame.right, frame.bottom, ClipOp.Difference) {
+                drawRect(ground, alpha = DIMMED)
             }
         }
         // The picture is drawn on the whole stage; this is the frame a screen reader finds.
@@ -160,36 +137,21 @@ private fun DrawScope.drawCrop(image: LoadedImage, state: CropState, frame: Rect
     )
 }
 
-/** Turns pinch, drag and double tap into crop changes; [onMove] says when a drag or pinch begins and ends. */
+/** Turns pinch, drag and double tap into crop changes. */
 @Composable
 private fun Modifier.cropGestures(
     geometry: CropGeometry,
     crop: () -> CropState,
     onCropChange: (CropState) -> Unit,
     onFit: () -> Unit,
-    onMove: (Boolean) -> Unit,
 ): Modifier {
     val currentCrop by rememberUpdatedState(crop)
     val currentOnCropChange by rememberUpdatedState(onCropChange)
     val currentOnFit by rememberUpdatedState(onFit)
-    val currentOnMove by rememberUpdatedState(onMove)
     return this
-        .pointerInput(geometry) {
-            awaitEachGesture {
-                try {
-                    awaitFirstDown(requireUnconsumed = false)
-                    do {
-                        val event = awaitPointerEvent(PointerEventPass.Final)
-                    } while (event.changes.any { it.pressed })
-                } finally {
-                    currentOnMove(false)
-                }
-            }
-        }
         .pointerInput(geometry) {
             detectTransformGestures { centroid, pan, zoom, _ ->
                 val frame = frameIn(Size(size.width.toFloat(), size.height.toFloat()))
-                currentOnMove(true)
                 currentOnCropChange(
                     geometry.transform(
                         state = currentCrop(),

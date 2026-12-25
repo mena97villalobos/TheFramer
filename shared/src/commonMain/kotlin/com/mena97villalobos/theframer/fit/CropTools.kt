@@ -1,7 +1,6 @@
 package com.mena97villalobos.theframer.fit
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,9 +31,8 @@ import com.mena97villalobos.theframer.kit.ValueSlider
 import com.mena97villalobos.theframer.kit.screenGutter
 
 /**
- * Zoom, Rotate and Reset, near the thumb: everything the gestures do to the crop's size, without a pinch, under a line
- * for [note]. [slides] tells whoever draws the picture when the slider is being dragged. [canReset] is false while the
- * picture is as it opened.
+ * Near the thumb, and without a gesture, all that can be done to the crop: zoom, Rotate, an arrow for each way it can
+ * go, and Reset, under a line for [note]. [canReset] is false while the picture is as it opened.
  */
 @Composable
 internal fun CropTools(
@@ -46,7 +44,6 @@ internal fun CropTools(
     enabled: Boolean,
     canReset: Boolean,
     note: CropNote,
-    slides: MutableInteractionSource,
     modifier: Modifier = Modifier,
 ) {
     val zoom = geometry.zoomShare(state)
@@ -68,7 +65,6 @@ internal fun CropTools(
                 stateDescription = zoomLabel(state),
                 modifier = Modifier.weight(1f),
                 enabled = enabled && geometry.canZoom,
-                interactionSource = slides,
             )
             GhostIconButton(
                 icon = DesignIcons.Plus,

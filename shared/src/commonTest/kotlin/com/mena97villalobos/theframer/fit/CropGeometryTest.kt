@@ -256,6 +256,19 @@ class CropGeometryTest {
     }
 
     @Test
+    fun theHintToDragShowsUntilSomethingWasChanged() {
+        val painting = CropGeometry(8000, 6000)
+        assertEquals(CropNote.Movable, painting.noteAt(painting.initial(), isUntouched = true))
+        assertEquals(CropNote.None, painting.noteAt(painting.initial(), isUntouched = false))
+        // All of a picture of the TV's shape is on the TV already.
+        val still = CropGeometry(7680, 4320)
+        assertEquals(CropNote.None, still.noteAt(still.initial(), isUntouched = true))
+        // That it may look soft matters more.
+        val small = CropGeometry(1600, 1200)
+        assertEquals(CropNote.Soft, small.noteAt(small.initial(), isUntouched = true))
+    }
+
+    @Test
     fun stepsStopAtTheBorderThatWasLeftOut() {
         val geometry = CropGeometry(4000, 3000, PixelRect(60, 50, 3880, 2900))
         fun after(steps: Int, step: CropMove) =

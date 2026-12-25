@@ -27,6 +27,13 @@ internal sealed interface CropNote {
     data class Opening(val caption: String, val share: Float?) : CropNote
 }
 
+/** What there is to say about the crop at [state]: that it is soft, or, on an [isUntouched] picture, that it moves. */
+internal fun CropGeometry.noteAt(state: CropState, isUntouched: Boolean): CropNote = when {
+    isSoft(state) -> CropNote.Soft
+    isUntouched && movesAt(state).isNotEmpty() -> CropNote.Movable
+    else -> CropNote.None
+}
+
 /**
  * The line between the picture and the tools. It is always as high as the longest thing it says: the picture above
  * would otherwise jump, and under the fingers that are zooming it.
