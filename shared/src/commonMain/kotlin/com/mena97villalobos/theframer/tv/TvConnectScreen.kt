@@ -76,6 +76,9 @@ internal fun ConnectScreen(
 ) {
     val found by finder.state.collectAsState()
     var asked by rememberSaveable { mutableStateOf<String?>(null) }
+    // Kept here and not with the field, which goes while the app is connecting: after a failed or cancelled try the
+    // address is still there to be corrected.
+    var addressOpen by rememberSaveable { mutableStateOf(false) }
     val connect: (String) -> Unit = { host ->
         asked = host
         actions.connect(host)
@@ -104,7 +107,16 @@ internal fun ConnectScreen(
                     .padding(horizontal = screenGutter, vertical = DesignSpace.s16),
                 verticalArrangement = Arrangement.spacedBy(DesignSpace.s16),
             ) {
-                ConnectForm(state, found, finder, actions, connect, failed = asked != null)
+                ConnectForm(state, found.discovery, actions, connect, failed = asked != null)
+                AddressEntry(
+                    state = state,
+                    address = found.hostInput,
+                    finder = finder,
+                    actions = actions,
+                    onPick = connect,
+                    open = addressOpen,
+                    onToggle = { addressOpen = !addressOpen },
+                )
             }
 
             connecting.needsAllow -> AllowPrompt(actions::cancel)
@@ -117,8 +129,7 @@ internal fun ConnectScreen(
 @Composable
 private fun ColumnScope.ConnectForm(
     state: TvUiState,
-    found: TvFinderState,
-    finder: TvFinder,
+    discovery: DiscoveryState,
     actions: TvActions,
     onPick: (String) -> Unit,
     failed: Boolean,
@@ -130,7 +141,7 @@ private fun ColumnScope.ConnectForm(
     if (!actions.granted) {
         SectionBlurb("Android will ask to let TheFramer find devices on your network.", subdued = true)
     }
-    when (val discovery = found.discovery) {
+    when (discovery) {
         DiscoveryState.Idle -> SolidButton("Find my TV", actions::search, Modifier.fillMaxWidth())
 
         DiscoveryState.Searching -> SearchingRow()
@@ -154,7 +165,6 @@ private fun ColumnScope.ConnectForm(
             OutlineButton("Search again", actions::search, Modifier.fillMaxWidth())
         }
     }
-    AddressEntry(state, found.hostInput, finder, actions, onPick)
 }
 
 @Composable
@@ -205,12 +215,13 @@ private fun AddressEntry(
     finder: TvFinder,
     actions: TvActions,
     onPick: (String) -> Unit,
+    open: Boolean,
+    onToggle: () -> Unit,
 ) {
-    var open by rememberSaveable { mutableStateOf(false) }
     ListRow(
         title = "Enter the address instead",
         modifier = Modifier.semantics { stateDescription = if (open) "Open" else "Closed" },
-        onClick = { open = !open },
+        onClick = onToggle,
         onClickLabel = if (open) "Close" else "Open",
         trailing = {
             Glyph(
