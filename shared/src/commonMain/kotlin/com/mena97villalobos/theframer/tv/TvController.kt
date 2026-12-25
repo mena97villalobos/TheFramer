@@ -46,6 +46,9 @@ internal class TvController(
     /** The slideshow settings. */
     val slideshow = TvSlideshowController(keeper, scope)
 
+    /** Brightness and colour tone of art mode. */
+    val look = TvLookController(keeper, scope)
+
     /** Sending several kept exports at once. */
     val batch = TvBatchSendController(keeper, pictures, platform, scope) { library.refresh() }
 
@@ -124,6 +127,7 @@ internal class TvController(
             platform.tokens.lastTv()?.let { platform.tokens.forget(it.tvKey, it.host) }
             library.reset()
             slideshow.reset()
+            look.reset()
             finder.reset()
             mutableState.update { it.copy(last = null, presence = TvPresence.Unknown) }
         }
@@ -142,6 +146,7 @@ internal class TvController(
         if (now != null && before != null && now.tvKey != before) {
             library.reset()
             slideshow.reset()
+            look.reset()
         }
         mutableState.update {
             it.copy(

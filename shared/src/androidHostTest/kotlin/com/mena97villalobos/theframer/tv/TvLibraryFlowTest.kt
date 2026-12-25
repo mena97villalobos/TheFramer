@@ -2,12 +2,15 @@ package com.mena97villalobos.theframer.tv
 
 import com.mena97villalobos.theframer.tv.fake.FakeArtLibrary
 import com.mena97villalobos.theframer.tv.fake.FakeFrameTv
+import com.mena97villalobos.theframer.tv.protocol.ArtLookSetting
+import com.mena97villalobos.theframer.tv.protocol.ArtLookValue
 import com.mena97villalobos.theframer.tv.protocol.FrameTvTimeouts
 import com.mena97villalobos.theframer.tv.protocol.TvEndpoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -212,6 +215,48 @@ class TvLibraryFlowTest {
         assertEquals(SlideshowSource.Off, loaded.reported?.source)
         assertEquals(SlideshowChoice(SlideshowSource.Picked, 60, shuffle = true), loaded.choice)
         assertTrue(loaded.canApply)
+    }
+
+    @Test
+    fun brightnessAndToneAreReadMovedAndSet() = runBlocking {
+        connect()
+        controller.look.load()
+        val read = controller.look.state.await { it.settings.isNotEmpty() }.settings
+        assertEquals(ArtLookValue(0, 0..10), read[ArtLookSetting.Brightness])
+        assertEquals(ArtLookValue(3, -5..5), read[ArtLookSetting.ColourTone])
+
+        controller.look.move(ArtLookSetting.Brightness, 40)
+        assertEquals(10, controller.look.state.value.settings.getValue(ArtLookSetting.Brightness).value)
+        controller.look.move(ArtLookSetting.Brightness, 4)
+        assertEquals(0, tv.library.look["brightness"], "nothing is sent while the finger moves")
+        controller.look.apply(ArtLookSetting.Brightness)
+        withTimeout(AWAIT_MILLIS) { while (tv.library.look["brightness"] != 4) delay(20) }
+    }
+
+    @Test
+    fun aToneTheTvDoesNotTakeGoesBackAndIsSaid() = runBlocking {
+        start(TEST_TIMEOUTS.copy(requestMillis = 1_000))
+        tv.behaviour = tv.behaviour.copy(takesLookSettings = false)
+        connect()
+        controller.look.load()
+        controller.look.state.await { it.settings.isNotEmpty() }
+        controller.look.move(ArtLookSetting.ColourTone, -2)
+        controller.look.apply(ArtLookSetting.ColourTone)
+        val after = controller.look.state.await { it.notice != null }
+        assertEquals(NoticeTone.Unsure, after.notice?.tone)
+        assertEquals(3, after.settings.getValue(ArtLookSetting.ColourTone).value)
+    }
+
+    @Test
+    fun aTvWithoutTheseSettingsHasNothingToMove() = runBlocking {
+        start(TEST_TIMEOUTS.copy(requestMillis = 1_000))
+        tv.behaviour = tv.behaviour.copy(hasLookSettings = false)
+        connect()
+        controller.look.load()
+        withTimeout(AWAIT_MILLIS) { while ("get_artmode_settings" !in tv.requestNames()) delay(20) }
+        delay(1_500)
+        assertTrue(controller.look.state.value.settings.isEmpty())
+        assertNull(controller.look.state.value.notice)
     }
 
     @Test

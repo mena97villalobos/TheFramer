@@ -7,6 +7,8 @@ import io.ktor.utils.io.exhausted
 import io.ktor.utils.io.readByteArray
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /** Receives the files the TV sends over a D2D socket (thumbnails), keyed by the header's `fileID`. */
@@ -53,8 +55,8 @@ internal suspend fun readFiles(channel: ByteReadChannel, maxFiles: Int): Map<Str
         }
     } catch (e: Exception) {
         // The stream broke inside a file: keep what arrived whole, as the TV may stop early.
-        val failure = e.asTransferFailure()
-        if (failure === e || files.isEmpty()) throw failure
+        if (e is FrameTvException || files.isEmpty()) throw e.asTransferFailure()
+        currentCoroutineContext().ensureActive()
     }
     return files
 }

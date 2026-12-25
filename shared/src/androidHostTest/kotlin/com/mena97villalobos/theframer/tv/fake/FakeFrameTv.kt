@@ -96,6 +96,9 @@ class FakeFrameTv(
         val contentListText: String? = null,
         val answerThumbnails: Boolean = true,
         val refuseSelectOf: Set<String> = emptySet(),
+        /** Whether the TV has brightness and colour tone for art, and whether it does what it is told with them. */
+        val hasLookSettings: Boolean = true,
+        val takesLookSettings: Boolean = true,
         val powerState: String = "on",
         val deviceInfoDelayMillis: Long = 0,
         /** On a reconnect, list another device's token and not this app's. */
