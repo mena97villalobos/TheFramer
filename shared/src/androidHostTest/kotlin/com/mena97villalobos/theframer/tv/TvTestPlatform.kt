@@ -98,6 +98,8 @@ internal class TestPlatform(
 
     override fun imageDateNow() = "2026:12:19 12:00:%02d".format(seconds.incrementAndGet())
 
+    override fun dayLabel(year: Int, month: Int, day: Int) = "$day/$month/$year"
+
     override suspend fun keptExports() = exports
 }
 

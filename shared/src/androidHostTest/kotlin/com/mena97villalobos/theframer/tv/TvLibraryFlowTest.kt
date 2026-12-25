@@ -89,8 +89,8 @@ class TvLibraryFlowTest {
         val loaded = loadedLibrary()
         assertEquals(
             listOf(
-                TvPicture("MY_F0002", inSlideshow = true, sentOn = "19 December"),
-                TvPicture("MY_F0001", inSlideshow = false, sentOn = "19 December"),
+                TvPicture("MY_F0002", inSlideshow = true, sentOn = "19/12/2026"),
+                TvPicture("MY_F0001", inSlideshow = false, sentOn = "19/12/2026"),
             ),
             loaded.pictures,
         )
