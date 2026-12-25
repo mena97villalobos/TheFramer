@@ -39,6 +39,9 @@ internal class TvPictureSender(
     /** The date each upload was started with that has not ended well yet, by export path. */
     private val unconfirmed = mutableMapOf<String, String>()
 
+    /** The exports, by path, that the TV would not show although it had been sent them a moment before. */
+    private val refusedWhenNew = mutableSetOf<String>()
+
     /**
      * Uploads [picture] unless the TV has it, and shows it. Connects first if needed, pairing included: the user asked
      * for it. Never throws for a TV problem.
@@ -82,33 +85,50 @@ internal class TvPictureSender(
         placed: PlacedPicture,
         onProgress: (Float?) -> Unit,
     ): SelectOutcome = try {
-        connection.session.show(placed.contentId)
+        showCopy(connection, picture, placed)
     } catch (refused: FrameTvException.TvError) {
-        if (!placed.placement.mayBeGone(refused)) throw refused
+        if (!placed.placement.mayBeGone(refused, picture.path in refusedWhenNew)) throw refused
         log.remove(connection.tv.tvKey, setOf(placed.contentId))
-        connection.session.show(upload(connection, picture, onProgress))
+        val anew = PlacedPicture(upload(connection, picture, onProgress), Placement.Uploaded)
+        showCopy(connection, picture, anew)
+    }
+
+    /** Shows [placed], and notes whether the TV refuses even what it was sent a moment ago. */
+    private suspend fun showCopy(
+        connection: TvConnection,
+        picture: OutgoingPicture,
+        placed: PlacedPicture,
+    ): SelectOutcome = try {
+        connection.session.show(placed.contentId).also { refusedWhenNew -= picture.path }
+    } catch (refused: FrameTvException.TvError) {
+        if (placed.placement == Placement.Uploaded) refusedWhenNew += picture.path
+        throw refused
     }
 
     /** Where [picture] is on the TV from an earlier send, or null when it has to be uploaded. */
     private suspend fun findPlaced(connection: TvConnection, picture: OutgoingPicture): PlacedPicture? {
-        val session = connection.session
-        val sent = log.contentId(connection.tv.tvKey, picture.path)
-        val startedAt = unconfirmed[picture.path]
-        return when {
-            sent != null -> when (session.fromList { lists(sent) }) {
-                true -> PlacedPicture(sent, Placement.Listed)
-                false -> null
-                null -> PlacedPicture(sent, Placement.Assumed)
+        val sent = log.contentId(connection.tv.tvKey, picture.path) ?: return findUnconfirmed(connection, picture)
+        return when (connection.session.fromList { lists(sent) }) {
+            true -> PlacedPicture(sent, Placement.Listed)
+
+            // Forgotten at once, or it would hide a later copy that the TV has but never confirmed.
+            false -> {
+                log.remove(connection.tv.tvKey, setOf(sent))
+                findUnconfirmed(connection, picture)
             }
 
-            startedAt != null -> session.fromList { findSentAt(startedAt) }?.let { found ->
+            null -> PlacedPicture(sent, Placement.Assumed)
+        }
+    }
+
+    /** The copy of [picture] that the TV never confirmed, if it lists one with the date that one was sent with. */
+    private suspend fun findUnconfirmed(connection: TvConnection, picture: OutgoingPicture): PlacedPicture? =
+        unconfirmed[picture.path]
+            ?.let { startedAt -> connection.session.fromList { findSentAt(startedAt) } }
+            ?.let { found ->
                 note(connection, picture, found)
                 PlacedPicture(found, Placement.Listed)
             }
-
-            else -> null
-        }
-    }
 
     private suspend fun upload(
         connection: TvConnection,
@@ -132,12 +152,13 @@ internal class TvPictureSender(
 /**
  * Whether [refusal] can mean that the picture is gone. Where the TV lists it, only when the TV says so itself: each
  * wrong guess would leave one more copy there. Where the list does not tell, anything but "busy" can, because the code
- * a 2026 Frame has for a missing picture was never seen.
+ * a 2026 Frame has for a missing picture was never seen; but not on a TV that [refusesNewOnes] as well, whose refusal
+ * says nothing about this one.
  */
-private fun Placement.mayBeGone(refusal: FrameTvException.TvError): Boolean = when (this) {
+private fun Placement.mayBeGone(refusal: FrameTvException.TvError, refusesNewOnes: Boolean): Boolean = when (this) {
     Placement.Uploaded -> false
     Placement.Listed -> refusal.meansMissing
-    Placement.Assumed -> !refusal.meansBusy
+    Placement.Assumed -> refusal.meansMissing || !(refusesNewOnes || refusal.meansBusy)
 }
 
 /** What [read] finds in the TV's list, or null when the TV is there but its list cannot be had. */

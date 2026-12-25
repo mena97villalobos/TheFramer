@@ -32,6 +32,9 @@ import kotlin.test.assertTrue
 
 private const val HOST = "127.0.0.1"
 
+/** The number in the id the fake gives its first upload. */
+private const val FIRST_UPLOAD = 49
+
 /** One tap on "Send to TV" from outside the TV screen, against the fake TV, when all goes well and when it does not. */
 class TvLinkTest {
     private val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1, 2, 3, 0xFF.toByte(), 0xD9.toByte())
@@ -269,6 +272,85 @@ class TvLinkTest {
         assertEquals(TvOutcome.Shown, deliver())
         assertEquals(1, tv.uploads.size)
         assertEquals(listOf("MY_F0049"), tv.selected)
+    }
+
+    @Test
+    fun aNewCopyNobodyConfirmsIsFoundThoughAnOlderOneWasKnown() = runBlocking {
+        start(timeouts = TEST_TIMEOUTS.copy(imageAddedMillis = 1_000))
+        deliver()
+        tv.library.photos.clear()
+        // The list says that the old copy is gone. Once the new one is there, it cannot be read any more.
+        tv.behaviour = tv.behaviour.copy(confirmUploads = false)
+        val sending = scope.async { link.deliver(image) {} }
+        eventually { tv.uploads.size == 2 }
+        tv.behaviour = tv.behaviour.copy(contentListText = "[broken")
+        assertFalse(assertIs<TvOutcome.Failed>(withTimeout(AWAIT_MILLIS) { sending.await() }).onTv)
+
+        tv.behaviour = tv.behaviour.copy(contentListText = null)
+        assertEquals(TvOutcome.Shown, deliver())
+        assertEquals(2, tv.uploads.size)
+        assertEquals("MY_F0050", tv.selected.last())
+    }
+
+    @Test
+    fun aCopyABatchCouldNotConfirmIsFoundOnceTheOlderOneIsKnownToBeGone() = runBlocking {
+        start(timeouts = TEST_TIMEOUTS.copy(imageAddedMillis = 300))
+        platform.exports = listOf(KeptExport(image.path, savedAtMillis = 1_000))
+        deliver()
+        tv.library.photos.clear()
+        // A batch relies on nothing but the list, so it sends the picture again; the older copy stays in the log.
+        tv.behaviour = tv.behaviour.copy(confirmUploads = false, contentListText = "[broken")
+        controller.batch.loadExports()
+        withTimeout(AWAIT_MILLIS) { controller.batch.state.first { it.exports.isNotEmpty() } }
+        controller.batch.toggle(image.path)
+        controller.batch.sendSelected()
+        val batch = withTimeout(AWAIT_MILLIS) { controller.batch.state.first { it.notice != null } }
+        assertEquals(NoticeTone.Failed, batch.notice?.tone)
+        assertEquals(2, tv.uploads.size)
+
+        tv.behaviour = tv.behaviour.copy(contentListText = null)
+        assertEquals(TvOutcome.Shown, deliver())
+        assertEquals(2, tv.uploads.size)
+        assertEquals("MY_F0050", tv.selected.last())
+    }
+
+    /** A TV that shows nothing, not even what it was sent a moment ago, and whose list does not tell what it has. */
+    private fun showNothing(code: String) {
+        val everything = (FIRST_UPLOAD..FIRST_UPLOAD + 10).map { "MY_F00$it" }.toSet()
+        tv.behaviour = tv.behaviour.copy(
+            contentListText = "no list",
+            refuseSelectOf = everything,
+            refuseSelectWith = code,
+        )
+    }
+
+    @Test
+    fun aTvThatShowsNothingDoesNotGetACopyWithEachTry() = runBlocking {
+        showNothing("-1")
+        repeat(4) { assertTrue(assertIs<TvOutcome.Failed>(deliver()).onTv) }
+        assertEquals(1, tv.uploads.size)
+
+        // It shows pictures again, and the copy it has is enough.
+        tv.behaviour = tv.behaviour.copy(refuseSelectOf = emptySet())
+        assertEquals(TvOutcome.Shown, deliver())
+        assertEquals(1, tv.uploads.size)
+
+        // After that, a refusal can mean again that the picture is gone.
+        tv.behaviour = tv.behaviour.copy(refuseSelectOf = setOf("MY_F0049"))
+        assertEquals(TvOutcome.Shown, deliver())
+        assertEquals(2, tv.uploads.size)
+    }
+
+    @Test
+    fun anOlderCopyIsReplacedOnceUnlessTheTvSaysThatItIsMissing() = runBlocking {
+        deliver()
+        showNothing("-1")
+        repeat(3) { assertTrue(assertIs<TvOutcome.Failed>(deliver()).onTv) }
+        assertEquals(2, tv.uploads.size)
+
+        tv.behaviour = tv.behaviour.copy(refuseSelectOf = setOf("MY_F0050"), refuseSelectWith = "-4")
+        assertEquals(TvOutcome.Shown, deliver())
+        assertEquals(3, tv.uploads.size)
     }
 
     @Test

@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -130,7 +131,7 @@ private fun NewPictures(ways: NewPictureWays, onClose: () -> Unit) {
     }
 }
 
-/** The pictures on the phone, with [ahead] scrolling along before them. */
+/** The pictures on the phone, the ones that can be sent first, with [ahead] scrolling along before them. */
 @Composable
 private fun ExportGrid(
     state: TvBatchState,
@@ -140,10 +141,14 @@ private fun ExportGrid(
     ahead: @Composable () -> Unit,
 ) {
     val sending = state.progress != null
-    val help = if (state.exports.all { it.path in onTv }) {
-        "These are all on the TV already."
-    } else {
-        "Select the pictures to send."
+    val exports = remember(state.exports, onTv) { state.exports.sortedBy { it.path in onTv } }
+    val help = when {
+        exports.all { it.path in onTv } -> "These are all on the TV already."
+
+        // On a phone on its side the room goes to the pictures, whose empty circles say as much.
+        wideWindow -> null
+
+        else -> "Select the pictures to send."
     }
     LazyVerticalGrid(
         columns = pictureColumns(),
@@ -156,10 +161,10 @@ private fun ExportGrid(
         wideItem("recent") {
             Column(verticalArrangement = Arrangement.spacedBy(DesignSpace.s4)) {
                 SectionLabel("Recent")
-                SectionBlurb(help, subdued = true)
+                help?.let { SectionBlurb(it, subdued = true) }
             }
         }
-        items(state.exports, key = { it.path }) { export ->
+        items(exports, key = { it.path }) { export ->
             ExportTile(
                 export = export,
                 onTv = export.path in onTv,
