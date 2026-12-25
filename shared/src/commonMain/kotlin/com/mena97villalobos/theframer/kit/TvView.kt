@@ -14,6 +14,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.mena97villalobos.designsystem.core.shimmer
 import com.mena97villalobos.designsystem.icons.DesignIcons
 import com.mena97villalobos.designsystem.theme.LocalDesignColors
@@ -55,8 +58,11 @@ private fun Copy(
     onState: (AsyncImagePainter.State) -> Unit,
 ) {
     val crop = state.crop.takeUnless { state.showsWhole }
+    val context = LocalPlatformContext.current
     AsyncImage(
-        model = model,
+        // Without the loader's crossfade: it scales what it fades by the content scale once more, which does nothing
+        // to Crop or Fit but stretches a picture under the scale of a TvCrop.
+        model = remember(context, model) { ImageRequest.Builder(context).data(model).crossfade(false).build() },
         contentDescription = contentDescription,
         modifier = Modifier.fillMaxSize(),
         onState = onState,
