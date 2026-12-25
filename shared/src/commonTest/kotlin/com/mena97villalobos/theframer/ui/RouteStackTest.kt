@@ -28,7 +28,7 @@ class RouteStackTest {
         Route.Home,
         Route.Gallery(),
         Route.Gallery(GalleryStart(GalleryKind.Photographs, "sea")),
-        Route.Fit(artworks.first().toImageSource()),
+        artworks.first().toEditor(),
         Route.Fit(
             ImageSource.Local("content://media/picker/0/com.android.providers.media.photopicker/media/1000000019"),
         ),
