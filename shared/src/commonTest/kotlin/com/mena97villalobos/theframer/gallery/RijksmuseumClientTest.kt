@@ -182,6 +182,24 @@ class RijksmuseumClientTest {
     }
 
     @Test
+    fun printsAreSearchedAsPrintsAndNameTheirTechnique() = runTest {
+        // Both fields trimmed from the live record of Hiroshige's Evening Snow at Kanbara on 2026-12-25.
+        val technique = """"http://www.europeanafashion.eu/edmfp/technique":[{"id":"https://id.rijksmuseum.nl/2202319",
+            "$PREF_LABEL":[{"@language":"en","@value":"color woodcut"},{"@language":"nl","@value":"kleurenhoutsnede"}]}]"""
+        val medium = """"medium":[{"id":"https://id.rijksmuseum.nl/22020",
+            "$PREF_LABEL":[{"@language":"en","@value":"paper"}]}]"""
+        val source = rijksmuseum(listOf(200134811)) { number ->
+            recordJson(number).replace(""""unknownField":"ignored"""", "$technique,$medium")
+        }
+
+        val artwork = RijksmuseumClient(source.http, RijksmuseumScope.Prints).works("kanbara").single()
+
+        assertEquals(ArtSource.RijksmuseumPrints, artwork.source)
+        assertEquals("color woodcut", artwork.medium)
+        assertTrue(source.requests.filter { it.isSearch }.all { it.url.parameters["type"] == "print" })
+    }
+
+    @Test
     fun titleAndCreatorHitsTakeTurnsWithoutRepeats() = runTest {
         val source = rijksmuseum(byTitle = listOf(1, 2, 3), byCreator = listOf(2, 4, 5))
 
@@ -215,7 +233,7 @@ class RijksmuseumClientTest {
     fun theFeaturedPaintingsComeWithTheApp() = runTest {
         val source = rijksmuseum(emptyList())
 
-        assertEquals(RijksmuseumCuratedArtworks.artworks, RijksmuseumClient(source.http).works())
+        assertEquals(RijksmuseumCuratedArtworks.paintings, RijksmuseumClient(source.http).works())
         assertTrue(source.requests.isEmpty())
     }
 }

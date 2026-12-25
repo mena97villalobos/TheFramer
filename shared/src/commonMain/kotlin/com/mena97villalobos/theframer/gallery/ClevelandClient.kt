@@ -34,6 +34,14 @@ class ClevelandScope private constructor(
             ),
             featuresTheTvsShape = true,
         )
+
+        /** Only four are highlights, so a search stands in. */
+        val Photographs = ClevelandScope(
+            source = ArtSource.ClevelandPhotographs,
+            types = listOf("Photograph"),
+            featured = listOf(mapOf("type" to "Photograph", "q" to "landscape")),
+            featuresTheTvsShape = true,
+        )
     }
 }
 

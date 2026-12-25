@@ -26,8 +26,10 @@ private fun firstCollections(): List<ArtCollection> = listOfNotNull(
     NgaCollection(),
     ClevelandClient(galleryHttp, ClevelandScope.Drawings),
     ChicagoClient(galleryHttp, ChicagoScope.Drawings),
+    RijksmuseumClient(galleryHttp, RijksmuseumScope.Prints),
     MetClient(galleryHttp, MetScope.Photographs),
     ChicagoClient(galleryHttp, ChicagoScope.Photographs),
+    ClevelandClient(galleryHttp, ClevelandScope.Photographs),
     NasaClient(galleryHttp),
     WellcomeClient(galleryHttp),
     // SmkClient is left out while api.smk.dk accepts no connections (2026-12-25). Add it back here when it answers.

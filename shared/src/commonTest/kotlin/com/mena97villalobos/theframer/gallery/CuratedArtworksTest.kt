@@ -8,13 +8,14 @@ import kotlin.test.assertTrue
 class CuratedArtworksTest {
     private val lists = mapOf(
         ArtSource.Met to MetCuratedArtworks.artworks,
-        ArtSource.Rijksmuseum to RijksmuseumCuratedArtworks.artworks,
+        ArtSource.Rijksmuseum to RijksmuseumCuratedArtworks.paintings,
+        ArtSource.RijksmuseumPrints to RijksmuseumCuratedArtworks.prints,
         ArtSource.Nga to NgaCuratedArtworks.artworks,
     )
 
     @Test
     fun everyListIsCompleteAndNamesNoWorkTwice() {
-        assertEquals(listOf(42, 20, 42), lists.values.map { it.size })
+        assertEquals(listOf(42, 20, 29, 42), lists.values.map { it.size })
         lists.values.forEach { list -> assertEquals(list.size, list.map { it.key }.toSet().size) }
     }
 
@@ -68,7 +69,7 @@ class CuratedArtworksTest {
                 width = 3448,
                 height = 3840,
             ),
-            RijksmuseumCuratedArtworks.artworks.single { it.id == "200108369" },
+            RijksmuseumCuratedArtworks.paintings.single { it.id == "200108369" },
         )
         val footbridge = "https://api.nga.gov/iiif/0b9cefb5-1ee4-401a-8154-8d4039191a28/full"
         assertEquals(

@@ -17,7 +17,9 @@ class RijksmuseumScope private constructor(
 ) {
     companion object {
         val Paintings =
-            RijksmuseumScope(ArtSource.Rijksmuseum, "painting", featured = RijksmuseumCuratedArtworks.artworks)
+            RijksmuseumScope(ArtSource.Rijksmuseum, "painting", featured = RijksmuseumCuratedArtworks.paintings)
+        val Prints =
+            RijksmuseumScope(ArtSource.RijksmuseumPrints, "print", featured = RijksmuseumCuratedArtworks.prints)
     }
 }
 

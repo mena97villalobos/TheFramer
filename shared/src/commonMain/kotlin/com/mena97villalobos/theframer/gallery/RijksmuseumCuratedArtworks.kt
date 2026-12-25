@@ -2,7 +2,8 @@ package com.mena97villalobos.theframer.gallery
 
 import io.ktor.http.encodeURLPathPart
 
-/** id | title | artist | date | medium | dimensions | object number | image | width | height */
+// Both lists: id | title | artist | date | medium | dimensions | object number | image | width | height
+
 private const val PAINTINGS = """
 200107928 | The Night Watch Militia Company of District II under the Command of Captain Frans Banninck Cocq | Rembrandt van Rijn | 1642 | canvas, oil paint (paint) | height 379.5 cm x width 453.5 cm x weight 337 kg x weight 170 kg | SK-C-5 | PJEZO | 3840 | 3188
 200108369 | The Milkmaid | Johannes Vermeer | c. 1660 | canvas, oil paint (paint) | height 45.5 cm x width 41 cm | SK-A-2344 | QkOGy | 3448 | 3840
@@ -26,17 +27,60 @@ private const val PAINTINGS = """
 200108304 | Girl in a White Kimono | George Hendrik Breitner | 1894 | canvas, oil paint (paint) | height 59 cm x width 57 cm x depth 11 cm | SK-A-3584 | cQMKz | 3729 | 3840
 """
 
+private const val PRINTS = """
+200134564 | Under the Wave off Kanagawa | Katsushika Hokusai | 1829 - 1833 | color woodcut, nishiki-e | height 254 mm x width 375 mm | RP-P-1956-733 | MFiyA | 3840 | 2622
+200134811 | Kanbara: Evening Snow | Utagawa Hiroshige | 1828 - 1835 | color woodcut, nishiki-e | height 231 mm x width 356 mm | RP-P-1960-378 | Vdkkm | 3840 | 2678
+200134562 | Clear Weather with a Southerly Wind | Katsushika Hokusai | 1829 - 1833 | color woodcut, nishiki-e | height 261 mm x width 376 mm | RP-P-1952-183 | hnCqM | 3840 | 2797
+200134809 | Mishima: Morning Mist | Utagawa Hiroshige | 1828 - 1835 | color woodcut | height 232 mm x width 366 mm | RP-P-1960-376 | qbcTK | 3840 | 2416
+200134563 | Rainstorm at the Foot of the Mountain | Katsushika Hokusai | 1829 - 1833 | color woodcut | height 254 mm x width 375 mm | RP-P-1956-728 | NPmMY | 3840 | 2668
+200134810 | Numazu: Twilight | Utagawa Hiroshige | 1828 - 1835 | color woodcut, nishiki-e | height 233 mm x width 366 mm | RP-P-1960-375 | EwzgW | 3840 | 2593
+200134565 | The Beach of Shichirigahama in Sagami Province | Katsushika Hokusai | 1830 - 1834 | color woodcut, aizuri-e | height 254 mm x width 369 mm | RP-P-1956-731 | KVhAR | 3840 | 2733
+200134808 | Hakone: View of the Lake | Utagawa Hiroshige | 1828 - 1835 | color woodcut, nishiki-e | height 246 mm x width 358 mm | RP-P-1963-5 | Xeeoe | 3840 | 2875
+200134566 | Mishima Pass in Kai Province | Katsushika Hokusai | 1829 - 1833 | color woodcut, nishiki-e | height 368 mm x width 254 mm | RP-P-1956-734 | uOqKv | 3840 | 2729
+200134806 | Kanagawa: Uphill | Utagawa Hiroshige | 1828 - 1835 | color woodcut, nishiki-e | height 243 mm x width 359 mm | AK-MAK-924 | Mojax | 3840 | 2784
+200134567 | Lake Suwa in Shinano Province | Katsushika Hokusai | 1829 - 1833 | color woodcut, aizuri-e | height 254 mm x width 367 mm | RP-P-1956-730 | dxatQ | 3840 | 2786
+200134812 | Shirasuka: Downhill | Utagawa Hiroshige | 1828 - 1835 | color woodcut, nishiki-e | height 250 mm x width 379 mm | RP-P-1980-7 | ThLLk | 3840 | 2567
+200134569 | Watching the Sunset at Ryogoku Bridge from the Onmaya Embankment | Katsushika Hokusai | 1831 - 1835 | color woodcut, nishiki-e | height 258 mm x width 376 mm | RP-P-1956-727 | YIRmd | 3840 | 2721
+200134813 | Yoshida: The Bridge over the Toyo River | Utagawa Hiroshige | 1828 - 1835 | color woodcut, nishiki-e | height 244 mm x width 363 mm | RP-P-OB-JAP-10 | ZZaHH | 3840 | 2701
+200134570 | Nakahara in Sagami Province | Katsushika Hokusai | 1831 - 1835 | color woodcut, nishiki-e | height 256 mm x width 382 mm | RP-P-1969-4 | jaaDS | 3840 | 2596
+200134814 | Miya: Shinto Ceremony at the Atsuta Shrine | Utagawa Hiroshige | 1828 - 1835 | color woodcut, nishiki-e | height 225 mm x width 346 mm | RP-P-OB-JAP-11 | auuIF | 3840 | 2539
+200134571 | Fuji from the Katakura Tea Fields in Suruga Province | Katsushika Hokusai | 1831 - 1835 | color woodcut, nishiki-e | height 254 mm x width 374 mm | RP-P-1971-43 | eKhCQ | 3840 | 2650
+200134815 | Downpour at Shono | Utagawa Hiroshige | 1828 - 1838 | color woodcut, nishiki-e | height 251 mm x width 367 mm | RP-P-1956-740 | ASyyl | 3840 | 2663
+200134816 | Kameyama: Clear Weather after Snow | Utagawa Hiroshige | 1828 - 1835 | color woodcut, nishiki-e | height 242 mm x width 366 mm | RP-P-1960-377 | DKpwW | 3840 | 2616
+200134817 | Minakuchi: Kanpyo, the Famous Local Product | Utagawa Hiroshige | 1828 - 1835 | color woodcut, nishiki-e | height 224 mm x width 349 mm | RP-P-1952-181 | bfPQk | 3840 | 2642
+200134805 | The Cliff at Kokufu in Shimosa Province | Utagawa Hiroshige | 1825 - 1835 | color woodcut | height 227 mm x width 339 mm | RP-P-1971-41 | gKFrz | 3840 | 2545
+200134801 | Cherry Trees in Leaf along the Sumida River | Utagawa Hiroshige | 1828 - 1833 | color woodcut, nishiki-e | height 250 mm x width 377 mm | RP-P-1956-735 | KeUoM | 3840 | 2697
+200134818 | Kyoto: The Great Bridge at Sanjo | Utagawa Hiroshige | 1828 - 1835 | color woodcut, nishiki-e | height 222 mm x width 348 mm | RP-P-1960-280 | BYbja | 3840 | 2608
+200134819 | Geese Alighting at Katata | Utagawa Hiroshige | 1833 - 1837 | color woodcut, nishiki-e | height 255 mm x width 382 mm | RP-P-1956-736 | dsGHT | 3840 | 2571
+200134820 | Autumn Moon at Ishiyama | Utagawa Hiroshige | 1833 - 1837 | color woodcut, nishiki-e | height 245 mm x width 370 mm | RP-P-1956-737 | XuKvO | 3840 | 2618
+200134821 | Evening Glow at Seta | Utagawa Hiroshige | 1833 - 1837 | color woodcut, nishiki-e | height 225 mm x width 349 mm | RP-P-1960-278 | hjffT | 3840 | 2483
+200134823 | The Yodo River | Utagawa Hiroshige | 1833 - 1837 | color woodcut, nishiki-e | height 256 mm x width 378 mm | RP-P-1956-747 | PeNpi | 3840 | 2575
+200134824 | Arashiyama in Full Bloom | Utagawa Hiroshige | 1833 - 1837 | nishiki-e | height 232 mm x width 371 mm | RP-P-1956-746 | kTiwE | 3840 | 2475
+200134825 | The Gion Shrine in the Snow | Utagawa Hiroshige | 1833 - 1837 | color woodcut, nishiki-e | height 249 mm x width 374 mm | RP-P-1956-738 | cBquG | 3840 | 2550
+"""
+
 private const val IMAGES = "https://iiif.micr.io"
 private const val PAGES = "https://www.rijksmuseum.nl/en/collection"
 
 /**
- * Famous Rijksmuseum paintings, mostly landscape since the Frame is 16:9; The Milkmaid and The Little Street are
- * portrait, Girl in a White Kimono nearly square. They come with the app because the API needs one request a work.
- * Read from the live API on 2026-12-25: each record's rights are the Public Domain Mark 1.0, and the sizes are the
- * scans' own, fitted into the 3840 px asked for.
+ * The works the Rijksmuseum opens on. They come with the app because its API needs one request a work. Read from the
+ * live API on 2026-12-25: each record's rights are the Public Domain Mark 1.0, and the sizes are the scans' own, fitted
+ * into the 3840 px asked for.
  */
 internal object RijksmuseumCuratedArtworks {
-    val artworks: List<Artwork> = curatedArtworks(PAINTINGS) { cells ->
+    /**
+     * Famous paintings, mostly landscape since the Frame is 16:9; The Milkmaid and The Little Street are portrait, Girl
+     * in a White Kimono nearly square.
+     */
+    val paintings: List<Artwork> = curatedArtworks(PAINTINGS) { work(ArtSource.Rijksmuseum, it) }
+
+    /**
+     * Landscapes by Hokusai and Hiroshige, in turn. The museum gives all but two of their titles in Dutch only: the
+     * English here is a translation.
+     */
+    val prints: List<Artwork> = curatedArtworks(PRINTS) { work(ArtSource.RijksmuseumPrints, it) }
+
+    private fun work(source: ArtSource, cells: Iterator<String>): Artwork {
         val id = cells.next()
         val title = cells.next()
         val artist = cells.next()
@@ -45,8 +89,8 @@ internal object RijksmuseumCuratedArtworks {
         val dimensions = cells.next()
         val objectNumber = cells.next()
         val image = "$IMAGES/${cells.next()}/full"
-        Artwork(
-            source = ArtSource.Rijksmuseum,
+        return Artwork(
+            source = source,
             id = id,
             title = title,
             artist = artist,
