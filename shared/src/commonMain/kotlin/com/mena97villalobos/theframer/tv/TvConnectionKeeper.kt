@@ -4,6 +4,8 @@ import com.mena97villalobos.theframer.tv.protocol.FrameTvException
 import com.mena97villalobos.theframer.tv.protocol.isAnswering
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -70,13 +72,13 @@ internal class TvConnectionKeeper(
         connect: ConnectMode?,
         work: suspend (TvConnection) -> T,
     ): Result<T> {
-        val result = runCatchingTv { work(connection) }
+        val result = attempt { work(connection) }
         val error = result.exceptionOrNull()
         return if (error == null || connection === givenUp || !connection.isGone(error)) {
             result
         } else {
             reopen(connection, connect).fold(
-                onSuccess = { again -> runCatchingTv { work(again) } },
+                onSuccess = { again -> attempt { work(again) } },
                 onFailure = { Result.failure(it) },
             )
         }
@@ -127,7 +129,7 @@ internal class TvConnectionKeeper(
         current = null
         before?.session?.close()
         val result = try {
-            runCatchingTv {
+            attempt {
                 connector.open(target, mode) { needsAllow ->
                     report(ConnectionState.Connecting(target.host, needsAllow))
                 }
@@ -158,6 +160,17 @@ internal class TvConnectionKeeper(
             }
         }
     }
+}
+
+/**
+ * What came of [work]. A cancellation passes on when it is the caller's. Ktor ends broken connections with one of its
+ * own, and passing that on would end the caller without a word.
+ */
+private suspend fun <T> attempt(work: suspend () -> T): Result<T> = try {
+    Result.success(work())
+} catch (e: Exception) {
+    currentCoroutineContext().ensureActive()
+    Result.failure(if (e is CancellationException) FrameTvException.ConnectionLost() else e)
 }
 
 /**

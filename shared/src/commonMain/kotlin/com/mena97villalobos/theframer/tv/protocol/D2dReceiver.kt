@@ -5,7 +5,6 @@ import io.ktor.network.sockets.openReadChannel
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.exhausted
 import io.ktor.utils.io.readByteArray
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
@@ -54,10 +53,8 @@ internal suspend fun readFiles(channel: ByteReadChannel, maxFiles: Int): Map<Str
         }
     } catch (e: Exception) {
         // The stream broke inside a file: keep what arrived whole, as the TV may stop early.
-        val passOn = e is CancellationException || e is FrameTvException
-        if (passOn || files.isEmpty()) {
-            throw if (passOn) e else FrameTvException.TransferFailed().apply { addSuppressed(e) }
-        }
+        val failure = e.asTransferFailure()
+        if (failure === e || files.isEmpty()) throw failure
     }
     return files
 }

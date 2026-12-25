@@ -4,8 +4,10 @@ import com.mena97villalobos.theframer.core.ArtworkCredit
 import com.mena97villalobos.theframer.core.ExportedImage
 import com.mena97villalobos.theframer.tv.fake.FakeFrameTv
 import com.mena97villalobos.theframer.tv.protocol.D2dLimits
+import com.mena97villalobos.theframer.tv.protocol.FrameTvException
 import com.mena97villalobos.theframer.tv.protocol.FrameTvTimeouts
 import com.mena97villalobos.theframer.tv.protocol.TvEndpoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -275,6 +277,25 @@ class TvLinkTest {
         platform.tokens.last = platform.tokens.last?.copy(tvKey = tv.deviceId)
         assertEquals(TvOutcome.Shown, deliver())
         assertEquals(1, tv.uploads.size)
+    }
+
+    @Test
+    fun aConnectionThatKtorCancelsIsADroppedOneNotASilentEnd() = runBlocking {
+        val platform = TestPlatform(jpeg)
+        val connector = TvConnector(platform) { host, _ ->
+            TvEndpoint(host, tls = false, wsPort = tv.wsPort, restPort = tv.httpPort)
+        }
+        val keeper = TvConnectionKeeper(connector, platform, scope) {}
+        keeper.open(TvTarget(HOST, plain = true), ConnectMode.Asked)
+        var runs = 0
+        val result = keeper.withSession {
+            runs++
+            throw CancellationException("WebSocket session closed with code GOING_AWAY.")
+        }
+        assertIs<FrameTvException.ConnectionLost>(result?.exceptionOrNull())
+        assertEquals(2, runs, "it is tried once more on a new connection")
+        keeper.disconnect()
+        connector.close()
     }
 
     @Test

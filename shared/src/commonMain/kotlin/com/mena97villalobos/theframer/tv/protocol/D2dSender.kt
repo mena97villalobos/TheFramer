@@ -5,9 +5,10 @@ import io.ktor.network.sockets.Socket
 import io.ktor.network.sockets.aSocket
 import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.writeFully
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.CoroutineContext
@@ -93,10 +94,13 @@ internal class KtorD2dSender(private val securer: SocketSecurer, private val lim
     }
 }
 
-/** This failure as the user hears of it; a cancellation and what is already a TV failure stay what they are. */
-private fun Exception.asTransferFailure(): Exception = when (this) {
-    is CancellationException, is FrameTvException -> this
-    else -> FrameTvException.TransferFailed().also { it.addSuppressed(this) }
+/**
+ * This failure as the user hears of it. Ktor may end a broken channel with a cancellation of its own, which nobody
+ * would hear of; only the caller's own cancellation passes on as one.
+ */
+internal suspend fun Exception.asTransferFailure(): FrameTvException {
+    currentCoroutineContext().ensureActive()
+    return this as? FrameTvException ?: FrameTvException.TransferFailed().also { it.addSuppressed(this) }
 }
 
 /** The sockets of one transfer: [socket] is what to read and write, [plain] the TCP connection under it. */
