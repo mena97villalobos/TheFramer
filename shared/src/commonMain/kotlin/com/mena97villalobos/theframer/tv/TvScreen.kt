@@ -36,6 +36,7 @@ import com.mena97villalobos.designsystem.theme.StatusTone
 import com.mena97villalobos.designsystem.theme.displayStyle
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.designsystem.tokens.DesignTypeScale
+import com.mena97villalobos.theframer.core.PlatformBackHandler
 import com.mena97villalobos.theframer.kit.Toasts
 import com.mena97villalobos.theframer.kit.screenGutter
 
@@ -56,6 +57,8 @@ internal fun TvScreen(
     // Whoever came to connect their first TV came from somewhere, and goes back there once it is connected.
     val firstTv = rememberSaveable { state.last == null }
     var finding by rememberSaveable { mutableStateOf(firstTv) }
+    val leaveSearch = { if (firstTv || state.last == null) onBack() else finding = false }
+    PlatformBackHandler(enabled = finding, onBack = leaveSearch)
     val connected = state.connection is ConnectionState.Connected
     LaunchedEffect(controller) {
         controller.batch.loadExports()
@@ -78,7 +81,7 @@ internal fun TvScreen(
                 finding = false
                 if (firstTv) onBack()
             },
-            onBack = { if (firstTv || state.last == null) onBack() else finding = false },
+            onBack = leaveSearch,
             modifier = modifier,
         )
     } else {

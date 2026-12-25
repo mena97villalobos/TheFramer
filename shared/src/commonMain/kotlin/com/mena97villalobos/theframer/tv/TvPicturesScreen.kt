@@ -68,8 +68,9 @@ internal fun TvPicturesScreen(
     var sheet by rememberSaveable { mutableStateOf(TvSheet.None) }
     val name = state.last?.displayName ?: UNNAMED_TV
     val connected = state.connection is ConnectionState.Connected
-    // What was read once stays on screen through a dropped connection; only then is there something to act on.
-    val shown = library.loaded != null
+    // What was read once stays on screen through a dropped connection.
+    val shown = library.listing.isAnswer
+    val canAdd = shown && connected
     val wide = wideWindow
     ToastWhenDone(library.notice, toasts, controller.library::clearNotice)
     ToastWhenDone(slideshow.notice, toasts, controller.slideshow::clearNotice)
@@ -84,7 +85,7 @@ internal fun TvPicturesScreen(
                 title = name,
                 navigation = TopBarNavigation(DesignIcons.Back, "Back", onBack),
                 actions = {
-                    if (wide && part == TvPart.Pictures && shown) {
+                    if (wide && part == TvPart.Pictures && canAdd) {
                         CircleIconButton(
                             icon = DesignIcons.Plus,
                             contentDescription = "Add pictures",
@@ -119,7 +120,7 @@ internal fun TvPicturesScreen(
                     header = if (wide) parts else null,
                 )
             } else {
-                NotShown(state.connection, library.listing, name, actions, controller.library, onFindAnother)
+                NotShown(state.connection, name, actions, onFindAnother)
             }
         }
     }
@@ -129,6 +130,9 @@ internal fun TvPicturesScreen(
         TvSheet.Details -> TvDetailsSheet(state, controller, onClose = { sheet = TvSheet.None })
     }
 }
+
+/** Whether the TV answered with its pictures, or with a list that cannot be read: its slideshow works without one. */
+private val LibraryListing.isAnswer: Boolean get() = this is LibraryListing.Loaded || this is LibraryListing.Failed
 
 /** The bar for what is on screen; null where there is nothing to do, or no room for one on a phone on its side. */
 @Composable
@@ -142,7 +146,7 @@ private fun tvBar(
 ): (@Composable ColumnScope.() -> Unit)? {
     val selecting = part == TvPart.Pictures && library.selected.isNotEmpty()
     return when {
-        library.loaded == null || (wideWindow && !selecting) -> null
+        !library.listing.isAnswer || (wideWindow && !selecting) -> null
         selecting -> ({ SelectionBar(library, connected, controller.library) })
         part == TvPart.Slideshow -> ({ ApplyBar(slideshow, connected, controller.slideshow) })
         else -> ({ AddPicturesBar(connected, onAdd) })
@@ -166,9 +170,20 @@ private fun ColumnScope.TvPartContent(
     header: (@Composable () -> Unit)?,
 ) {
     val fill = Modifier.weight(1f).fillMaxWidth()
-    when (part) {
-        TvPart.Pictures -> TvPictureGrid(library, controller.library, connected, onAdd, header, fill)
-        TvPart.Slideshow -> SlideshowForm(slideshow, controller.slideshow, connected, header, fill)
+    val failed = library.listing as? LibraryListing.Failed
+    when {
+        part == TvPart.Slideshow -> SlideshowForm(slideshow, controller.slideshow, connected, header, fill)
+
+        failed != null -> WayOut(
+            title = "Could not read the pictures on the TV",
+            body = failed.message,
+            action = "Try again",
+            onAction = controller.library::refresh,
+            modifier = fill,
+            header = header,
+        )
+
+        else -> TvPictureGrid(library, controller.library, connected, onAdd, header, fill)
     }
 }
 
@@ -261,10 +276,8 @@ private fun BatchBanner(batch: TvBatchState, onOpen: () -> Unit) {
 @Composable
 private fun NotShown(
     connection: ConnectionState,
-    listing: LibraryListing,
     name: String,
     actions: TvActions,
-    library: TvLibraryController,
     onFindAnother: () -> Unit,
 ) {
     when (connection) {
@@ -274,27 +287,9 @@ private fun NotShown(
             WaitingForTv("Connecting to $name", line = null, onCancel = actions::cancel)
         }
 
-        is ConnectionState.Connected -> if (listing is LibraryListing.Failed) {
-            WayOut("Could not read the pictures on the TV", listing.message, "Try again", library::refresh)
-        } else {
-            LoadingPictures()
-        }
+        is ConnectionState.Connected -> LoadingPictures()
 
-        is ConnectionState.Failed -> WayOut(
-            title = when (connection.problem) {
-                ConnectProblem.NotFound -> "$name did not answer"
-                ConnectProblem.NotPaired -> "$name needs your OK again"
-                ConnectProblem.Other -> "Could not connect to $name"
-            },
-            body = when (connection.problem) {
-                ConnectProblem.NotFound -> NOT_FOUND_HELP
-                ConnectProblem.NotPaired -> "It does not know this phone any more. Connect, then press Allow on the TV."
-                ConnectProblem.Other -> connection.message
-            },
-            action = if (connection.problem == ConnectProblem.NotPaired) "Connect" else "Try again",
-            onAction = actions::reconnect,
-            onFindAnother = onFindAnother,
-        )
+        is ConnectionState.Failed -> FailedToConnect(connection, name, actions, onFindAnother)
 
         is ConnectionState.Dropped, ConnectionState.Disconnected -> WayOut(
             title = "$name is not connected",
@@ -307,21 +302,52 @@ private fun NotShown(
 }
 
 @Composable
+private fun FailedToConnect(
+    failed: ConnectionState.Failed,
+    name: String,
+    actions: TvActions,
+    onFindAnother: () -> Unit,
+) {
+    val (title, body) = when (failed.problem) {
+        ConnectProblem.NotFound -> "$name did not answer" to NOT_FOUND_HELP
+
+        ConnectProblem.Moved ->
+            "$name has another address now" to "Something else answers where it was. Look for the TV again."
+
+        ConnectProblem.NotPaired ->
+            "$name needs your OK again" to
+                "It does not know this phone any more. Connect, then press Allow on the TV."
+
+        ConnectProblem.Other -> "Could not connect to $name" to failed.message
+    }
+    WayOut(
+        title = title,
+        body = body,
+        action = if (failed.problem == ConnectProblem.NotPaired) "Connect" else "Try again",
+        onAction = actions::reconnect,
+        onFindAnother = onFindAnother,
+    )
+}
+
+@Composable
 private fun WayOut(
     title: String,
     body: String,
     action: String,
     onAction: () -> Unit,
+    modifier: Modifier = Modifier,
     onFindAnother: (() -> Unit)? = null,
+    header: (@Composable () -> Unit)? = null,
 ) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
             .padding(horizontal = screenGutter, vertical = DesignSpace.s16),
         verticalArrangement = Arrangement.spacedBy(DesignSpace.s16),
     ) {
+        header?.invoke()
         EmptyState(
             title = title,
             body = body,

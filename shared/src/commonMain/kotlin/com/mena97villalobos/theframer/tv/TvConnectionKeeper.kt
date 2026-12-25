@@ -107,8 +107,11 @@ internal class TvConnectionKeeper(
         val target = last.toTarget()
         val result = replace(target, mode)
         // A TV that moved to another address keeps its id. Debug builds never search: that would leave the emulator.
-        val search = result.exceptionOrNull() is FrameTvException.Unreachable &&
-            target.expectedKey != null && !platform.isDebugBuild
+        val away = result.exceptionOrNull().let {
+            it is FrameTvException.Unreachable ||
+                it is FrameTvException.OtherDevice
+        }
+        val search = away && target.expectedKey != null && !platform.isDebugBuild
         val moved = if (search) connector.findAgain(last) else null
         return if (moved == null) result else replace(target.copy(host = moved), mode)
     }
@@ -183,11 +186,18 @@ internal fun TvPlatform.mayReachAlone(tv: RememberedTv): Boolean = localNetworkG
 internal fun TvPlatform.mayConnectAlone(tv: RememberedTv): Boolean =
     mayReachAlone(tv) && tokens.token(tv.tvKey) != null
 
-/** This TV and no other, unless it has no id of its own. */
-private fun RememberedTv.toTarget() = TvTarget(host, plain, expectedKey = tvKey.takeIf { it != host })
+/**
+ * The id that tells this TV from any other device, or null when there is none to go by: a TV without an id is stored
+ * under its address, and the fake TV, the only plain one, has a new id each time it starts.
+ */
+internal val RememberedTv.lastingKey: String? get() = tvKey.takeIf { it != host && !plain }
+
+/** This TV and no other. */
+private fun RememberedTv.toTarget() = TvTarget(host, plain, expectedKey = lastingKey)
 
 private fun Throwable.toProblem(): ConnectProblem = when {
     this is FrameTvException.Unreachable -> ConnectProblem.NotFound
+    this is FrameTvException.OtherDevice -> ConnectProblem.Moved
     meansNotPaired() -> ConnectProblem.NotPaired
     else -> ConnectProblem.Other
 }

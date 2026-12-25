@@ -66,7 +66,7 @@ internal sealed interface ConnectionState {
 }
 
 /** Why connecting failed, as far as the screens tell it apart. */
-internal enum class ConnectProblem { NotFound, NotPaired, Other }
+internal enum class ConnectProblem { NotFound, Moved, NotPaired, Other }
 
 /** The connection in the words of the other screens. */
 internal fun TvUiState.toLinkStatus(): TvLinkStatus {

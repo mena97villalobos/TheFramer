@@ -58,10 +58,7 @@ internal class TvConnector(
         onWait(false)
         val info = client().deviceInfo(endpoint)
         val tvKey = info.id?.takeIf { it.isNotBlank() } ?: target.host
-        if (target.expectedKey != null && target.expectedKey != tvKey) {
-            // Another device has the TV's old address now.
-            throw FrameTvException.Unreachable("the TV paired before")
-        }
+        if (target.expectedKey != null && target.expectedKey != tvKey) throw FrameTvException.OtherDevice()
         val name = info.name ?: platform.tokens.lastTv()?.takeIf { it.tvKey == tvKey }?.name
         val tv = RememberedTv(target.host, target.plain, tvKey, name)
         val session = openArt(endpoint, tv, mode, onWait)
@@ -134,12 +131,12 @@ internal class TvConnector(
         return TvConnection(tv, info, session, apiVersion?.value, artMode?.value)
     }
 
-    /** What the TV used last says about itself, asked briefly; null when it is not there. */
+    /** What the TV used last says about itself, asked briefly; null when it is not there, or another device is. */
     suspend fun look(tv: RememberedTv): TvDeviceInfo? {
         val client = client()
         return runCatchingTv {
             client.deviceInfo(endpointFor(tv.host, tv.plain), client.timeouts.presenceMillis)
-        }.getOrNull()?.takeIf { tv.tvKey == tv.host || it.id == tv.tvKey }
+        }.getOrNull()?.takeIf { tv.lastingKey == null || tv.lastingKey == it.id }
     }
 
     /** Searches the network, then asks each TV it finds about itself. */
