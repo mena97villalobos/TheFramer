@@ -96,12 +96,12 @@ private suspend fun oneWork(record: String): Artwork? =
 class RijksmuseumClientTest {
     @Test
     fun mapsTheMilkmaidRecordToAnArtwork() = runTest {
-        val source = rijksmuseum(listOf(200108369)) { milkmaidJson }
+        val source = rijksmuseum(listOf(7)) { milkmaidJson }
 
         val artwork = RijksmuseumClient(source.http).works("milkmaid").single()
 
         assertEquals(ArtSource.Rijksmuseum, artwork.source)
-        assertEquals("200108369", artwork.id)
+        assertEquals("7", artwork.id)
         assertEquals("The Milkmaid", artwork.title)
         assertEquals("Johannes Vermeer", artwork.artist)
         assertEquals("c. 1660", artwork.date)
@@ -116,12 +116,12 @@ class RijksmuseumClientTest {
 
     @Test
     fun asksForTheEdmFramedProfileAsLinkedDataJson() = runTest {
-        val source = rijksmuseum(listOf(200108369)) { milkmaidJson }
+        val source = rijksmuseum(listOf(7)) { milkmaidJson }
 
         RijksmuseumClient(source.http).works("milkmaid")
 
         val sent = source.requests.single { !it.isSearch }
-        assertEquals("https://data.rijksmuseum.nl/200108369?_profile=edm-framed", sent.url.toString())
+        assertEquals("https://data.rijksmuseum.nl/7?_profile=edm-framed", sent.url.toString())
         assertTrue("application/ld+json" in sent.headers[HttpHeaders.Accept].orEmpty(), sent.headers.toString())
     }
 
@@ -188,7 +188,7 @@ class RijksmuseumClientTest {
             "$PREF_LABEL":[{"@language":"en","@value":"color woodcut"},{"@language":"nl","@value":"kleurenhoutsnede"}]}]"""
         val medium = """"medium":[{"id":"https://id.rijksmuseum.nl/22020",
             "$PREF_LABEL":[{"@language":"en","@value":"paper"}]}]"""
-        val source = rijksmuseum(listOf(200134811)) { number ->
+        val source = rijksmuseum(listOf(7)) { number ->
             recordJson(number).replace(""""unknownField":"ignored"""", "$technique,$medium")
         }
 
