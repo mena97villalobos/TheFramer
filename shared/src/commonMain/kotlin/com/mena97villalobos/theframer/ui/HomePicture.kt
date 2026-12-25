@@ -147,7 +147,9 @@ internal fun DayPictureCard(
             )
         }
     }
-    PictureOverText(picture, text, room, modifier)
+    // Large text leaves the picture too small to hold the way to get it, which is worth more than two buttons that are
+    // off: it may push them down.
+    PictureOverText(picture, text, room = if (view.hasFailed && largeText) Dp.Unspecified else room, modifier)
 }
 
 /** Measures the [text] first, so that [picture] can be given what it leaves of the [room]. */
@@ -231,13 +233,14 @@ private fun LabelRow(label: String, onShowAnother: () -> Unit) {
 private fun OfflinePicture(line: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     val colors = LocalDesignColors.current
     Column(
-        modifier = modifier.background(colors.NeutralFill).padding(DesignSpace.s24),
+        modifier = modifier.background(colors.NeutralFill).padding(DesignSpace.s8),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         BasicText(
             text = line,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            // Measured after the button, so that the way out keeps its size when there is little room.
+            modifier = Modifier.weight(1f, fill = false).semantics { liveRegion = LiveRegionMode.Polite },
             style = sansStyle(DesignTypeScale.body, color = colors.TextSubtler).copy(textAlign = TextAlign.Center),
         )
         TextActionButton("Try again", onRetry)
