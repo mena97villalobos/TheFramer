@@ -57,12 +57,12 @@ internal fun GalleryGrid(
     LoadAhead(feed, state, grid)
 
     var choosing by rememberSaveable { mutableStateOf(false) }
-    // Counts the retries, so that a tile whose picture did not load is made anew and asks for it again.
+    // Counts the tries to come back online: each makes the tiles anew, so that they ask for their pictures again.
     var attempt by remember { mutableIntStateOf(0) }
     val online = isOnline(state.failed, attempt)
     val phase = state.phase(online)
     val retry = {
-        attempt++
+        if (!online) attempt++
         feed.retry()
     }
 
@@ -161,7 +161,7 @@ private fun LoadAhead(feed: GalleryFeed, state: FeedState, grid: LazyGridState) 
     }
 }
 
-/** Whether the phone has a connection, looked up when an answer fails and at each retry. */
+/** Whether the phone has a connection, looked up when an answer fails and at each [attempt] to come back online. */
 @OptIn(ExperimentalCoilApi::class)
 @Composable
 private fun isOnline(failed: Map<ArtSource, GalleryError>, attempt: Int): Boolean {

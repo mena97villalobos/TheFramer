@@ -24,18 +24,8 @@ class ArtworkTextTest {
     }
 
     @Test
-    fun knowsHowMuchOfAPictureTheTvShows() {
-        assertEquals(100, percentOnTv(16f / 9))
-        assertEquals(75, percentOnTv(4f / 3))
-        assertEquals(56, percentOnTv(1f))
-        assertEquals(45, percentOnTv(4f / 5))
-        // A panorama loses its sides.
-        assertEquals(59, percentOnTv(3f))
-    }
-
-    @Test
     fun warnsOnlyWhenTheTvCutsALot() {
-        assertNull(cropNote(4f / 3))
-        assertEquals("The TV shows 45% of this picture. Adjust it to choose which part.", cropNote(4f / 5))
+        assertNull(cropNote(60))
+        assertEquals("The TV shows 45% of this picture. Adjust it to choose which part.", cropNote(45))
     }
 }

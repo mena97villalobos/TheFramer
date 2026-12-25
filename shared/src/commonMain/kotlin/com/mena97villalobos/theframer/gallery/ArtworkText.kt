@@ -1,11 +1,5 @@
 package com.mena97villalobos.theframer.gallery
 
-import com.mena97villalobos.theframer.kit.PANEL_ASPECT
-import kotlin.math.min
-import kotlin.math.roundToInt
-
-private const val PERCENT = 100
-
 /** Under this much of the picture left on the TV, the artwork's screen says so. */
 private const val LARGE_CUT_PERCENT = 60
 
@@ -25,11 +19,6 @@ internal val Artwork.byline: String get() = listOf(artist, date).filter { it.isN
 /** The picture in words, for a screen reader. */
 internal val Artwork.spokenName: String get() = "$shownTitle by $artist"
 
-/** The part of a picture of [aspect] (width over height) that is left when it fills the TV, in percent. */
-internal fun percentOnTv(aspect: Float): Int =
-    (min(aspect / PANEL_ASPECT, PANEL_ASPECT / aspect) * PERCENT).roundToInt()
-
-/** The warning for a picture the TV cuts a lot from, or null when it keeps most of it. */
-internal fun cropNote(aspect: Float): String? = percentOnTv(aspect)
-    .takeIf { it < LARGE_CUT_PERCENT }
-    ?.let { "The TV shows $it% of this picture. Adjust it to choose which part." }
+/** The warning for a picture the TV cuts a lot from, given the [percent] it shows; null when that is most of it. */
+internal fun cropNote(percent: Int): String? =
+    "The TV shows $percent% of this picture. Adjust it to choose which part.".takeIf { percent < LARGE_CUT_PERCENT }

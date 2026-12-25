@@ -30,6 +30,7 @@ import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.theframer.fit.catchingFailure
 import com.mena97villalobos.theframer.kit.FramerIcons
 import com.mena97villalobos.theframer.kit.Toasts
+import com.mena97villalobos.theframer.kit.TvViewState
 import com.mena97villalobos.theframer.kit.screenGutter
 
 /**
@@ -47,7 +48,7 @@ internal fun ArtworkScreen(
     modifier: Modifier = Modifier,
     toasts: Toasts? = null,
 ) {
-    val picture = remember(artwork.key) { ArtworkPictureState(artwork) }
+    val view = remember(artwork.key) { TvViewState() }
     val sideBySide = LocalWindowInfo.current.containerSize.let { it.width > it.height }
     val browser = LocalUriHandler.current
     val openPage: () -> Unit = {
@@ -58,7 +59,7 @@ internal fun ArtworkScreen(
         ButtonPair(
             firstLabel = "Send to TV",
             secondLabel = "Adjust",
-            first = { label, slot -> SolidButton(label, onSend, slot, enabled = !picture.failed) },
+            first = { label, slot -> SolidButton(label, onSend, slot, enabled = !view.hasFailed) },
             second = { label, slot -> OutlineButton(label, onAdjust, slot, contentPadX = DesignSpace.s12) },
             modifier = place,
         )
@@ -79,34 +80,39 @@ internal fun ArtworkScreen(
         },
     ) {
         if (sideBySide) {
-            ArtworkBeside(artwork, picture, openPage, actions)
+            ArtworkBeside(artwork, view, openPage, actions)
         } else {
-            ArtworkUpright(artwork, picture, openPage)
+            ArtworkUpright(artwork, view, openPage)
         }
     }
 }
 
 @Composable
-private fun ArtworkUpright(artwork: Artwork, picture: ArtworkPictureState, onOpenPage: () -> Unit) {
+private fun ArtworkUpright(artwork: Artwork, view: TvViewState, onOpenPage: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ArtworkPicture(artwork, picture)
+        ArtworkPicture(artwork, view)
         Column(
             modifier = Modifier.padding(horizontal = screenGutter, vertical = DesignSpace.s12),
             verticalArrangement = Arrangement.spacedBy(DesignSpace.s12),
         ) {
-            PictureSwitch(picture)
-            picture.cropNote?.let { SectionBlurb(it) }
+            PictureSwitch(view)
+            CropNote(view)
             ArtworkCaption(artwork)
             ArtworkDetails(artwork, onOpenPage)
         }
     }
 }
 
+@Composable
+private fun CropNote(view: TvViewState) {
+    view.crop?.let { cropNote(it.percent) }?.let { SectionBlurb(it) }
+}
+
 /** The picture and the text scroll each on their own. The buttons come before the facts, to be in reach at once. */
 @Composable
 private fun ArtworkBeside(
     artwork: Artwork,
-    picture: ArtworkPictureState,
+    view: TvViewState,
     onOpenPage: () -> Unit,
     actions: @Composable (Modifier) -> Unit,
 ) {
@@ -118,8 +124,8 @@ private fun ArtworkBeside(
             modifier = Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(DesignSpace.s12),
         ) {
-            ArtworkPicture(artwork, picture)
-            PictureSwitch(picture)
+            ArtworkPicture(artwork, view)
+            PictureSwitch(view)
         }
         Column(
             modifier = Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
@@ -127,7 +133,7 @@ private fun ArtworkBeside(
         ) {
             ArtworkCaption(artwork)
             actions(Modifier)
-            picture.cropNote?.let { SectionBlurb(it) }
+            CropNote(view)
             ArtworkDetails(artwork, onOpenPage)
         }
     }
