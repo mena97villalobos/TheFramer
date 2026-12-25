@@ -4,10 +4,20 @@ package com.mena97villalobos.theframer.tv.protocol
 internal suspend fun ArtSession.contentList(): List<TvArtItem> = readContentList().also(known::addAll)
 
 /** [contentList] without marking what it lists as known: for telling an upload's picture from the earlier ones. */
-internal suspend fun ArtSession.readContentList(): List<TvArtItem> {
-    val reply = request("get_content_list", timeoutMillis = timeouts.listMillis)
+internal suspend fun ArtSession.readContentList(): List<TvArtItem> = parseContentList(contentListReply())
+
+private suspend fun ArtSession.contentListReply(): ArtReply =
+    request("get_content_list", timeoutMillis = timeouts.listMillis)
         ?: throw FrameTvException.NoReply("get_content_list")
-    return parseContentList(reply)
+
+/**
+ * Whether the TV lists [contentId], or null when its list does not tell. An empty list says that it is gone. A blank
+ * one, which art API 6.0 is reported to send at times, says nothing.
+ */
+internal suspend fun ArtSession.lists(contentId: String): Boolean? {
+    val reply = contentListReply()
+    val blank = reply.string("content_list")?.isBlank() == true
+    return if (blank) null else parseContentList(reply).also(known::addAll).any { it.contentId == contentId }
 }
 
 /** The new picture among what the TV lists after an upload it did not confirm; null when the list does not tell. */

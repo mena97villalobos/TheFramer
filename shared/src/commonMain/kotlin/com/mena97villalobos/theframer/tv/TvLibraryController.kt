@@ -48,6 +48,7 @@ internal class TvLibraryController(
     }
 
     private suspend fun loadThumbnails(ids: List<String>) {
+        mutableState.updateLoaded { it.copy(thumbnailsDone = ids.isEmpty()) }
         // A missing thumbnail shows a placeholder. After a failed transfer the next one would only fail too, and
         // whatever the user asks for meanwhile would wait behind it.
         val chunks = ids.chunked(THUMBNAILS_PER_TRANSFER).iterator()
@@ -148,12 +149,16 @@ private fun TvLibraryState.withList(pictures: Result<List<TvPicture>>?): TvLibra
 
 private fun Result<*>.message(): String = exceptionOrNull()?.userMessage().orEmpty()
 
-/** This state with [pictures] listed, keeping the thumbnails and the selection of those still there. */
+/**
+ * This state with [pictures] listed, keeping the thumbnails and the selection of those still there. A picture the TV
+ * had no thumbnail for before has none now: nobody asks again after a change, and its tile must not wait for one.
+ */
 private fun TvLibraryState.withPictures(pictures: List<TvPicture>): TvLibraryState {
     val ids = pictures.map { it.contentId }.toSet()
     val kept = loaded?.thumbnails.orEmpty().filterKeys { it in ids }
+    val asked = loaded?.takeIf { it.thumbnailsDone }?.pictures.orEmpty().map { it.contentId }
     return copy(
-        listing = LibraryListing.Loaded(pictures, kept, thumbnailsDone = kept.keys == ids),
+        listing = LibraryListing.Loaded(pictures, kept, thumbnailsDone = (ids - kept.keys).all { it in asked }),
         selected = selected intersect ids,
     )
 }

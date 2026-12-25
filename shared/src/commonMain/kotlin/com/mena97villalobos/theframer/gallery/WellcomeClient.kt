@@ -62,7 +62,7 @@ private fun WellcomeImageDto.artwork(image: String, license: String, work: Wellc
         source = ArtSource.Wellcome,
         id = id,
         title = work.title.trim().removeSuffix(".").ifBlank { "Untitled" },
-        artist = artist?.trim()?.removeSuffix(".")?.takeIf { it.isNotBlank() } ?: "Unknown artist",
+        artist = artist?.let(::nameFromCatalogue)?.takeIf { it.isNotBlank() } ?: "Unknown artist",
         date = "",
         medium = "",
         dimensions = "",

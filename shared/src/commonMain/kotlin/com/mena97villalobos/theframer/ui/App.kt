@@ -59,7 +59,14 @@ fun App() {
     val stack = rememberSaveable(saver = RouteStackSaver) { RouteStack() }
     ProvideDesignTheme(preset = ThemePresets.Classic, dark = mode.isDark(systemDark = isSystemInDarkTheme())) {
         AppFrame(services, onFindTv = { if (stack.top.route != Route.Tv) stack.push(Route.Tv) }) {
-            SharedPictures(onOpen = { stack.push(Route.Fit(it)) }, onRefuse = { services.toasts.show(it) })
+            SharedPictures(
+                onOpen = {
+                    // The sheet of the last send would lie over the editor, as if the new picture had been sent.
+                    services.send.close()
+                    stack.push(Route.Fit(it))
+                },
+                onRefuse = { services.toasts.show(it) },
+            )
             RouteHost(stack) { route, navigator ->
                 RouteContent(route, services, navigator, themeMode = mode, onThemeMode = setMode)
             }

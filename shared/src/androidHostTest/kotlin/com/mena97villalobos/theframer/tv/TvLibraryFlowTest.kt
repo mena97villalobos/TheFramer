@@ -133,6 +133,18 @@ class TvLibraryFlowTest {
     }
 
     @Test
+    fun aPictureWithoutAThumbnailIsNotWaitedForAgainAfterAChange() = runBlocking {
+        start(TEST_TIMEOUTS.copy(listMillis = 300))
+        tv.behaviour = tv.behaviour.copy(answerThumbnails = false)
+        connect()
+        assertTrue(loadedLibrary().thumbnailsDone)
+        noticeAfter { controller.library.setInSlideshow(setOf("MY_F0001"), inSlideshow = true) }
+        assertTrue(controller.library.state.value.loaded!!.thumbnailsDone, "the tiles would pulse for ever")
+        noticeAfter { controller.library.delete(setOf("MY_F0001")) }
+        assertTrue(controller.library.state.value.loaded!!.thumbnailsDone, "the tiles would pulse for ever")
+    }
+
+    @Test
     fun aDroppedConnectionLeavesTheGridAndNoOldMessage() = runBlocking {
         connect()
         loadedLibrary()
@@ -308,6 +320,23 @@ class TvLibraryFlowTest {
             controller.batch.state.await { state -> state.progress == null && state.notice != null }
         }
         assertEquals(1, tv.uploads.size)
+    }
+
+    @Test
+    fun aBatchSendsAPictureAgainUnlessTheListNamesIt() = runBlocking {
+        platform.exports = listOf(KeptExport("/one.jpg", savedAtMillis = 1_000))
+        connect()
+        controller.batch.loadExports()
+        controller.batch.state.await { it.exports.size == 1 }
+        // Nobody shows it afterwards, so nobody would notice that "Sent" was not true.
+        listOf(null, "", "no list").forEachIndexed { before, list ->
+            tv.library.photos.clear()
+            tv.behaviour = tv.behaviour.copy(contentListText = list)
+            controller.batch.toggle("/one.jpg")
+            controller.batch.sendSelected()
+            controller.batch.state.await { state -> state.progress == null && state.notice != null }
+            assertEquals(before + 1, tv.uploads.size, "list: $list")
+        }
     }
 
     @Test

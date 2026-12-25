@@ -38,6 +38,7 @@ class RouteStackTest {
         Route.Saved,
         Route.Kept(export),
         Route.Kept(export.copy(credit = null, source = null)),
+        Route.Kept(export.copy(credit = null, source = null, hasNote = false)),
         Route.Tv,
         Route.Settings,
         Route.Sources,

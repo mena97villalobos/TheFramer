@@ -160,9 +160,9 @@ internal fun ChicagoArtworkDto.toArtworkOrNull(source: ArtSource): Artwork? {
         medium = mediumDisplay.orEmpty(),
         dimensions = dimensions.orEmpty(),
         imageUrl = "$image/!$MAX_IMAGE_SIZE,$MAX_IMAGE_SIZE/0/default.jpg",
-        thumbnailUrl = "$image/${size.servedWidth(THUMBNAIL_WIDTH)},/0/default.jpg",
+        thumbnailUrl = "$image/${scan.servedWidth(THUMBNAIL_WIDTH)},/0/default.jpg",
         objectUrl = "$PAGES/$id",
-        previewUrl = "$image/${size.servedWidth(PREVIEW_WIDTH)},/0/default.jpg",
+        previewUrl = "$image/${scan.servedWidth(PREVIEW_WIDTH)},/0/default.jpg",
         width = size.width,
         height = size.height,
     )

@@ -11,8 +11,8 @@ internal sealed class FrameTvException(message: String) : Exception(message) {
     /** Something else answers at the address the TV had: the router gave it to another device. */
     class OtherDevice : FrameTvException("Another device has the TV's address")
 
-    /** `ms.channel.timeOut` while pairing, or no answer in time: Allow was not pressed. */
-    class PairingTimedOut : FrameTvException("The TV did not allow the connection in time")
+    /** Allow was not pressed: the TV said `ms.channel.timeOut`, or it was [silent] all the time it was given. */
+    class PairingTimedOut(val silent: Boolean = false) : FrameTvException("The TV did not allow the connection in time")
 
     /** `ms.channel.unauthorized`: the user pressed Deny. */
     class PairingDenied : FrameTvException("The TV refused the connection")
@@ -27,10 +27,19 @@ internal sealed class FrameTvException(message: String) : Exception(message) {
     class NoReply(val request: String) : FrameTvException("The TV did not answer $request")
 
     /** An `error` event for one of our requests, with the TV's string `error_code`. */
-    class TvError(val request: String, val code: String) : FrameTvException("The TV refused $request (code $code)")
+    class TvError(val request: String, val code: String) : FrameTvException("The TV refused $request (code $code)") {
+        /** The TV does not have the picture that was asked for. */
+        val meansMissing: Boolean get() = code.trim() == "-4"
+
+        /** The TV has no time for the request just now. */
+        val meansBusy: Boolean get() = code.trim() == "-10"
+    }
 
     /** Every byte of the picture was sent, but the TV neither confirmed it nor lists it. */
     class UploadNotConfirmed : FrameTvException("The TV did not confirm the picture")
+
+    /** Somebody stopped connecting, or forgot the TV, before there was a connection. */
+    class CalledOff : FrameTvException("Connecting to the TV was stopped")
 
     /** The connection dropped in the middle of a request. */
     class ConnectionLost : FrameTvException("The connection to the TV dropped")

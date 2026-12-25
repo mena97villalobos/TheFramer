@@ -20,9 +20,7 @@ private const val PAINTINGS = """
 435922 | Salisbury Cathedral from the Bishop's Grounds | John Constable | ca. 1825 | Oil on canvas | 34 5/8 x 44 in. (87.9 x 111.8 cm) | ep | DP164837.jpg | 1955 | 1541
 437853 | Venice, from the Porch of Madonna della Salute | Joseph Mallord William Turner | ca. 1835 | Oil on canvas | 36 x 48 1/8 in. (91.4 x 122.2 cm) | ep | DP169568.jpg | 1959 | 1461
 437854 | Whalers | Joseph Mallord William Turner | ca. 1845 | Oil on canvas | 36 1/8 x 48 1/4 in. (91.8 x 122.6 cm) | ep | DP-13360-001.jpg | 3958 | 2967
-438102 | The Grand Canal, Venice, Looking Southeast, with the Campo della Carità to the Right | Canaletto (Giovanni Antonio Canal) | 1730s | Oil on canvas | 18 1/2 × 30 5/8 in. (47 × 77.8 cm) | ep | Wrightsman18.jpg | 3404 | 2098
 435839 | Piazza San Marco | Canaletto (Giovanni Antonio Canal) | late 1720s | Oil on canvas | 27 x 44 1/4 in. (68.6 x 112.4 cm) | ep | DP-14286-009.jpg | 3971 | 2448
-438117 | The Island of San Michele, Venice | Francesco Guardi | 1770s | Oil on canvas | 19 × 30 3/4 in. (48.3 × 78.1 cm) | ep | Wrightsman23.jpg | 3437 | 2188
 11122 | The Gulf Stream | Winslow Homer | 1899; reworked by 1906 | Oil on canvas | 28 1/8 x 49 1/8 in. (71.4 x 124.8 cm) | ad | DP-20821-001.jpg | 4000 | 2468
 436947 | Boating | Edouard Manet | 1874 | Oil on canvas | 38 1/4 x 51 1/4 in. (97.2 x 130.2 cm) | ep | DP-25466-001.jpg | 4000 | 3052
 436965 | The Monet Family in Their Garden at Argenteuil | Edouard Manet | 1874 | Oil on canvas | 24 x 39 1/4 in. (61 x 99.7 cm) | ep | DP-25465-001.jpg | 4000 | 2518
@@ -34,7 +32,6 @@ private const val PAINTINGS = """
 438000 | Three Tahitian Women | Paul Gauguin | 1896 | Oil on wood | 9 5/8 x 17 in. (24.4 x 43.2 cm) | ep | DT1954.jpg | 3811 | 2198
 13223 | Cremorne Gardens, No. 2 | James McNeill Whistler | ca. 1870–80 | Oil on canvas | 27 x 53 1/8 in. (68.6 x 134.9 cm) | ad | DT2780.jpg | 3811 | 1950
 437534 | The Triumph of Henry IV | Peter Paul Rubens | ca. 1630 | Oil on wood | 19 1/2 x 32 7/8 in. (49.5 x 83.5 cm) | ep | DT5154.jpg | 3811 | 2248
-435702 | The Horse Fair | Rosa Bonheur | 1852–55 | Oil on canvas | 96 1/4 x 199 1/2 in. (244.5 x 506.7 cm) | ep | DP-23550-001.jpg | 4000 | 2043
 11417 | Washington Crossing the Delaware | Emanuel Leutze | 1851 | Oil on canvas | 149 x 255 in. (378.5 x 647.7 cm) | ad | DP215410.jpg | 1937 | 1135
 437329 | The Abduction of the Sabine Women | Nicolas Poussin | probably 1633–34 | Oil on canvas | 60 7/8 x 82 5/8 in. (154.6 x 209.9 cm) | ep | DP-29324-001.jpg | 4000 | 2973
 436105 | The Death of Socrates | Jacques Louis David | 1787 | Oil on canvas | 51 x 77 1/4 in. (129.5 x 196.2 cm) | ep | DP-13139-001.jpg | 4000 | 2663
@@ -52,7 +49,9 @@ private const val PAGES = "https://www.metmuseum.org/art/collection/search"
 /**
  * Famous paintings at The Met (and Hokusai's Great Wave), mostly landscape since the Frame is 16:9. They come with the
  * app because the API needs one request a work and refuses quick bursts. Read from the live API on 2026-12-25: each
- * record is public domain, both copies of each picture answered, and the sizes are the original files' own.
+ * record is public domain, both copies of each picture answered, and the sizes are the original files' own. Each was
+ * looked at as the TV crops it, because Home sends them in one tap: three whose files show the frame, or a stand with
+ * a colour chart, are left out.
  */
 internal object MetCuratedArtworks {
     val artworks: List<Artwork> = curatedArtworks(PAINTINGS) { cells ->

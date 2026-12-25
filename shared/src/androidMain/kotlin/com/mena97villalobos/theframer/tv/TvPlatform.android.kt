@@ -91,6 +91,7 @@ private class AndroidTvPlatform(private val context: Context) : TvPlatform {
             savedAtLabel = savedAt.format(SAVED_AT),
             title = export.credit?.title?.let(::shownTitle),
             artist = export.credit?.artist,
+            hasNote = export.hasNote,
         )
     }
 }

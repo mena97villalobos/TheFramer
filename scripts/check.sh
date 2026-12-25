@@ -4,8 +4,8 @@
 #   scripts/check.sh rest   everything the gate leaves out: the debug APK and Android lint. CI runs it after the gate on
 #                           main, on a manual run and on a pull request that changes the build.
 #   scripts/check.sh full   gate, then rest. Run before a pull request leaves draft and before a tag.
-# The signed R8 release build is not here: release.yml builds it on a tag. When the release build type or R8 rules
-# change, run ./gradlew :androidApp:assembleRelease -PallowDebugSignedRelease=true locally first.
+# The signed release build (not minified) is not here: release.yml builds it on a tag. When the release build type
+# changes, run ./gradlew :androidApp:assembleRelease -PallowDebugSignedRelease=true locally first.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

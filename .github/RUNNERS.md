@@ -3,10 +3,9 @@
 | Item | Value |
 |---|---|
 | Manager | runner-manager (mena97villalobos/self-hosted-manager) |
-| Runner | `theframer-1` on the NAS, created 2026-12-19 |
-| Tier | LIGHT: nothing uses Docker |
+| Runner on the NAS | `theframer-1`, created 2026-12-19. LIGHT: nothing uses Docker. Set to stopped when this was last checked (2026-12-25), like most NAS runners |
+| Runner on the desk | `theframer-desk`, created 2026-12-24. DOCKER tier and 5 GiB, like every other desk runner. It takes jobs while the desktop is free |
 | Mode | on demand |
-| Desk | no desk runner yet (not approved when the repo was set up); jobs run on the NAS or spill |
 | Spill | GitHub-hosted `ubuntu-24.04` when no runner here is free for 5 minutes |
 
 No job is gated off: there are no iOS or macOS targets yet. Adding iOS means a job gated on `vars.MAC_RUNNER == 'true'`.
@@ -30,7 +29,7 @@ One job, `check`. `.github/scripts/ci-plan.sh` picks the tier.
 | Non-draft pull request | gate | `gate` | `detektAll`; `:shared:testAndroidHostTest :androidApp:testDebugUnitTest` |
 | `main`, a manual run, a `renovate/` branch, or a pull request that changes the build or `.github/` | full | `gate`, then `rest` | `:androidApp:assembleDebug`; `:androidApp:lintDebug` |
 
-- The runner image has Android platform 37.0 and gradle-platform 2026.12.8 compiles against 37.1:
+- The runner image has Android platform 37.0 and gradle-platform compiles against 37.1 (since 2026.12.6):
   `.github/scripts/android-sdk.sh` installs it when it is missing.
 - Packages token: klave grant `theframer-packages` (`shared/gpr-user`, `shared/gpr-token`; `main`, `refs/pull/*` and
   `v*` tags; `ci.yml` and `release.yml`). A manual run on another branch stops at the fetch.

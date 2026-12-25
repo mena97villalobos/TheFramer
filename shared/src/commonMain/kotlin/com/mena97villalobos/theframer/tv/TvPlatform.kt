@@ -64,7 +64,8 @@ internal interface TvPlatform {
 
 /**
  * One exported JPEG still on the phone; [savedAtLabel] is its save time for display, in local time, and [title] and
- * [artist] the artwork it was made from, null for the user's own photo.
+ * [artist] the artwork it was made from, null for the user's own photo and for an export nothing is known of, which
+ * [hasNote] tells apart.
  */
 internal data class KeptExport(
     val path: String,
@@ -72,6 +73,7 @@ internal data class KeptExport(
     val savedAtLabel: String = "",
     val title: String? = null,
     val artist: String? = null,
+    val hasNote: Boolean = true,
 )
 
 /** The platform implementation. */

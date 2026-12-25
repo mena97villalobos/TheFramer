@@ -46,7 +46,9 @@ internal class CommonsScope(
                 21986161, 24838418, 23282214, 21977254,
             ).associateWith { if (it == 22189570L) "The Hunters in the Snow" else null },
             more = """landscape incategory:"Google Art Project paintings"""",
-            within = """incategory:"Google Art Project paintings|Artworks with Wikidata item"""",
+            // The second category holds an atlas of 24 volumes as well, sheet by sheet.
+            within = """incategory:"Google Art Project paintings|Artworks with Wikidata item" """ +
+                """-intitle:"Atlas Van der Hagen"""",
         )
 
         /** Heinrich Berann's painted national parks lead; the old maps after them are known by Latin or file names. */

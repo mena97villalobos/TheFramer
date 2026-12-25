@@ -30,6 +30,7 @@ import com.mena97villalobos.designsystem.theme.LocalDesignColors
 import com.mena97villalobos.designsystem.theme.sansStyle
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.designsystem.tokens.DesignTypeScale
+import com.mena97villalobos.theframer.core.untitledName
 import com.mena97villalobos.theframer.kit.PANEL_ASPECT
 import com.mena97villalobos.theframer.kit.Picture
 import com.mena97villalobos.theframer.kit.SheetHeader
@@ -88,7 +89,7 @@ private fun ExportGrid(state: TvBatchState, batch: TvBatchSendController, modifi
 
 @Composable
 private fun ExportTile(export: KeptExport, selected: Boolean, onClick: () -> Unit) {
-    val title = export.title ?: "Your photo"
+    val title = export.title ?: untitledName(export.hasNote)
     Column(verticalArrangement = Arrangement.spacedBy(DesignSpace.s4)) {
         SelectableTile(
             selected = selected,

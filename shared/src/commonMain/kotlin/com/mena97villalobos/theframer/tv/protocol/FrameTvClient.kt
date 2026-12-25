@@ -96,7 +96,7 @@ internal class FrameTvClient(
 
             TvFrame.Unauthorized -> throw FrameTvException.PairingDenied()
 
-            else -> throw FrameTvException.PairingTimedOut()
+            else -> throw FrameTvException.PairingTimedOut(silent = outcome == null)
         }
     }
 

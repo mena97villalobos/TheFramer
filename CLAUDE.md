@@ -1,7 +1,8 @@
 # TheFramer
 
 Android app (Compose Multiplatform, Android target only for now) that fits artwork to a Samsung The Frame TV and sends
-it to the TV's art mode. `README.md` says what the app does and what is known about the TV API.
+it to the TV's art mode. `README.md` says what the app does, where its pictures come from and what is known about the
+TV API.
 
 ## Build
 
@@ -12,9 +13,14 @@ it to the TV's art mode. `README.md` says what the app does and what is known ab
   `:androidApp` (`android.app`; the Activity, application id, version and signing).
 - `platform.kmp.targets=none` keeps `:shared` Android-only. To add iOS: set it to `ios`, give every `expect` an iOS
   `actual`, and add an iOS app. Keep Android types out of `commonMain`.
-- Feature packages in `:shared`: `fit` (photo picker, crop math, editor, JPEG export), `gallery` (public-domain
-  paintings), `tv` (discovery, pairing, upload and select over the Frame's WebSocket API). `ui` routes between them;
-  `core` holds the types they share.
+- Feature packages in `:shared`: `fit` (photo picker, border search, crop math, editor, JPEG export), `gallery` (every
+  picture source, the list that asks them all, search, saved artworks), `send` (one-tap sending and its sheet), `tv`
+  (discovery, pairing, the one connection, the pictures and the slideshow on the TV over the Frame's WebSocket API).
+  `ui` has Home, Settings and the routes between the screens; `kit` what several screens draw with; `core` the types
+  they share.
+- A picture source is an `ArtSource` and an `ArtCollection`, usually a `PagedCollection` or a `BundledCollection`. Only
+  CC0, the public domain, or plain CC BY with the credit line shown. Saved artworks hold the source's name: never rename
+  or remove one.
 - UI uses ComposeDesignSystem only: `ProvideDesignTheme` at the root (Classic preset), its components and tokens. No
   raw Material widgets, no hardcoded colours, dimensions or text styles.
 - Fix detekt findings in the code. A baseline, an override that loosens a rule, or a `@Suppress` needs the owner's yes.
@@ -32,6 +38,9 @@ Fixed on 2026-12-19; none of these can change later.
 
 Never connect to the owner's real TV from a session. Tests use the in-process fake TV in `androidHostTest`. On an
 emulator, point manual IP entry at a fake on the host (`10.0.2.2`), not at the LAN.
+
+No WebSocket pings: OkHttp drops a connection whose pings go unanswered, and nobody knows whether the TV answers them.
+A request the TV has never had goes into the README's list of what has not been tried.
 
 ## Secrets
 
