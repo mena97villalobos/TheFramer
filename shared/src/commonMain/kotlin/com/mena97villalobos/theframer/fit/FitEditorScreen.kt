@@ -103,7 +103,14 @@ internal fun FitEditorScreen(
 
                 is Opening.Failed -> OpeningFailed(opening.reason, onRetry = { attempt++ }, onBack = onBack)
 
-                is Opening.Done -> OpenEditor(editor, opening.image, wide, enabled = !isSaving, actions = actions)
+                is Opening.Done -> OpenEditor(
+                    editor = editor,
+                    image = opening.image,
+                    onBack = onBack,
+                    wide = wide,
+                    enabled = !isSaving,
+                    actions = actions,
+                )
             }
         }
     }
@@ -114,6 +121,7 @@ internal fun FitEditorScreen(
 private fun OpenEditor(
     editor: FitEditor,
     image: LoadedImage,
+    onBack: () -> Unit,
     wide: Boolean,
     enabled: Boolean,
     actions: @Composable () -> Unit,
@@ -130,6 +138,7 @@ private fun OpenEditor(
                 onCropChange = { editor.crop = it },
                 onFit = { editor.crop = null },
                 onReset = reset,
+                onBack = onBack,
                 enabled = enabled,
                 modifier = slot,
             )

@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -50,6 +52,7 @@ internal fun zoomLabel(state: CropState): String = "Zoom ${oneDecimal(state.zoom
  * frame. What the TV cuts off shows dimmed around the frame, so that one sees what there is to move to.
  *
  * [crop] is read at gesture and draw time, so fast gestures never work from a stale state and recompose nothing.
+ * [onBack] is the system's Back; a drag of the picture from the edge of the screen is not, see [EdgeDragArea].
  */
 @Composable
 internal fun CropStage(
@@ -58,6 +61,7 @@ internal fun CropStage(
     onCropChange: (CropState) -> Unit,
     onFit: () -> Unit,
     onReset: () -> Unit,
+    onBack: () -> Unit,
     enabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -73,9 +77,11 @@ internal fun CropStage(
                 drawRect(ground, alpha = DIMMED)
             }
         }
+        // Beside the frame too, a drag at its height moves the picture.
+        EdgeDragArea(onBack, Modifier.fillMaxWidth().height(frameWidth / PANEL_ASPECT))
         // The picture is drawn on the whole stage; this is the frame a screen reader finds.
         Box(
-            Modifier.width(frameWidth).aspectRatio(PANEL_ASPECT).keepsEdgeDrags().semantics {
+            Modifier.width(frameWidth).aspectRatio(PANEL_ASPECT).semantics {
                 contentDescription = "Preview of the TV screen. Drag to move, pinch or use the zoom buttons."
                 stateDescription = zoomLabel(crop())
                 if (enabled) customActions = cropActions(geometry, crop, onCropChange, onReset)
