@@ -8,6 +8,7 @@ import android.graphics.Rect
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
+import android.util.Size
 import androidx.compose.ui.graphics.asAndroidBitmap
 import com.mena97villalobos.theframer.core.ExportedImage
 import com.mena97villalobos.theframer.core.FramePanel
@@ -24,12 +25,15 @@ private const val PHOTOS_ALBUM = "TheFramer"
 private const val MAX_DECODED_PIXELS = 64_000_000L
 private const val NOT_PREPARED = "The picture could not be prepared. Try again."
 private const val NOT_SAVED = "Photos did not accept the picture. Try again."
+private const val CHANGED = "This picture was changed after you opened it. Open it again."
 
 internal actual suspend fun exportCrop(crop: PictureCrop): ExportedImage =
     pictureWork(NOT_PREPARED) {
         val source = crop.original.source
         // The download may be gone by now: Android empties the cache when it needs the room.
-        val region = decodeRegion(locate(source), crop)
+        val uri = locate(source)
+        checkUnchanged(uri, crop.original)
+        val region = decodeRegion(uri, crop)
         val panel = try {
             currentCoroutineContext().ensureActive()
             region.onWhiteSheet(crop.original.orientation, FramePanel.WIDTH, FramePanel.HEIGHT)
@@ -46,6 +50,12 @@ internal actual suspend fun exportCrop(crop: PictureCrop): ExportedImage =
         pruneExports()
         exportedImage(file, note)
     }
+
+/** Fails when [original] is not at [uri] any more. A photo that was cropped or turned meanwhile keeps its address. */
+private fun checkUnchanged(uri: Uri, original: OriginalImage) {
+    val stored = storedSize(uri) ?: throw PictureProblem(NOT_A_PICTURE)
+    if (stored != Size(original.rawWidth, original.rawHeight)) throw PictureProblem(CHANGED)
+}
 
 /** Writes [panel] to the exports folder. The file gets its name when it is complete; cancelled, it leaves nothing. */
 private suspend fun writeExport(panel: Bitmap): File {
