@@ -40,14 +40,17 @@ internal actual suspend fun loadImage(source: ImageSource, onProgress: (Float) -
             throw PictureProblem(NOT_A_PICTURE)
         }
         val original = OriginalImage(source, stored.width, stored.height, orientation, bytes = fileSize(uri))
-        LoadedImage(preview.asImageBitmap(), original)
+        loadedImage(preview, original)
     }
 
 internal actual suspend fun LoadedImage.turnedRight(): LoadedImage = pictureWork(NOT_TURNED) {
     val upright = preview.asAndroidBitmap()
     val turned = upright.onWhiteSheet(ExifOrientation.Rotate90, width = upright.height, height = upright.width)
-    LoadedImage(turned.asImageBitmap(), original.copy(orientation = original.orientation.turnedRight()))
+    loadedImage(turned, original.copy(orientation = original.orientation.turnedRight()))
 }
+
+private fun loadedImage(preview: Bitmap, original: OriginalImage): LoadedImage =
+    LoadedImage(preview.asImageBitmap(), original, smaller = preview.halves().map { it.asImageBitmap() })
 
 /** Where the pixels of [source] are: the photo itself, or the museum picture's file, downloaded when it is not here. */
 internal suspend fun locate(source: ImageSource, onProgress: (Float) -> Unit = {}): Uri = when (source) {

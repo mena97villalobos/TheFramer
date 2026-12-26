@@ -1,12 +1,7 @@
 package com.mena97villalobos.theframer.fit
 
 import android.content.ContentResolver
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Matrix
-import android.graphics.Paint
 import android.net.Uri
 import android.util.Size
 import com.mena97villalobos.theframer.core.AndroidAppContext
@@ -18,7 +13,6 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
 
-private const val MATRIX_SIZE = 9
 private const val PHOTO_GONE = "The photo is no longer on this phone."
 private const val PHOTO_CLOSED = "TheFramer may no longer open this photo. Choose it again."
 
@@ -65,28 +59,17 @@ internal fun openStream(uri: Uri): InputStream {
 
 /** The size the picture at [uri] is stored at, before its EXIF turn; null when the phone cannot open it. */
 internal fun storedSize(uri: Uri): Size? {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    openStream(uri).use { BitmapFactory.decodeStream(it, null, bounds) }
+    val bounds = readBounds(uri)
     return if (bounds.outWidth > 0 && bounds.outHeight > 0) Size(bounds.outWidth, bounds.outHeight) else null
 }
 
-/**
- * This bitmap, turned by [orientation] and stretched, on a new sheet of [width] by [height] pixels. The sheet is white:
- * a JPEG has no transparency, and would show the transparent parts of a picture in black.
- */
-internal fun Bitmap.onWhiteSheet(orientation: ExifOrientation, width: Int, height: Int): Bitmap {
-    val affine = sheetAffine(orientation, this.width, this.height, width, height)
-    val sheet = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-    sheet.eraseColor(Color.WHITE)
-    Canvas(sheet).drawBitmap(this, affine.toMatrix(), Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG))
-    return sheet
-}
+/** What kind of file the picture at [uri] is, "image/png" for one; null when the phone cannot tell. */
+internal fun storedType(uri: Uri): String? = readBounds(uri).outMimeType
 
-private fun Affine.toMatrix(): Matrix {
-    val values = FloatArray(MATRIX_SIZE)
-    listOf(a, b, c, d, e, f).forEachIndexed { index, value -> values[index] = value.toFloat() }
-    values[MATRIX_SIZE - 1] = 1f
-    return Matrix().apply { setValues(values) }
+private fun readBounds(uri: Uri): BitmapFactory.Options {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    openStream(uri).use { BitmapFactory.decodeStream(it, null, bounds) }
+    return bounds
 }
 
 /** The plain files in this folder with their modified times; empty when the folder does not exist. */

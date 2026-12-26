@@ -30,8 +30,15 @@ internal data class OriginalImage(
  */
 internal data class PictureCrop(val original: OriginalImage, val rect: PixelRect, val isDefault: Boolean = false)
 
-/** A picture opened for the editor: a [preview] to draw, smaller and already the right way up, and its [original]. */
-internal class LoadedImage(val preview: ImageBitmap, val original: OriginalImage) {
+/**
+ * A picture opened for the editor: a [preview] to draw, smaller and already the right way up, and its [original]. The
+ * [smaller] copies are each half the size of the one before, starting from the preview.
+ */
+internal class LoadedImage(
+    val preview: ImageBitmap,
+    val original: OriginalImage,
+    private val smaller: List<ImageBitmap> = emptyList(),
+) {
     /** Where the crop may go and where it starts, for the editor, for Reset and for a picture sent as it is. */
     val geometry: CropGeometry = CropGeometry(
         imageWidth = original.width,
@@ -39,6 +46,12 @@ internal class LoadedImage(val preview: ImageBitmap, val original: OriginalImage
         content = contentInsideBorders(preview.grid())
             .scaledTo(original.width, original.height, preview.width, preview.height),
     )
+
+    /**
+     * What to draw when the whole picture is [width] pixels wide: the smallest copy that has as many. Android skips
+     * pixels to draw a picture at less than half its size, and the fine lines of a print turn into false stripes.
+     */
+    fun copyFor(width: Int): ImageBitmap = smaller.lastOrNull { it.width >= width } ?: preview
 }
 
 private fun ImageBitmap.grid() = PixelGrid(width, height) { part ->

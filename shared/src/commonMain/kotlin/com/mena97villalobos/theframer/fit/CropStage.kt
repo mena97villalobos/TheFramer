@@ -133,10 +133,11 @@ private fun DrawScope.drawCrop(image: LoadedImage, state: CropState, frame: Rect
     val y0 = floor(top).toInt()
     val x1 = ceil(left + geometry.imageWidth * perSource).toInt()
     val y1 = ceil(top + geometry.imageHeight * perSource).toInt()
+    val copy = image.copyFor(x1 - x0)
     drawImage(
-        image = image.preview,
+        image = copy,
         srcOffset = IntOffset.Zero,
-        srcSize = IntSize(image.preview.width, image.preview.height),
+        srcSize = IntSize(copy.width, copy.height),
         dstOffset = IntOffset(x0, y0),
         dstSize = IntSize(x1 - x0, y1 - y0),
         filterQuality = FilterQuality.High,

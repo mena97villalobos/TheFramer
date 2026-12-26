@@ -91,38 +91,41 @@ internal actual fun LoadedImage.cropPreview(crop: PixelRect): Any {
 }
 
 /**
- * Decodes the part of the picture at [uri] that [crop] needs, falling back to decoding all of it for formats the
- * region decoder cannot read.
+ * Decodes the part of the picture at [uri] that [crop] needs, at least as large as it goes on the panel, falling back
+ * to decoding all of the picture for formats the region decoder cannot read.
  */
 private fun decodeRegion(uri: Uri, crop: PictureCrop): Bitmap {
     val original = crop.original
     val plan = planExport(crop.rect, original.orientation, original.rawWidth, original.rawHeight)
     val rect = plan.rawRect.let { Rect(it.left, it.top, it.right, it.bottom) }
-    val options = BitmapFactory.Options().apply {
-        inSampleSize = plan.sampleSize
-        inPreferredConfig = Bitmap.Config.ARGB_8888
-    }
-    val viaRegion = catchingFailure {
-        openStream(uri).use { stream ->
-            val decoder: BitmapRegionDecoder? = BitmapRegionDecoder.newInstance(stream)
-            val opened = checkNotNull(decoder) { "No region decoder for this picture." }
-            try {
-                opened.decodeRegion(rect, options)
-            } finally {
-                opened.recycle()
-            }
-        }
-    }.getOrNull()
-    if (viaRegion != null) return viaRegion
-    val pixels = original.rawWidth.toLong() * original.rawHeight / (plan.sampleSize * plan.sampleSize)
-    if (pixels > MAX_DECODED_PIXELS) throw PictureProblem(TOO_LARGE)
-    return decodeRegionFromWhole(uri, rect, options)
+    val type = storedType(uri)
+    val sample = sampleSizeFor(type, plan.sampleSize, pixels = rect.width().toLong() * rect.height())
+    val viaRegion = catchingFailure { decodeRegionAlone(uri, rect, sample) }.getOrNull()
+    if (viaRegion != null) return viaRegion.madeSmaller(plan.sampleSize / sample)
+    val pixels = original.rawWidth.toLong() * original.rawHeight
+    val sampleOfWhole = sampleSizeFor(type, plan.sampleSize, pixels)
+    if (pixels / (sampleOfWhole * sampleOfWhole) > MAX_DECODED_PIXELS) throw PictureProblem(TOO_LARGE)
+    return decodeRegionFromWhole(uri, rect, sampleOfWhole).madeSmaller(plan.sampleSize / sampleOfWhole)
 }
 
-private fun decodeRegionFromWhole(uri: Uri, rect: Rect, options: BitmapFactory.Options): Bitmap {
-    val decoded: Bitmap? = openStream(uri).use { BitmapFactory.decodeStream(it, null, options) }
+private fun sampledBy(sample: Int) = BitmapFactory.Options().apply {
+    inSampleSize = sample
+    inPreferredConfig = Bitmap.Config.ARGB_8888
+}
+
+private fun decodeRegionAlone(uri: Uri, rect: Rect, sample: Int): Bitmap? = openStream(uri).use { stream ->
+    val decoder: BitmapRegionDecoder? = BitmapRegionDecoder.newInstance(stream)
+    val opened = checkNotNull(decoder) { "No region decoder for this picture." }
+    try {
+        opened.decodeRegion(rect, sampledBy(sample))
+    } finally {
+        opened.recycle()
+    }
+}
+
+private fun decodeRegionFromWhole(uri: Uri, rect: Rect, sample: Int): Bitmap {
+    val decoded: Bitmap? = openStream(uri).use { BitmapFactory.decodeStream(it, null, sampledBy(sample)) }
     val whole = decoded ?: throw PictureProblem(NOT_A_PICTURE)
-    val sample = options.inSampleSize.coerceAtLeast(1)
     val left = (rect.left / sample).coerceIn(0, whole.width - 1)
     val top = (rect.top / sample).coerceIn(0, whole.height - 1)
     val width = (rect.width() / sample).coerceIn(1, whole.width - left)
