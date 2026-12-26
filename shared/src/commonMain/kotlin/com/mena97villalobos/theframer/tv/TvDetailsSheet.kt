@@ -37,9 +37,12 @@ internal fun TvDetailsSheet(state: TvUiState, controller: TvController, onClose:
     val connected = state.connection is ConnectionState.Connected
     val danger = LocalDesignColors.current.Danger
     val look by controller.look.state.collectAsState()
+    val artMode by controller.artMode.state.collectAsState()
+    val library by controller.library.state.collectAsState()
+    val facts = @Composable { TvFacts(state, name, artMode.isOn, library.freeBytes) }
     LaunchedEffect(controller) {
         // The TV turns art mode on and off without telling.
-        controller.refreshArtMode()
+        controller.artMode.load()
         controller.look.load()
     }
     val forget: @Composable () -> Unit = {
@@ -63,7 +66,7 @@ internal fun TvDetailsSheet(state: TvUiState, controller: TvController, onClose:
                 SheetHeader(title = "TV details", onClose = onClose)
                 Row(horizontalArrangement = Arrangement.spacedBy(DesignSpace.s24)) {
                     Column(Modifier.weight(1f), Arrangement.spacedBy(DesignSpace.s16)) {
-                        TvFacts(state, name)
+                        facts()
                         forget()
                     }
                     Column(Modifier.weight(1f), Arrangement.spacedBy(DesignSpace.s12)) {
@@ -75,7 +78,7 @@ internal fun TvDetailsSheet(state: TvUiState, controller: TvController, onClose:
         } else {
             Column(Modifier.padding(bottom = DesignSpace.s24), Arrangement.spacedBy(DesignSpace.s16)) {
                 SheetHeader(title = "TV details", onClose = onClose)
-                TvFacts(state, name)
+                facts()
                 LookSection(look, controller.look, enabled = connected)
                 HowItWorks()
                 forget()
@@ -99,7 +102,7 @@ internal fun TvDetailsSheet(state: TvUiState, controller: TvController, onClose:
 }
 
 @Composable
-private fun TvFacts(state: TvUiState, name: String) {
+private fun TvFacts(state: TvUiState, name: String, artModeOn: Boolean?, freeBytes: Long?) {
     val connected = state.connection as? ConnectionState.Connected
     FactList(Modifier.fillMaxWidth()) {
         Fact("Name", name)
@@ -108,7 +111,8 @@ private fun TvFacts(state: TvUiState, name: String) {
             Fact("Connection", "Not connected")
         } else {
             Fact("Model", connected.info.modelName ?: connected.info.model ?: "Not reported")
-            Fact("Art mode", connected.artMode?.let { if (it == "on") "On" else "Off" } ?: "Not reported")
+            Fact("Art mode", artModeOn?.let { if (it) "On" else "Off" } ?: "Not reported")
+            freeBytes?.let { Fact("Free for pictures", sizeLabel(it)) }
             Fact("Art API", connected.apiVersion ?: "Not reported", mono = connected.apiVersion != null)
         }
     }

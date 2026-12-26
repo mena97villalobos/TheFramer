@@ -19,7 +19,7 @@ class KeptAdjustmentTest {
             rawHeight = geometry.imageHeight,
             orientation = ExifOrientation.Normal,
         )
-        val margin = if (geometry.margin > 0) geometry.painted(state, colour) else null
+        val margin = if (geometry.margin > 0) geometry.painted(state, colour.argb) else null
         val rect = geometry.cropRect(state)
         return ExportedPart(PictureCrop(original, rect, margin = margin, state = state.takeIf { margin != null }))
     }
@@ -54,10 +54,11 @@ class KeptAdjustmentTest {
     }
 
     @Test
-    fun aColourThisVersionDoesNotHaveIsNoMargin() {
+    fun aColourThisVersionDoesNotHaveIsKeptAsItIs() {
         val margin = PaintedMargin(PixelRect(320, 320, 3200, 1520), argb = 0xFF123456.toInt())
         val photo = CropGeometry(4000, 3000, margin = 320)
-        assertNull(partOf(photo, photo.initial()).copy(margin = margin).frameMargin)
+        val kept = partOf(photo, photo.initial()).copy(margin = margin).frameMargin
+        assertEquals(FrameMargin(MarginWidth.Medium, MarginColour.Navy, 0xFF123456.toInt()), kept)
     }
 
     @Test

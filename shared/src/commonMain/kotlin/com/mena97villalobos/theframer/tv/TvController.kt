@@ -2,7 +2,7 @@ package com.mena97villalobos.theframer.tv
 
 import com.mena97villalobos.theframer.tv.protocol.TvDeviceInfo
 import com.mena97villalobos.theframer.tv.protocol.TvEndpoint
-import com.mena97villalobos.theframer.tv.protocol.artModeStatus
+import com.mena97villalobos.theframer.tv.protocol.TvMatColour
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,17 +20,19 @@ private const val POWER_STANDBY = "standby"
 
 /**
  * The app's TV: connecting to it, and the one connection the other TV controllers share. All work runs in [scope].
- * [endpointFor] lets tests point it at a fake TV's ports.
+ * [endpointFor] lets tests point it at a fake TV's ports; [onMatColours] hears what colours the TV's mats have.
  */
 internal class TvController(
     private val platform: TvPlatform,
     private val scope: CoroutineScope,
+    onMatColours: (List<TvMatColour>) -> Unit = {},
     endpointFor: (host: String, plain: Boolean) -> TvEndpoint = ::defaultEndpoint,
 ) {
     private val mutableState = MutableStateFlow(initialState(platform))
     private val connector = TvConnector(platform, endpointFor)
     private val keeper = TvConnectionKeeper(connector, platform, scope, ::onConnection)
     private val log = TvSendLog(platform.sends)
+    private val desk = TvLibraryDesk(keeper, log, scope, platform::dayLabel)
     private var connecting: Job? = null
     private var looking: Job? = null
 
@@ -40,17 +42,26 @@ internal class TvController(
     /** Puts pictures on the TV, each one once. */
     val pictures = TvPictureSender(keeper, platform, log)
 
+    /** Whether the TV shows art, and which picture. */
+    val artMode = TvArtModeController(keeper, scope)
+
     /** The pictures in My Photos. */
-    val library = TvLibraryController(keeper, log, scope, platform::dayLabel)
+    val library = TvLibraryController(keeper, desk, log, scope, onShown = artMode::load)
 
     /** The slideshow settings. */
     val slideshow = TvSlideshowController(keeper, scope)
 
-    /** Brightness and colour tone of art mode. */
+    /** How the TV shows art, and when it stops. */
     val look = TvLookController(keeper, scope)
+
+    /** The TV's own mats and photo filters. */
+    val mats = TvMatController(keeper, desk, scope, onMatColours)
 
     /** Sending several kept exports at once. */
     val batch = TvBatchSendController(keeper, pictures, platform, scope) { library.refresh() }
+
+    /** What there is to forget about one TV. */
+    private val resets = listOf(library::reset, slideshow::reset, artMode::reset, look::reset, mats::reset)
 
     /** The connection, and the TV it is to. */
     val state: StateFlow<TvUiState> = mutableState.asStateFlow()
@@ -110,15 +121,12 @@ internal class TvController(
         it.copy(connection = state)
     }
 
-    /** Asks for the art mode again, for the details: the TV switches it without telling. */
-    fun refreshArtMode() {
-        scope.launch {
-            val artMode = keeper.withSession { it.session.artModeStatus() }?.getOrNull() ?: return@launch
-            mutableState.update { state ->
-                val connected = state.connection as? ConnectionState.Connected ?: return@update state
-                state.copy(connection = connected.copy(artMode = artMode))
-            }
-        }
+    /** Reads everything the TV's screen shows, one after the other: the pictures first. */
+    fun refresh() {
+        library.refresh()
+        artMode.load()
+        slideshow.load()
+        mats.load()
     }
 
     /** Deletes the pairing with the TV used last and disconnects. */
@@ -129,9 +137,7 @@ internal class TvController(
         scope.launch {
             keeper.disconnect()
             platform.tokens.lastTv()?.let { platform.tokens.forget(it.tvKey, it.host) }
-            library.reset()
-            slideshow.reset()
-            look.reset()
+            resets.forEach { it() }
             finder.reset()
             mutableState.update { it.copy(last = null, presence = TvPresence.Unknown) }
         }
@@ -147,11 +153,8 @@ internal class TvController(
         val before = mutableState.value.last?.tvKey
         val now = (connection as? ConnectionState.Connected)?.tv
         // What is on screen stays through a dropped connection, but not when another TV takes its place.
-        if (now != null && before != null && now.tvKey != before) {
-            library.reset()
-            slideshow.reset()
-            look.reset()
-        }
+        if (now != null && before != null && now.tvKey != before) resets.forEach { it() }
+        if (connection is ConnectionState.Connected) artMode.onConnected(connection.artMode)
         mutableState.update {
             it.copy(
                 connection = connection,

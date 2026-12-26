@@ -78,9 +78,49 @@ class ArtLibraryParsingTest {
             ArtLookSetting.Brightness to ArtLookValue(0, 0..10),
             ArtLookSetting.ColourTone to ArtLookValue(3, -5..5),
         )
-        assertEquals(expected, parseArtLook(reply("data" to data)))
-        assertEquals(emptyMap(), parseArtLook(reply("data" to """[{"item": "brightness", "value": "0"}]""")))
-        assertEquals(emptyMap(), parseArtLook(reply()))
+        assertEquals(ArtSettings(expected, SleepTimer(null, listOf(5))), parseArtSettings(reply("data" to data)))
+        assertTrue(parseArtSettings(reply("data" to """[{"item": "brightness", "value": "0"}]""")).isEmpty)
+        assertTrue(parseArtSettings(reply()).isEmpty)
+    }
+
+    @Test
+    fun whenTheScreenGoesOffAndTheLightInTheRoom() {
+        val data = """[{"item": "motion_timer", "value": "240", "valid_values": "[\"off\",\"5\",\"240\"]"},""" +
+            """ {"item": "motion_sensitivity", "value": "2", "min": "1", "max": "3"},""" +
+            """ {"item": "brightness_sensor_setting", "value": "on"}]"""
+        val settings = parseArtSettings(reply("data" to data))
+        assertEquals(SleepTimer(240, listOf(5, 240)), settings.sleep)
+        assertEquals(ArtLookValue(2, 1..3), settings.look[ArtLookSetting.MotionSensitivity])
+        assertEquals(true, settings.roomLight)
+        // Neither on nor off, and a timer without times to choose from.
+        val odd = """[{"item": "motion_timer", "value": "5"},""" +
+            """ {"item": "brightness_sensor_setting", "value": "maybe"}]"""
+        assertTrue(parseArtSettings(reply("data" to odd)).isEmpty)
+    }
+
+    @Test
+    fun theMatsAsDocumented() {
+        val types = """[{"matte_type": "none"}, {"matte_type": "modern"}, {"matte_type": "Shadowbox"}]"""
+        val colours = """[{"color": "polar", "R": 232, "G": 230, "B": 231},""" +
+            """ {"color": "odd", "R": 900, "G": 0, "B": 0}]"""
+        val mats = parseMats(reply("matte_type_list" to types, "matte_color_list" to colours))
+        assertEquals(TvMats(listOf("modern", "shadowbox"), listOf(TvMatColour("polar", 0xFFE8E6E7.toInt()))), mats)
+        assertNull(parseMats(reply("matte_type_list" to types)))
+        assertNull(parseMats(reply("matte_type_list" to """[{"matte_type": "none"}]""", "matte_color_list" to colours)))
+    }
+
+    @Test
+    fun theNameOfAMat() {
+        assertEquals(TvMat("shadowbox", "polar"), parseMat("SHADOWBOX_POLAR"))
+        assertEquals("shadowbox_polar", parseMat("shadowbox_polar")?.id)
+        listOf(null, "", "none", "NONE", "_polar", "modern_").forEach { assertNull(parseMat(it), "$it") }
+    }
+
+    @Test
+    fun filtersKeepTheSpellingTheTvWantsBack() {
+        val list = """[{"filter_id": "None"}, {"filter_id": "ArtDeco"}, {"filter_id": ""}, {"filter_id": "ArtDeco"}]"""
+        assertEquals(listOf("None", "ArtDeco"), parseFilters(reply("filter_list" to list)))
+        assertEquals(emptyList(), parseFilters(reply()))
     }
 
     @Test

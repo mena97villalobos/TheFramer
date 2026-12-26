@@ -10,7 +10,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /** A store in memory. [reading] holds the first read up; every write, counted from 1, does [writing] first. */
-private class MemoryStore(
+internal class MemoryStore(
     var text: String? = null,
     private val reading: CompletableDeferred<Unit> = CompletableDeferred(Unit),
     private val writing: suspend (Int) -> Unit = {},
@@ -61,7 +61,7 @@ class LastMarginTest {
         val slow = CompletableDeferred<Unit>()
         val store = MemoryStore(writing = { write -> if (write == 1) slow.await() })
         val last = LastMargin(store, this)
-        last.keep(sage.copy(colour = MarginColour.Black))
+        last.keep(FrameMargin(sage.width, MarginColour.Black))
         // Its write is under way before the second tap.
         runCurrent()
         last.keep(sage)

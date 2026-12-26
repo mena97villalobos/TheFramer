@@ -24,6 +24,8 @@ internal data class TvArtItem(
     val width: Int?,
     val height: Int?,
     val imageDate: String?,
+    /** The mat the TV puts around it, `none` for none; null when the TV does not say. */
+    val matteId: String? = null,
 )
 
 /** What `get_slideshow_status` reports: [minutes] is null while the slideshow is off. */
@@ -68,6 +70,7 @@ internal fun parseContentList(reply: ArtReply): List<TvArtItem> {
                 width = item.string("width")?.toIntOrNull(),
                 height = item.string("height")?.toIntOrNull(),
                 imageDate = item.string("image_date")?.takeIf { it.isNotBlank() },
+                matteId = item.string("matte_id"),
             )
         }
     }

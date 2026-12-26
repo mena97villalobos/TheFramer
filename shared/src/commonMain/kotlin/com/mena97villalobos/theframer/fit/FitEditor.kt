@@ -153,25 +153,30 @@ internal class FitEditor(
     internal companion object {
         /**
          * Saves what the user did to the picture from [source]: one flat list of the turns, whether the picture was
-         * open before, the three numbers of the crop if there is one, and three names, which are the margin's width
-         * and colour and the width the crop was made in. Android writes such a list to its own storage, and ends an app
-         * that has anything but plain values in it. The list of version 0.2.0 has only the numbers.
+         * open before, the three numbers of the crop if there is one, three names, which are the margin's width
+         * and colour and the width the crop was made in, and what the margin's colour looks like. Android writes such a
+         * list to its own storage, and ends an app that has anything but plain values in it. The list of version 0.2.0
+         * has only the numbers.
          */
         fun saver(source: ImageSource): Saver<FitEditor, Any> = Saver(
             save = { editor ->
                 val crop = editor.crop?.state
                 val names = listOf(editor.margin?.width, editor.margin?.colour, editor.crop?.madeIn)
                 listOf(editor.turns, editor.hasOpened) +
-                    listOfNotNull(crop?.zoom, crop?.centerX, crop?.centerY) + names.map { it?.name.orEmpty() }
+                    listOfNotNull(crop?.zoom, crop?.centerX, crop?.centerY) + names.map { it?.name.orEmpty() } +
+                    listOfNotNull(editor.margin?.argb)
             },
             restore = { saved ->
                 val values = saved as List<*>
                 val names = values.filterIsInstance<String>()
+                val margin = frameMargin(width = names.getOrNull(0), colour = names.getOrNull(1))
+                // The turns are the first whole number.
+                val argb = values.filterIsInstance<Int>().getOrNull(1)
                 FitEditor(
                     source = source,
                     turns = values.first() as Int,
                     crop = madeCrop(values.filterIsInstance<Double>(), names.getOrNull(2)),
-                    margin = frameMargin(width = names.getOrNull(0), colour = names.getOrNull(1)),
+                    margin = if (argb != null) margin?.copy(argb = argb) else margin,
                     hasOpened = values.filterIsInstance<Boolean>().firstOrNull() ?: true,
                 )
             },

@@ -21,11 +21,12 @@ internal val WholePanel = PixelRect(0, 0, FramePanel.WIDTH, FramePanel.HEIGHT)
 
 /**
  * A margin around the picture: at least [width] on every side, in [colour]. It is painted into the picture, so that the
- * TV shows what the editor does. The mats the TV can put around a picture itself stay off.
+ * TV shows what the editor does. [argb] is what the colour looks like exactly: TVs differ in it a little, and a picture
+ * keeps the one it was made with.
  */
 @Immutable
 @Serializable
-internal data class FrameMargin(val width: MarginWidth, val colour: MarginColour)
+internal data class FrameMargin(val width: MarginWidth, val colour: MarginColour, val argb: Int = colour.argb)
 
 /**
  * How wide a margin is at least, in [pixels] of the panel: as wide as Samsung's own thin, normal and wide mats, which
@@ -39,28 +40,40 @@ internal enum class MarginWidth(val label: String, val pixels: Int) {
 
 /**
  * The colours a margin can have, from light to dark and then around the colour wheel. All but two are those of the TV's
- * own mats, by the values a 2022 Frame gave for them. [White] and [Black] are added: the TV's lightest is a light grey,
- * and what it calls black is the dark grey of [Charcoal].
+ * own mats, which it calls [tvName], by the values a 2022 Frame gave for them; [MarginPalette] has those of the TV that
+ * is connected. [White] and [Black] are added: the TV's lightest is a light grey, and what it calls black is the dark
+ * grey of [Charcoal].
  */
-internal enum class MarginColour(val label: String, val color: Color) {
+internal enum class MarginColour(val label: String, val color: Color, val tvName: String? = null) {
     White("White", Color(red = 255, green = 255, blue = 255)),
-    Polar("Polar white", Color(red = 232, green = 230, blue = 231)),
-    Warm("Warm white", Color(red = 231, green = 231, blue = 223)),
-    Antique("Antique white", Color(red = 224, green = 219, blue = 210)),
-    Sand("Sand", Color(red = 164, green = 145, blue = 113)),
-    Grey("Grey", Color(red = 137, green = 136, blue = 134)),
-    Charcoal("Charcoal", Color(red = 34, green = 34, blue = 33)),
+    Polar("Polar white", Color(red = 232, green = 230, blue = 231), "polar"),
+    Warm("Warm white", Color(red = 231, green = 231, blue = 223), "warm"),
+    Antique("Antique white", Color(red = 224, green = 219, blue = 210), "antique"),
+    Sand("Sand", Color(red = 164, green = 145, blue = 113), "sand"),
+    Grey("Grey", Color(red = 137, green = 136, blue = 134), "neutral"),
+    Charcoal("Charcoal", Color(red = 34, green = 34, blue = 33), "black"),
     Black("Black", Color(red = 0, green = 0, blue = 0)),
-    Navy("Navy", Color(red = 39, green = 53, blue = 74)),
-    SkyBlue("Sky blue", Color(red = 105, green = 192, blue = 211)),
-    Turquoise("Turquoise", Color(red = 46, green = 150, blue = 141)),
-    Seafoam("Seafoam", Color(red = 90, green = 104, blue = 101)),
-    Sage("Sage", Color(red = 170, green = 176, blue = 141)),
-    Apricot("Apricot", Color(red = 239, green = 188, blue = 96)),
-    RedOrange("Red orange", Color(red = 219, green = 103, blue = 66)),
-    Burgundy("Burgundy", Color(red = 98, green = 39, blue = 46)),
-    Lavender("Lavender", Color(red = 182, green = 171, blue = 177)),
-    Byzantine("Byzantine", Color(red = 136, green = 86, blue = 137)),
+    Navy("Navy", Color(red = 39, green = 53, blue = 74), "navy"),
+    SkyBlue("Sky blue", Color(red = 105, green = 192, blue = 211), "skyblue"),
+    Turquoise("Turquoise", Color(red = 46, green = 150, blue = 141), "turquoise"),
+    Seafoam("Seafoam", Color(red = 90, green = 104, blue = 101), "seafoam"),
+    Sage("Sage", Color(red = 170, green = 176, blue = 141), "sage"),
+    Apricot("Apricot", Color(red = 239, green = 188, blue = 96), "apricot"),
+    RedOrange("Red orange", Color(red = 219, green = 103, blue = 66), "redorange"),
+    Burgundy("Burgundy", Color(red = 98, green = 39, blue = 46), "burgandy"),
+    Lavender("Lavender", Color(red = 182, green = 171, blue = 177), "lavender"),
+    Byzantine("Byzantine", Color(red = 136, green = 86, blue = 137), "byzantine"),
+    ;
+
+    /** [color] as one number. */
+    val argb: Int get() = color.toArgb()
+
+    internal companion object {
+        /** The one that looks most like [argb]. */
+        fun closestTo(argb: Int): MarginColour = entries.minBy { colour ->
+            colour.argb.channels().zip(argb.channels()) { one, other -> (one - other) * (one - other) }.sum()
+        }
+    }
 }
 
 /** The margin of one export: the picture goes to [place] on the panel, and all around it is [argb], which is opaque. */
@@ -88,6 +101,5 @@ internal fun cutEdge(argb: Int): Int {
     return Color(red, green, blue).toArgb()
 }
 
-/** [margin] as it is painted with the crop at [state]. */
-internal fun CropGeometry.painted(state: CropState, colour: MarginColour): PaintedMargin =
-    PaintedMargin(place(state), colour.color.toArgb())
+/** A margin in the colour [argb] as it is painted with the crop at [state]. */
+internal fun CropGeometry.painted(state: CropState, argb: Int): PaintedMargin = PaintedMargin(place(state), argb)

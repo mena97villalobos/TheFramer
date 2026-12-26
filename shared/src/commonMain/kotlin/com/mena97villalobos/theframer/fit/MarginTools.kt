@@ -13,12 +13,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -28,24 +28,12 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import com.mena97villalobos.designsystem.chip.SelectChip
-import com.mena97villalobos.designsystem.settings.ColorSwatch
-import com.mena97villalobos.designsystem.theme.LightDesignColors
-import com.mena97villalobos.designsystem.theme.LocalDesignColors
 import com.mena97villalobos.designsystem.theme.LocalDesignMetrics
-import com.mena97villalobos.designsystem.theme.readableOn
 import com.mena97villalobos.designsystem.tokens.DesignSpace
 import com.mena97villalobos.theframer.kit.screenGutter
 import kotlinx.coroutines.flow.first
-
-/** The colours are drawn smaller than their touch target, with a gap that cuts the last one in two at 384 dp. */
-private val SwatchSize = DesignSpace.s32
-private val SwatchGap = DesignSpace.s18
-
-/** How much of the colours shows while they are off: the swatches have no look for that. */
-private const val OFF = 0.4f
 
 /**
  * What of the picture shows inside a margin: all of it, or as much as makes the margin even all around. In between,
@@ -105,17 +93,19 @@ private fun WithNote(note: @Composable () -> Unit, modifier: Modifier = Modifier
 
 /**
  * The [margin] around the picture: how wide it is, and its colour. Tapping either one gives the picture a margin; what
- * was not chosen yet is as in the [last] one.
+ * was not chosen yet is as in the [last] one. [palette] says what the colours look like.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MarginTools(
     margin: FrameMargin?,
     last: FrameMargin,
+    palette: MarginPalette,
     onMarginChange: (FrameMargin?) -> Unit,
     enabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val start = margin ?: palette.current(last)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DesignSpace.s8)) {
         FlowRow(
             modifier = Modifier.padding(horizontal = screenGutter).selectableGroup(),
@@ -133,14 +123,15 @@ internal fun MarginTools(
                 WidthChip(
                     width = width,
                     isChosen = margin?.width == width,
-                    onChoose = { onMarginChange((margin ?: last).copy(width = width)) },
+                    onChoose = { onMarginChange(start.copy(width = width)) },
                     enabled = enabled,
                 )
             }
         }
         MarginColours(
             chosen = margin?.colour,
-            onChoose = { onMarginChange((margin ?: last).copy(colour = it)) },
+            palette = palette,
+            onChoose = { onMarginChange(palette.current(start.copy(colour = it))) },
             enabled = enabled,
         )
     }
@@ -171,41 +162,34 @@ private fun WidthChip(width: MarginWidth, isChosen: Boolean, onChoose: () -> Uni
 @Composable
 private fun MarginColours(
     chosen: MarginColour?,
+    palette: MarginPalette,
     onChoose: (MarginColour) -> Unit,
     enabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val colors = LocalDesignColors.current
-    val metrics = LocalDesignMetrics.current
+    val touchTarget = LocalDesignMetrics.current.touchTarget
     val row = rememberScrollState()
     KeepInSight(chosen, row)
-    CompositionLocalProvider(
-        LocalDesignMetrics provides metrics.copy(swatchSize = SwatchSize),
-        // The swatches' own outline is too faint for the four whites on a light page.
-        LocalDesignColors provides colors.copy(CardBorder = colors.ControlBorder),
-    ) {
+    PaintSwatches {
         Row(
             modifier = modifier
                 .fillMaxWidth()
-                .alpha(if (enabled) 1f else OFF)
+                .alpha(if (enabled) 1f else SWATCHES_OFF)
                 .keepsEdgeDrags()
                 .horizontalScroll(row)
                 .selectableGroup()
                 .padding(horizontal = screenGutter)
-                .height(metrics.touchTarget),
+                .height(touchTarget),
             horizontalArrangement = Arrangement.spacedBy(SwatchGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MarginColour.entries.forEach { colour ->
-                ColorSwatch(
-                    color = colour.color,
-                    // The light theme's inks in both themes: the colours of a margin do not turn with the theme.
-                    checkInk = readableOn(colour.color, dark = LightDesignColors.Ink, light = LightDesignColors.Cream),
+                PaintSwatch(
+                    color = Color(palette.argbOf(colour)),
+                    spoken = "${colour.label} margin",
                     selected = colour == chosen,
-                    contentDescription = "${colour.label} margin",
-                    onClick = { if (enabled) onChoose(colour) },
-                    modifier = Modifier.semantics { if (!enabled) disabled() },
-                    sideGap = SwatchGap,
+                    onChoose = { onChoose(colour) },
+                    enabled = enabled,
                 )
             }
         }

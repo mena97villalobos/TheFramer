@@ -179,7 +179,7 @@ private fun ColumnScope.TvPartContent(
             modifier = fill,
         )
 
-        else -> TvPictureGrid(library, controller.library, connected, onAdd, fill)
+        else -> TvPictureGrid(library, controller, connected, onAdd, fill)
     }
 }
 
@@ -207,8 +207,7 @@ private fun MoreMenu(connected: Boolean, controller: TvController, onDetails: ()
                 enabled = connected,
                 onClick = {
                     close()
-                    controller.library.refresh()
-                    controller.slideshow.load()
+                    controller.refresh()
                 },
             )
             MenuItem(

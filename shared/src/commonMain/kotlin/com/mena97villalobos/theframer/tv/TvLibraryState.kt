@@ -1,5 +1,7 @@
 package com.mena97villalobos.theframer.tv
 
+import com.mena97villalobos.theframer.tv.protocol.TvMat
+
 /** A short result line under a section, and how sure the app is of it. */
 internal data class TvNotice(val message: String, val tone: NoticeTone)
 
@@ -12,7 +14,7 @@ internal const val MY_PICKS_SUPPORT = "The slideshow can show only these."
 /**
  * One picture in My Photos. [inSlideshow] is true when it is also in the TV's Favourites; [sentOn] is the day it was
  * sent, as the app writes one; [title] and [artist] are known when this app sent it and it came from a museum. [export]
- * is the path of the export it was sent from, when this app did.
+ * is the path of the export it was sent from, when this app did. [mat] is the one the TV itself puts around it.
  */
 internal data class TvPicture(
     val contentId: String,
@@ -21,6 +23,7 @@ internal data class TvPicture(
     val title: String? = null,
     val artist: String? = null,
     val export: String? = null,
+    val mat: TvMat? = null,
 )
 
 /** What to call this picture: its title, or when it was sent. */
@@ -37,7 +40,22 @@ internal data class TvLibraryState(
     val selected: Set<String> = emptySet(),
     val busy: Boolean = false,
     val notice: TvNotice? = null,
+    /** How much room the TV has left for pictures; null when it does not say. */
+    val freeBytes: Long? = null,
+    /** The filter this app last put on a picture, by its id: the TV does not tell which one a picture has. */
+    val filters: Map<String, String> = emptyMap(),
 )
+
+private const val BYTES_PER_MB = 1_000_000L
+private const val MB_PER_GB = 1_000L
+private const val TENTHS = 10L
+
+/** "820 MB", "3.2 GB". */
+internal fun sizeLabel(bytes: Long): String {
+    val megabytes = bytes / BYTES_PER_MB
+    val tenths = megabytes * TENTHS / MB_PER_GB
+    return if (megabytes < MB_PER_GB) "$megabytes MB" else "${tenths / TENTHS}.${tenths % TENTHS} GB"
+}
 
 /** The pictures listed, when there is a list. */
 internal val TvLibraryState.loaded: LibraryListing.Loaded? get() = listing as? LibraryListing.Loaded

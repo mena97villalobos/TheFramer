@@ -68,6 +68,7 @@ internal fun FitEditorScreen(
     source: ImageSource,
     exports: ExportLibrary,
     lastMargin: LastMargin,
+    palette: MarginPalette,
     toasts: Toasts,
     onSend: (SendRequest) -> Unit,
     onBack: () -> Unit,
@@ -128,12 +129,20 @@ internal fun FitEditorScreen(
                             modifier = slot.padding(horizontal = frameSide(editor.margin)),
                         )
                     },
-                    tools = { OpeningTools(source, opening.share, editor.margin, lastMargin.margin) },
+                    tools = { OpeningTools(source, opening.share, editor.margin, lastMargin.margin, palette) },
                 )
 
                 is Opening.Failed -> OpeningFailed(opening.reason, onRetry = { attempt++ }, onBack = onBack)
 
-                is Opening.Done -> OpenEditor(editor, opening.image, lastMargin, onBack, wide, enabled = !isSaving)
+                is Opening.Done -> OpenEditor(
+                    editor = editor,
+                    image = opening.image,
+                    lastMargin = lastMargin,
+                    palette = palette,
+                    onBack = onBack,
+                    wide = wide,
+                    enabled = !isSaving,
+                )
             }
         }
     }
@@ -153,6 +162,7 @@ private fun OpenEditor(
     editor: FitEditor,
     image: LoadedImage,
     lastMargin: LastMargin,
+    palette: MarginPalette,
     onBack: () -> Unit,
     wide: Boolean,
     enabled: Boolean,
@@ -207,6 +217,7 @@ private fun OpenEditor(
                 MarginTools(
                     margin = editor.margin,
                     last = lastMargin.margin,
+                    palette = palette,
                     onMarginChange = {
                         lastMargin.keep(gets = it, had = editor.margin)
                         editor.margin = it
@@ -259,7 +270,13 @@ private fun OpeningStage(thumbnail: String?, modifier: Modifier = Modifier) {
 
 /** The tools before there is a picture: in their places, with how far the picture is over them. */
 @Composable
-private fun OpeningTools(source: ImageSource, share: Float?, margin: FrameMargin?, lastMargin: FrameMargin) {
+private fun OpeningTools(
+    source: ImageSource,
+    share: Float?,
+    margin: FrameMargin?,
+    lastMargin: FrameMargin,
+    palette: MarginPalette,
+) {
     val nothing = remember { CropGeometry(FramePanel.WIDTH, FramePanel.HEIGHT) }
     val note = CropNote.Opening(
         caption = if (source is ImageSource.Remote) "Getting the full picture" else "Opening the photo",
@@ -276,7 +293,7 @@ private fun OpeningTools(source: ImageSource, share: Float?, margin: FrameMargin
             canReset = false,
             head = { line -> NoteLine(note, line) },
         )
-        MarginTools(margin = margin, last = lastMargin, onMarginChange = {}, enabled = false)
+        MarginTools(margin = margin, last = lastMargin, palette = palette, onMarginChange = {}, enabled = false)
     }
 }
 
@@ -308,7 +325,7 @@ internal fun FitEditor.pictureCrop(image: LoadedImage): PictureCrop {
         original = image.original,
         rect = rect,
         isDefault = turns == 0 && margin == null && rect == geometry.cropRect(geometry.initial()),
-        margin = margin?.let { geometry.painted(state, it.colour) },
+        margin = margin?.let { geometry.painted(state, it.argb) },
         state = state.takeIf { margin != null },
     )
 }

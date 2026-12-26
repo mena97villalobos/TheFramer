@@ -58,6 +58,7 @@ internal val TEST_TIMEOUTS = FrameTvTimeouts(
     preSocketDelayMillis = 50,
     selectMillis = 1_000,
     probeMillis = 1_000,
+    lookAgainMillis = 50,
 )
 
 /**

@@ -76,8 +76,7 @@ internal fun TvScreen(
     // Read here and not at every connect, so that a picture sent from another screen does not wait for thumbnails.
     LaunchedEffect(controller, connected) {
         if (connected) {
-            controller.library.refresh()
-            controller.slideshow.load()
+            controller.refresh()
         }
     }
     if (state.last == null || finding) {

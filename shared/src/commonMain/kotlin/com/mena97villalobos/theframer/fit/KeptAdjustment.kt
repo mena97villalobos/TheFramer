@@ -1,7 +1,5 @@
 package com.mena97villalobos.theframer.fit
 
-import androidx.compose.ui.graphics.toArgb
-
 /*
  * The way back from what the note beside an export says to the editor's own terms, so that a kept picture can be
  * adjusted from how it is.
@@ -17,13 +15,12 @@ internal fun ExportedPart.turnsFrom(opened: ExifOrientation): Int {
     return turned.indexOfFirst { it.code == orientation }.coerceAtLeast(0)
 }
 
-/** The margin that was chosen for the export; null for none, or for a colour this version does not have. */
+/** The margin that was chosen for the export, in just the colour it was painted in; null for none. */
 internal val ExportedPart.frameMargin: FrameMargin?
     get() = margin?.let { painted ->
         val least = minOf(painted.place.left, painted.place.top)
         val width = MarginWidth.entries.lastOrNull { it.pixels <= least }
-        val colour = MarginColour.entries.find { it.color.toArgb() == painted.argb }
-        if (width != null && colour != null) FrameMargin(width, colour) else null
+        width?.let { FrameMargin(it, MarginColour.closestTo(painted.argb), painted.argb) }
     }
 
 /**

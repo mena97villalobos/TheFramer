@@ -200,6 +200,7 @@ private fun RouteContent(
             source = route.source,
             exports = services.exports,
             lastMargin = services.lastMargin,
+            palette = services.palette,
             toasts = services.toasts,
             onSend = services.send::send,
             onBack = navigator.pop,

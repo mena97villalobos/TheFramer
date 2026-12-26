@@ -44,7 +44,8 @@ agency named here. "Samsung" and "The Frame" are trademarks of Samsung Electroni
   taken sideways are turned upright from their EXIF tag. The editor says so when the picture has too few pixels for its
   size on the TV and may look soft.
 - **Margin.** Adjust can put a thin, medium or wide margin around the picture, about 7, 12 or 17 cm on a 65 inch Frame,
-  in one of 18 colours: the 16 of the TV's own mats, and a true white and a true black. A picture you have not moved yet
+  in one of 18 colours: the 16 of the TV's own mats, and a true white and a true black. Once your TV has listed its
+  mats, the 16 look the way that TV says they do. A picture you have not moved yet
   starts whole, with more margin on the sides it does not reach; one you moved stays where it is, with even margins
   unless you had zoomed out over a border the app left out. Two buttons switch between the whole picture and even
   margins. The margin is painted into the picture that goes to the TV, so the TV shows what the editor does. A new
@@ -59,12 +60,17 @@ agency named here. "Samsung" and "The Frame" are trademarks of Samsung Electroni
   copy to Photos or shares it, and the museum's facts under Details. The credit, with its licence, stays with the
   picture in the app and goes along when you share it.
 - **On the TV.** The TV's screen connects by itself to the TV you used last and lists the pictures in its My Photos.
-  Tap one to show it, add it to My picks or delete it; touch and hold, or Select, to choose several. Every delete asks
-  first. Add pictures takes a photo, something from the gallery, or several of the kept pictures in one go.
+  It says how much room is left, where the TV tells. Tap a picture to show it, add it to My picks or delete it; touch
+  and hold, or Select, to choose several. Every delete asks first. Add pictures takes a photo, something from the gallery, or several of the kept pictures in one go.
+- **Art mode.** Turn it on or off, and see which picture is on the TV now.
+- **The TV's own mats and effects.** Put one of the TV's mats around a picture that is already there, in any of its
+  colours, or one of its photo effects (Ink, Wash, Aqua and so on) chosen from the TV's small examples. Nothing is sent
+  again.
 - **Slideshow.** Turn the TV's slideshow off, or run it through all of My Photos or through My picks, shuffled or in
   order, at an interval the TV offers. My picks are the TV's Favourites, so pictures marked as favourite on the TV
   itself are in it too.
-- **TV details.** Model, address, brightness and colour tone of art mode, and Forget this TV.
+- **TV details.** Model and address; how bright and in what tone art shows, and whether that follows the light in the
+  room; after how long without movement the screen goes off, and how much movement counts; and Forget this TV.
 - **Settings.** Light, dark or the phone's own theme, the picture sources with their licences, and the version.
 
 The app keeps the newest 20 pictures it made and deletes downloaded originals after 24 hours.
@@ -160,10 +166,10 @@ in-process fake TV.
   Another crop, margin or colour is another picture: the one sent before stays in My Photos until you delete it.
 - **Showing the picture.** After the upload the app asks the TV to show it. The 2026 Frame confirmed it; older TVs
   may send no reply, and then the app says it sent the picture without a confirmation.
-- **Mats.** The app sends every picture with `matte_id: none`, because a margin is already part of it, and has never
-  asked a TV for one of its own mats. What a mat chosen on the TV does to a picture that has a margin was not tried. The
-  colours are the ones a 2022 Frame listed for its mats (`get_matte_list`, in the recording named below); the widths
-  were measured on Samsung's pictures of them.
+- **Margins and mats.** The app sends every picture with `matte_id: none`, because a margin is already part of it. The
+  colours of a margin are the ones a 2022 Frame listed for its mats (`get_matte_list`, in the recording named below)
+  until your own TV lists its own; the widths were measured on Samsung's pictures of them. A picture keeps the exact
+  colour it was made with. What one of the TV's mats does to a picture that has a margin was not tried.
 - **What Home asks.** Opening Home asks only the TV's plain device-info page (`http://<tv>:8001/api/v2/`). A TV that
   answers is called Ready, also when it says standby: Frames are reported to say that while they show art.
 - **Finding the TV.** Search asks the network two ways at once: Bonjour (`_samsungmsf._tcp`) and SSDP. On the home
@@ -194,6 +200,21 @@ in-process fake TV.
     its intervals; for older TVs the app offers 3 and 15 minutes, 1 and 12 hours, 1 day and 1 week.
   - Brightness and colour tone use `get_artmode_settings`, `set_brightness` and `set_color_temperature`. The app asks
     when TV details opens and sets a value when you let go of a slider.
+- **Art mode, mats, effects, the screen's timer and free space: new in 0.5.0, and not tried on a real TV yet either.**
+  They too have only run against the fake TV, whose answers follow the samsungframetv project's recordings of a 2022
+  Frame and its notes on art API 6.0. A control only shows when the TV answers the question behind it. What the app
+  relies on:
+  - `set_artmode_status` with `on` or `off`. A TV may answer with an `art_mode_changed` message without the request's
+    id, so the app does not wait for a reply: it asks `get_artmode_status` up to five times and says so when the TV did
+    not switch. `get_current_artwork` names the picture on the screen.
+  - `get_matte_list` for the mats and their colours, and `change_matte`, which may get no reply. The app lists My Photos
+    again and reads `matte_id` there. Not every mat fits every picture, and which do is for the TV to say.
+  - `get_photo_filter_list`, `get_photo_filter_thumbnail_list` (over a separate socket, like the thumbnails) and
+    `set_photo_filter`. The TV does not tell which effect a picture has, so the app shows the one it set last, until it
+    is closed.
+  - `motion_timer`, `motion_sensitivity` and `brightness_sensor_setting` in `get_artmode_settings`, each with a `set_`
+    request of its own. The app reads the settings back after each change.
+  - `get_myphoto_available_memory`, which only art API 6 has. Older TVs are not asked.
 - The TV's certificate is self-signed, so the app does not verify it, as every known client does. Use it on a home
   network you trust; [SECURITY.md](SECURITY.md) says what that means.
 

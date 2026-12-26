@@ -3,6 +3,7 @@ package com.mena97villalobos.theframer.tv
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -18,12 +19,11 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,14 +37,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import coil3.compose.LocalPlatformContext
-import coil3.request.ImageRequest
 import com.mena97villalobos.designsystem.button.TextActionButton
 import com.mena97villalobos.designsystem.chip.StatusChip
 import com.mena97villalobos.designsystem.component.EmptyState
 import com.mena97villalobos.designsystem.component.SelectableTile
-import com.mena97villalobos.designsystem.core.shimmer
-import com.mena97villalobos.designsystem.icons.DesignIcons
 import com.mena97villalobos.designsystem.theme.LocalDesignColors
 import com.mena97villalobos.designsystem.theme.LocalDesignMetrics
 import com.mena97villalobos.designsystem.theme.StatusTone
@@ -56,7 +52,6 @@ import com.mena97villalobos.theframer.core.PlatformBackHandler
 import com.mena97villalobos.theframer.kit.FramerIcons
 import com.mena97villalobos.theframer.kit.Glyph
 import com.mena97villalobos.theframer.kit.PANEL_ASPECT
-import com.mena97villalobos.theframer.kit.Picture
 import com.mena97villalobos.theframer.kit.largeText
 import com.mena97villalobos.theframer.kit.screenGutter
 
@@ -89,12 +84,14 @@ internal fun LazyGridScope.wideItem(key: String, content: @Composable () -> Unit
 @Composable
 internal fun TvPictureGrid(
     state: TvLibraryState,
-    library: TvLibraryController,
+    controller: TvController,
     connected: Boolean,
     onAdd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val listing = state.loaded ?: return
+    val library = controller.library
+    val artMode by controller.artMode.state.collectAsState()
     // Without a connection no more will come.
     val thumbnailsDone = listing.thumbnailsDone || !connected
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
@@ -115,12 +112,16 @@ internal fun TvPictureGrid(
         state.notice?.takeIf { it.tone != NoticeTone.Done }?.let { notice ->
             wideItem("notice") { NoticeBanner(notice) }
         }
+        if (artMode.isOn != null) {
+            wideItem("art mode") { ArtModeRow(artMode, listing.pictures, connected, controller.artMode::switch) }
+        }
         if (listing.pictures.isEmpty()) {
             wideItem("empty") { NoPictures(onAdd.takeIf { connected }) }
         } else {
             wideItem("count") {
                 CountLine(
                     count = listing.pictures.size,
+                    freeBytes = state.freeBytes,
                     picking = picking,
                     onSelect = { picking = true }.takeIf { connected && !selecting },
                     onStop = stop,
@@ -130,6 +131,7 @@ internal fun TvPictureGrid(
         itemsIndexed(listing.pictures, key = { _, picture -> "picture:${picture.contentId}" }) { index, picture ->
             PictureTile(
                 picture = picture,
+                isShowing = connected && picture.contentId == artMode.showing,
                 spoken = picture.spokenTitle(index + 1, listing.pictures.size),
                 thumbnail = listing.thumbnails[picture.contentId],
                 thumbnailsDone = thumbnailsDone,
@@ -153,7 +155,7 @@ internal fun TvPictureGrid(
             thumbnail = listing.thumbnails[picture.contentId],
             thumbnailsDone = thumbnailsDone,
             state = state,
-            library = library,
+            controller = controller,
             connected = connected,
             onClose = { opened = null },
         )
@@ -161,17 +163,24 @@ internal fun TvPictureGrid(
 }
 
 /**
- * "12 pictures", and the button that does what touch and hold does. As high without the button as with it, so that the
- * tiles stay where they are when a selection starts.
+ * "12 pictures, 3.2 GB free", and the button that does what touch and hold does. As high without the button as with it,
+ * so that the tiles stay where they are when a selection starts.
  */
 @Composable
-private fun CountLine(count: Int, picking: Boolean, onSelect: (() -> Unit)?, onStop: () -> Unit) {
+private fun CountLine(
+    count: Int,
+    freeBytes: Long?,
+    picking: Boolean,
+    onSelect: (() -> Unit)?,
+    onStop: () -> Unit,
+) {
+    val said = listOfNotNull(pictureCount(count), freeBytes?.let { "${sizeLabel(it)} free" }).joinToString(", ")
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = LocalDesignMetrics.current.touchTarget),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BasicText(
-            text = if (picking) "Tap the pictures to select" else pictureCount(count),
+            text = if (picking) "Tap the pictures to select" else said,
             modifier = Modifier.weight(1f).semantics { heading() },
             style = sansStyle(DesignTypeScale.body, FontWeight.Medium),
         )
@@ -211,14 +220,9 @@ internal fun LoadingPictures(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun PulsingWell(modifier: Modifier = Modifier) {
-    val corner = RoundedCornerShape(LocalDesignMetrics.current.radiusTile)
-    Box(modifier.shimmer().clip(corner).background(LocalDesignColors.current.NeutralFill))
-}
-
-@Composable
 private fun PictureTile(
     picture: TvPicture,
+    isShowing: Boolean,
     spoken: String,
     thumbnail: ByteArray?,
     thumbnailsDone: Boolean,
@@ -235,10 +239,23 @@ private fun PictureTile(
         selecting = selecting,
         onClickLabel = if (selecting) "Select" else "Open",
         onLongClickLabel = "Select several",
-        badge = if (picture.inSlideshow) ({ PictureBadge(FramerIcons.Heart, "My pick") }) else null,
+        badge = if (picture.inSlideshow || isShowing) {
+            { PictureBadges(picture.inSlideshow, isShowing) }
+        } else {
+            null
+        },
         modifier = modifier.fillMaxWidth().aspectRatio(PANEL_ASPECT),
     ) {
         TvThumbnail(picture, thumbnail, thumbnailsDone, Modifier.fillMaxSize(), spoken)
+    }
+}
+
+/** What there is to say about a picture on the TV: that it [isShowing] now, and that it is one of My picks. */
+@Composable
+private fun PictureBadges(isPicked: Boolean, isShowing: Boolean) {
+    Column {
+        if (isShowing) PictureBadge(FramerIcons.Tv, "Showing")
+        if (isPicked) PictureBadge(FramerIcons.Heart, "My pick")
     }
 }
 
@@ -253,34 +270,5 @@ internal fun PictureBadge(icon: ImageVector, text: String, modifier: Modifier = 
         }
     } else {
         StatusChip(StatusTone.Info, text, inset, icon = icon)
-    }
-}
-
-/** A picture on the TV, small: pulsing until its [bytes] arrive, and a plain glyph when [done] and there are none. */
-@Composable
-internal fun TvThumbnail(
-    picture: TvPicture,
-    bytes: ByteArray?,
-    done: Boolean,
-    modifier: Modifier = Modifier,
-    spoken: String = picture.displayTitle,
-) {
-    if (bytes != null) {
-        val context = LocalPlatformContext.current
-        // Named for the memory cache, which has no key for bytes, so scrolling back does not decode it again. By its
-        // content and not by its id alone, which the TV may give to another picture one day.
-        val request = remember(picture.contentId, bytes) {
-            val key = "tv:${picture.contentId}:${bytes.contentHashCode()}"
-            ImageRequest.Builder(context).data(bytes).memoryCacheKey(key).build()
-        }
-        Picture(request, spoken, modifier)
-    } else {
-        Box(modifier.semantics { contentDescription = spoken }, contentAlignment = Alignment.Center) {
-            if (done) {
-                Glyph(DesignIcons.Image, contentDescription = null, tint = LocalDesignColors.current.TextSubtler)
-            } else {
-                PulsingWell(Modifier.fillMaxSize())
-            }
-        }
     }
 }

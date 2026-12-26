@@ -43,6 +43,8 @@ internal data class FrameTvTimeouts(
     val refusalMillis: Long = 1_000,
     /** Between the TV's answer to an upload and its word that the picture is in My Photos. */
     val settleMillis: Long = 3_000,
+    /** Between two looks at whether the TV switched. */
+    val lookAgainMillis: Long = 1_000,
 )
 
 @OptIn(ExperimentalUuidApi::class)

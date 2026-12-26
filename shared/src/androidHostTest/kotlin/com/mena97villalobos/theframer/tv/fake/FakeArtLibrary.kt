@@ -52,9 +52,28 @@ class FakeArtLibrary internal constructor(
     /** Every `delete_image_list` request's ids, in order. */
     val deleteRequests: MutableList<List<String>> = Collections.synchronizedList(mutableListOf())
 
-    /** Brightness and colour tone, by the TV's names for them. */
+    /** The settings of art mode that are a number, by the TV's names for them. */
     val look: MutableMap<String, Int> =
-        Collections.synchronizedMap(mutableMapOf("brightness" to 0, "color_temperature" to 3))
+        mapOf("brightness" to 0, "color_temperature" to 3, "motion_sensitivity" to 2)
+            .toMutableMap().let { Collections.synchronizedMap(it) }
+
+    /** After how many minutes without movement the screen goes off, or `off`. */
+    @Volatile
+    var sleep: String = "off"
+
+    /** Whether the brightness follows the room, `on` or `off`. */
+    @Volatile
+    var roomLight: String = "off"
+
+    /** What art mode shows. */
+    @Volatile
+    var current: String = STORE_ART
+
+    /** The mat of each picture that has one. */
+    val mats: MutableMap<String, String> = Collections.synchronizedMap(mutableMapOf())
+
+    /** The filter last put on each picture. */
+    val filters: MutableMap<String, String> = Collections.synchronizedMap(mutableMapOf())
 
     /** The slideshow as last set: minutes or "off", folder and type. */
     @Volatile
@@ -63,7 +82,10 @@ class FakeArtLibrary internal constructor(
     /** The slideshow setting the fake stores. */
     data class Slideshow(val value: String, val categoryId: String, val type: String)
 
-    private val pendingThumbnails = ConcurrentLinkedQueue<List<String>>()
+    /** What the next socket gets: these [ids], each with [bytesOf] it, or without a file where that is null. */
+    private class Transfer(val ids: List<String>, val bytesOf: (String) -> ByteArray?)
+
+    private val pendingThumbnails = ConcurrentLinkedQueue<Transfer>()
     private val plainListener = ServerSocket(0, BACKLOG, bindAddress)
     private val securedListener: ServerSocket? = tls?.serverSocketFactory?.createServerSocket(0, BACKLOG, bindAddress)
 
@@ -96,7 +118,9 @@ class FakeArtLibrary internal constructor(
             "change_favorite" -> reply.send(changeFavourite(requestId, inner))
 
             else -> return handleLook(request, requestId, inner, reply) ||
-                handleSlideshow(request, requestId, inner, reply)
+                handleSlideshow(request, requestId, inner, reply) ||
+                handleMats(request, requestId, inner, reply) ||
+                handleFilters(request, requestId, inner, reply)
         }
         return true
     }
@@ -120,8 +144,81 @@ class FakeArtLibrary internal constructor(
         }
         val asked = request == "get_artmode_settings"
         if (asked && current.hasLookSettings) reply.send(lookSettings(requestId))
-        return asked || item != null
+        val value = inner["value"]?.jsonPrimitive?.content.orEmpty()
+        // These two answer nothing, as some setters are reported to.
+        val isSwitch = request == "set_motion_timer" || request == "set_brightness_sensor_setting"
+        if (isSwitch && current.takesLookSettings) {
+            if (request == "set_motion_timer") sleep = value else roomLight = value
+        }
+        return asked || isSwitch || item != null
     }
+
+    /**
+     * The picture on the screen, mats and free space. The mats are those a 2022 Frame listed; the free space exists
+     * only on art API 6.
+     */
+    private suspend fun handleMats(request: String, requestId: String, inner: JsonObject, reply: Reply): Boolean {
+        val id = inner["content_id"]?.jsonPrimitive?.content.orEmpty()
+        val current = behaviour()
+        fun answer(vararg fields: Pair<String, String>) = answerTo(request, requestId, fields.toMap())
+        when (request) {
+            "get_current_artwork" -> reply.send(answer("content_id" to this.current, "matte_id" to matOf(this.current)))
+
+            "get_matte_list" -> if (current.hasMats) {
+                reply.send(answer("matte_type_list" to MAT_TYPES, "matte_color_list" to MAT_COLOURS))
+            }
+
+            "change_matte" -> if (current.hasMats) {
+                val mat = inner["matte_id"]?.jsonPrimitive?.content.orEmpty()
+                if (current.refuseMats) reply.error("-7") else mats[id] = mat
+            }
+
+            "get_myphoto_available_memory" ->
+                if (apiMajor() >= INTERVALS_API) reply.send(answer("available_memory_byte" to FREE_BYTES.toString()))
+
+            else -> return false
+        }
+        return true
+    }
+
+    private fun answerTo(request: String, requestId: String, fields: Map<String, String>) = buildJsonObject {
+        put("event", request)
+        put("request_id", requestId)
+        fields.forEach { (name, value) -> put(name, value) }
+    }
+
+    /** The photo filters, which are those a 2022 Frame listed, and small pictures of what they do. */
+    private suspend fun handleFilters(request: String, requestId: String, inner: JsonObject, reply: Reply): Boolean {
+        val id = inner["content_id"]?.jsonPrimitive?.content.orEmpty()
+        val current = behaviour()
+        fun answer(vararg fields: Pair<String, String>) = answerTo(request, requestId, fields.toMap())
+        when (request) {
+            "get_photo_filter_list" -> if (current.hasMats) reply.send(answer("filter_list" to FILTERS))
+
+            "get_photo_filter_thumbnail_list" -> {
+                val names = (inner["filter_id_list"] as? JsonArray).orEmpty().mapNotNull { element ->
+                    (element as? JsonObject)?.get("filter_id")?.jsonPrimitive?.content
+                }
+                pendingThumbnails += Transfer(names) { filterPreview(it) }
+                reply.send(answer("conn_info" to connInfo(requestId).toString()))
+            }
+
+            "set_photo_filter" -> {
+                filters[id] = inner["filter_id"]?.jsonPrimitive?.content.orEmpty()
+                if (current.answerFilter) reply.send(answer("content_id" to id))
+            }
+
+            else -> return false
+        }
+        return true
+    }
+
+    /** The picture of what [filter] does; the first photo that was sent stands in, or the name in a JPEG's marks. */
+    private fun filterPreview(filter: String): ByteArray =
+        synchronized(photos) { photos.toList() }.firstNotNullOfOrNull(uploaded)
+            ?: (byteArrayOf(JPEG_FF, JPEG_D8) + filter.encodeToByteArray() + byteArrayOf(JPEG_FF, JPEG_D9))
+
+    private fun matOf(contentId: String): String = mats[contentId] ?: "none"
 
     private fun lookSettings(requestId: String): JsonObject {
         fun number(item: String, min: Int, max: Int) = buildJsonObject {
@@ -132,8 +229,12 @@ class FakeArtLibrary internal constructor(
         }
         val timer = buildJsonObject {
             put("item", "motion_timer")
-            put("value", "off")
-            put("valid_values", """["off", "5", "15"]""")
+            put("value", sleep)
+            put("valid_values", """["off","5","15","30","60","120","240"]""")
+        }
+        val sensor = buildJsonObject {
+            put("item", "brightness_sensor_setting")
+            put("value", roomLight)
         }
         return buildJsonObject {
             put("event", "get_artmode_settings")
@@ -143,7 +244,9 @@ class FakeArtLibrary internal constructor(
                 buildJsonArray {
                     add(number("brightness", 0, 10))
                     add(number("color_temperature", -5, 5))
+                    add(number("motion_sensitivity", 1, 3))
                     add(timer)
+                    add(sensor)
                 }.toString(),
             )
         }
@@ -191,7 +294,7 @@ class FakeArtLibrary internal constructor(
         put("content_id", contentId)
         put("category_id", categoryId)
         put("slideshow", "false")
-        put("matte_id", "none")
+        put("matte_id", matOf(contentId))
         put("portrait_matte_id", "none")
         put("width", PANEL_WIDTH)
         put("height", PANEL_HEIGHT)
@@ -211,20 +314,7 @@ class FakeArtLibrary internal constructor(
         val ids = (inner["content_id_list"] as? JsonArray).orEmpty().mapNotNull { element ->
             (element as? JsonObject)?.get("content_id")?.jsonPrimitive?.content
         }
-        pendingThumbnails += ids
-        val secured = behaviour().securedThumbnails
-        val listener = if (secured) checkNotNull(securedListener) { "keytool unavailable" } else plainListener
-        val port = listener.localPort
-        val connInfo = buildJsonObject {
-            put("contentInfo", """{"d2d_mode": "socket", "connection_id": "", "request_id": "", "id": "$requestId"}""")
-            put("event", "get_d2d_connection")
-            put("ip", advertisedHost)
-            put("port", port.toString())
-            put("key", UUID.randomUUID().toString().take(KEY_LENGTH))
-            put("stat", "ok")
-            put("mode", "socket")
-            put("secured", secured)
-        }
+        pendingThumbnails += Transfer(ids) { id -> thumbnailFor(id).takeIf { known(id) } }
         return buildJsonObject {
             put("event", "get_thumbnail_list")
             put("request_id", requestId)
@@ -234,8 +324,25 @@ class FakeArtLibrary internal constructor(
                 "content_list",
                 buildJsonArray { ids.forEach { add(buildJsonObject { put("content_id", it) }) } }.toString(),
             )
-            put("conn_info", connInfo.toString())
+            put("conn_info", connInfo(requestId).toString())
             put("content_list_count", ids.size)
+        }
+    }
+
+    /** Where the fake waits with the pictures it was asked for. */
+    private fun connInfo(requestId: String): JsonObject {
+        val secured = behaviour().securedThumbnails
+        val listener = if (secured) checkNotNull(securedListener) { "keytool unavailable" } else plainListener
+        val port = listener.localPort
+        return buildJsonObject {
+            put("contentInfo", """{"d2d_mode": "socket", "connection_id": "", "request_id": "", "id": "$requestId"}""")
+            put("event", "get_d2d_connection")
+            put("ip", advertisedHost)
+            put("port", port.toString())
+            put("key", UUID.randomUUID().toString().take(KEY_LENGTH))
+            put("stat", "ok")
+            put("mode", "socket")
+            put("secured", secured)
         }
     }
 
@@ -249,12 +356,12 @@ class FakeArtLibrary internal constructor(
     }
 
     private fun sendThumbnails(socket: Socket) {
-        val ids = pendingThumbnails.poll() ?: return
+        val transfer = pendingThumbnails.poll() ?: return
+        val ids = transfer.ids
         val output = DataOutputStream(socket.getOutputStream())
         ids.forEachIndexed { index, id ->
             // The TV leaves out what it has no thumbnail for; with nothing after it, the socket just closes.
-            if (!known(id)) return@forEachIndexed
-            val bytes = thumbnailFor(id)
+            val bytes = transfer.bytesOf(id) ?: return@forEachIndexed
             val header = buildJsonObject {
                 put("num", index)
                 put("total", ids.size)
@@ -346,7 +453,34 @@ class FakeArtLibrary internal constructor(
         val INTERVALS = listOf("3", "15", "60", "720", "1440", "10080")
 
         private val LOOK_SETTERS =
-            mapOf("set_brightness" to "brightness", "set_color_temperature" to "color_temperature")
+            mapOf(
+                "set_brightness" to "brightness",
+                "set_color_temperature" to "color_temperature",
+                "set_motion_sensitivity" to "motion_sensitivity",
+            )
+
+        /** The free space the fake has. */
+        const val FREE_BYTES = 3_250_000_000L
+
+        private val MAT_TYPES = listOf(
+            "none", "modernthin", "modern", "modernwide", "flexible", "shadowbox", "panoramic", "triptych", "mix",
+            "squares",
+        ).joinToString(prefix = "[", postfix = "]") { """{"matte_type": "$it"}""" }
+
+        /** Polar is a little off what a 2022 Frame says, so that it shows whose colours the app has. */
+        private val MAT_COLOURS = listOf(
+            listOf("black", 34, 34, 33), listOf("neutral", 137, 136, 134), listOf("antique", 224, 219, 210),
+            listOf("warm", 231, 231, 223), listOf("polar", 240, 238, 236), listOf("sand", 164, 145, 113),
+            listOf("seafoam", 90, 104, 101), listOf("sage", 170, 176, 141), listOf("burgandy", 98, 39, 46),
+            listOf("navy", 39, 53, 74), listOf("apricot", 239, 188, 96), listOf("byzantine", 136, 86, 137),
+            listOf("lavender", 182, 171, 177), listOf("redorange", 219, 103, 66), listOf("skyblue", 105, 192, 211),
+            listOf("turquoise", 46, 150, 141),
+        ).joinToString(prefix = "[", postfix = "]") { (name, red, green, blue) ->
+            """{"color": "$name", "R": $red, "G": $green, "B": $blue}"""
+        }
+
+        private val FILTERS = listOf("None", "Aqua", "ArtDeco", "Ink", "Wash", "Pastel", "Feuve")
+            .joinToString(prefix = "[", postfix = "]") { """{"filter_id": "$it"}""" }
 
         private const val BACKLOG = 8
         private const val KEY_LENGTH = 8

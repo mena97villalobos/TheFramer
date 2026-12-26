@@ -8,6 +8,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import com.mena97villalobos.theframer.core.createTextStore
 import com.mena97villalobos.theframer.fit.ExportLibrary
 import com.mena97villalobos.theframer.fit.LastMargin
+import com.mena97villalobos.theframer.fit.MarginPalette
 import com.mena97villalobos.theframer.fit.createExportFiles
 import com.mena97villalobos.theframer.gallery.SavedArtworks
 import com.mena97villalobos.theframer.kit.Toasts
@@ -36,6 +37,8 @@ internal class AppServices(
     val oneTap: OneTapExports,
     /** What the editor offers for the next picture's margin. */
     val lastMargin: LastMargin,
+    /** What the colours of a margin look like. */
+    val palette: MarginPalette,
     /** Short messages that outlive the screen that sent them. */
     val toasts: Toasts,
 )
@@ -45,7 +48,10 @@ internal fun rememberAppServices(): AppServices {
     val scope = rememberCoroutineScope()
     val services = remember {
         val platform = createTvPlatform()
-        val controller = TvController(platform, scope)
+        val palette = MarginPalette(createTextStore("tv-mat-colours"), scope)
+        val controller = TvController(platform, scope, onMatColours = { colours ->
+            palette.learn(colours.associate { it.name to it.argb })
+        })
         val link = ControllerTvLink(controller, platform, scope)
         val toasts = Toasts(scope)
         val exports = ExportLibrary(createExportFiles(), scope)
@@ -57,6 +63,7 @@ internal fun rememberAppServices(): AppServices {
             exports = exports,
             oneTap = OneTapExports(exports),
             lastMargin = LastMargin(createTextStore("last-margin"), scope),
+            palette = palette,
             toasts = toasts,
         )
     }

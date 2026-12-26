@@ -170,7 +170,7 @@ class FitEditorTest {
         val editor = editor(margin = navy)
         editor.open()
         val before = editor.geometryOf(editor.image)
-        editor.margin = navy.copy(colour = MarginColour.Sage)
+        editor.margin = FrameMargin(navy.width, MarginColour.Sage)
         assertSame(before, editor.geometryOf(editor.image))
         editor.margin = null
         assertSame(editor.image.geometry, editor.geometryOf(editor.image))

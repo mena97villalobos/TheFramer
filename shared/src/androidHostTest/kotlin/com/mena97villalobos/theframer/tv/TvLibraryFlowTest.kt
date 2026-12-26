@@ -233,12 +233,12 @@ class TvLibraryFlowTest {
     fun brightnessAndToneAreReadMovedAndSet() = runBlocking {
         connect()
         controller.look.load()
-        val read = controller.look.state.await { it.settings.isNotEmpty() }.settings
+        val read = controller.look.state.await { !it.settings.isEmpty }.settings.look
         assertEquals(ArtLookValue(0, 0..10), read[ArtLookSetting.Brightness])
         assertEquals(ArtLookValue(3, -5..5), read[ArtLookSetting.ColourTone])
 
         controller.look.move(ArtLookSetting.Brightness, 40)
-        assertEquals(10, controller.look.state.value.settings.getValue(ArtLookSetting.Brightness).value)
+        assertEquals(10, controller.look.state.value.settings.look.getValue(ArtLookSetting.Brightness).value)
         controller.look.move(ArtLookSetting.Brightness, 4)
         assertEquals(0, tv.library.look["brightness"], "nothing is sent while the finger moves")
         controller.look.apply(ArtLookSetting.Brightness)
@@ -251,12 +251,12 @@ class TvLibraryFlowTest {
         tv.behaviour = tv.behaviour.copy(takesLookSettings = false)
         connect()
         controller.look.load()
-        controller.look.state.await { it.settings.isNotEmpty() }
+        controller.look.state.await { !it.settings.isEmpty }
         controller.look.move(ArtLookSetting.ColourTone, -2)
         controller.look.apply(ArtLookSetting.ColourTone)
         val after = controller.look.state.await { it.notice != null }
         assertEquals(NoticeTone.Unsure, after.notice?.tone)
-        assertEquals(3, after.settings.getValue(ArtLookSetting.ColourTone).value)
+        assertEquals(3, after.settings.look.getValue(ArtLookSetting.ColourTone).value)
     }
 
     @Test
@@ -267,7 +267,7 @@ class TvLibraryFlowTest {
         controller.look.load()
         withTimeout(AWAIT_MILLIS) { while ("get_artmode_settings" !in tv.requestNames()) delay(20) }
         delay(1_500)
-        assertTrue(controller.look.state.value.settings.isEmpty())
+        assertTrue(controller.look.state.value.settings.isEmpty)
         assertNull(controller.look.state.value.notice)
     }
 

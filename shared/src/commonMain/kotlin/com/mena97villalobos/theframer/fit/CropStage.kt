@@ -93,7 +93,7 @@ internal fun CropStage(
                     drawRect(colors.ScreenBg, alpha = DIMMED)
                 }
             } else {
-                drawInMargin(image, geometry, crop(), frame, margin.colour)
+                drawInMargin(image, geometry, crop(), frame, margin.argb)
                 drawEdge(frame, colors.ControlBorder)
             }
         }
@@ -185,15 +185,15 @@ private fun DrawScope.drawCrop(image: LoadedImage, geometry: CropGeometry, state
     )
 }
 
-/** Draws what the TV will show in [frame]: the margin in [colour], and the crop at [state] in its place. */
+/** Draws what the TV will show in [frame]: the margin in the colour [argb], and the crop at [state] in its place. */
 private fun DrawScope.drawInMargin(
     image: LoadedImage,
     geometry: CropGeometry,
     state: CropState,
     frame: Rect,
-    colour: MarginColour,
+    argb: Int,
 ) {
-    val painted = geometry.painted(state, colour)
+    val painted = geometry.painted(state, argb)
     painted.layers.forEach { layer ->
         val part = frame.partOf(layer.part)
         drawRect(Color(layer.argb), part.topLeft, part.size)

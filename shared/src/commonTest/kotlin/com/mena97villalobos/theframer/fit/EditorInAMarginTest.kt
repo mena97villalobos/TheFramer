@@ -98,8 +98,8 @@ class EditorInAMarginTest {
         val again = editor(load = load)
         again.open(file.adjustment?.let(ExportedPart::decode))
         // Another colour, and back: that is a look, not a change.
-        again.margin = again.margin?.copy(colour = MarginColour.Sage)
-        again.margin = again.margin?.copy(colour = MarginColour.Navy)
+        again.margin = again.margin?.copy(colour = MarginColour.Sage, argb = MarginColour.Sage.argb)
+        again.margin = again.margin?.copy(colour = MarginColour.Navy, argb = MarginColour.Navy.argb)
         assertEquals(file, exports.fileFor(again.sent), "$width x $height, $margin, $taps taps")
     }
 

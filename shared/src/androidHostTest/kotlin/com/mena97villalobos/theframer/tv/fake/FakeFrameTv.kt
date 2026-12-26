@@ -106,6 +106,12 @@ class FakeFrameTv(
         /** Whether the TV has brightness and colour tone for art, and whether it does what it is told with them. */
         val hasLookSettings: Boolean = true,
         val takesLookSettings: Boolean = true,
+        /** Whether art mode goes on and off when told. */
+        val takesArtMode: Boolean = true,
+        /** Whether the TV has mats and filters, refuses every mat, and says anything after a filter. */
+        val hasMats: Boolean = true,
+        val refuseMats: Boolean = false,
+        val answerFilter: Boolean = true,
         val powerState: String = "on",
         val deviceInfoDelayMillis: Long = 0,
         /** On a reconnect, list another device's token and not this app's. */
@@ -383,11 +389,25 @@ class FakeFrameTv(
                 },
             )
 
+            "set_artmode_status" -> {
+                if (behaviour.takesArtMode) {
+                    behaviour = behaviour.copy(artMode = inner["value"]?.jsonPrimitive?.content.orEmpty())
+                }
+                // What a real one is reported to send: a push, without the id of the request.
+                sendD2d(
+                    buildJsonObject {
+                        put("event", "art_mode_changed")
+                        put("status", behaviour.artMode)
+                    },
+                )
+            }
+
             "send_image" -> startUpload(inner, requestId, dataText)
 
             "select_image" -> {
                 val contentId = inner["content_id"]?.jsonPrimitive?.content.orEmpty()
                 selected += contentId
+                library.current = contentId
                 val early = behaviour.refuseEarlySelect && contentId !in announced
                 if (early || contentId in behaviour.refuseSelectOf) {
                     sendError(requestId, behaviour.refuseSelectWith, dataText)
