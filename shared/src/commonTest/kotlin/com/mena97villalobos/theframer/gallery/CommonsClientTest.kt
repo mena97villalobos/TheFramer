@@ -74,7 +74,7 @@ class CommonsClientTest {
         assertTrue(search.startsWith("costa rica birds incategory X incategory:\"Images from Unsplash|"), search)
         assertTrue(search.endsWith("filew:>3840 fileh:>2160 haslicense:unrestricted"), search)
         assertEquals("relevance", parameters["gsrsort"])
-        assertEquals("art-gallery-android/1.0 $galleryUserAgent", source.request.headers[HttpHeaders.UserAgent])
+        assertEquals(galleryUserAgentFor("commons.wikimedia.org"), source.request.headers[HttpHeaders.UserAgent])
     }
 
     @Test

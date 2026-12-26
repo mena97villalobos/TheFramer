@@ -6,12 +6,17 @@ import kotlinx.coroutines.launch
 
 private var smithsonianApiKey: String = ""
 
+/** The app's version, for the sources that want to know who asks. */
+internal var appVersion: String = "dev"
+    private set
+
 /**
- * Sets what the gallery needs from the app before its first use: the Smithsonian Open Access key (api.data.gov).
- * Blank leaves the Smithsonian out of the picker. The collections are built right away, away from the main thread, so
- * that no screen waits for their HTTP client.
+ * Sets what the gallery needs from the app before its first use: the Smithsonian Open Access key (api.data.gov), where
+ * blank leaves the Smithsonian out of the picker, and the app's [version]. The collections are built right away, away
+ * from the main thread, so that no screen waits for their HTTP client.
  */
-fun configureGallery(smithsonianApiKey: String) {
+fun configureGallery(smithsonianApiKey: String, version: String) {
+    appVersion = version
     com.mena97villalobos.theframer.gallery.smithsonianApiKey = smithsonianApiKey
     CoroutineScope(Dispatchers.Default).launch { availableSources() }
 }

@@ -120,9 +120,9 @@ Works too small for the TV are left out wherever a source gives a size: the 16:9
 wide. So are works whose title speaks of children bathing or undressed.
 
 Every gallery request, thumbnails and downloads included, sends OkHttp's own User-Agent, because Chicago's image server
-answers Ktor's default one with a challenge page. Wikimedia refuses a library's bare name, so its hosts get
-`art-gallery-android/1.0` before it. Wikimedia also asks for a contact address in that header; the app sends none and
-lives with the limit for unidentified clients, about 10 API requests a minute.
+answers Ktor's default one with a challenge page. Wikimedia refuses a library's bare name and asks who is calling, so
+its hosts get `TheFramer/<version>` and this repository's address before it. That also raises its limit for one
+internet connection from about 10 requests a minute to about 200.
 
 The lists that ship with the app are in `shared/src/androidMain/assets/gallery`, one work a line, the values in the
 order of `fields`, with the chosen works in `featured`. To add or drop a work, edit the file; `BundledListsTest` checks

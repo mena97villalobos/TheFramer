@@ -18,7 +18,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         AndroidAppContext.init(applicationContext)
-        configureGallery(smithsonianApiKey = BuildConfig.SMITHSONIAN_API_KEY)
+        configureGallery(smithsonianApiKey = BuildConfig.SMITHSONIAN_API_KEY, version = BuildConfig.VERSION_NAME)
         // Restored after a process death, or opened from the recent apps, the activity still carries the intent it was
         // first started with. A picture shared then was opened then.
         val seenBefore = savedInstanceState != null || intent.hasFlag(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)

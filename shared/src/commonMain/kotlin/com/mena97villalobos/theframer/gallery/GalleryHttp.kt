@@ -47,10 +47,13 @@ internal expect val galleryUserAgent: String
 
 private const val WIKIMEDIA = "wikimedia.org"
 
+/** The app as Wikimedia's User-Agent policy asks for it: its name and version, and where its maintainer is reached. */
+private val appUserAgent: String get() = "TheFramer/$appVersion (https://github.com/mena97villalobos/TheFramer)"
+
 /** The User-Agent [host] gets. Wikimedia refuses an HTTP library's bare name and wants the application's before it. */
 internal fun galleryUserAgentFor(host: String): String {
     val isWikimedia = host == WIKIMEDIA || host.endsWith(".$WIKIMEDIA")
-    return if (isWikimedia) "art-gallery-android/1.0 $galleryUserAgent" else galleryUserAgent
+    return if (isWikimedia) "$appUserAgent $galleryUserAgent" else galleryUserAgent
 }
 
 /** Sends each host the User-Agent it accepts, for every client that asks a source for data or for a picture. */

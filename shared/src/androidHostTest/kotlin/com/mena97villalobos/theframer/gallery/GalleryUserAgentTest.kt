@@ -10,6 +10,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+private const val APP = "TheFramer/dev (https://github.com/mena97villalobos/TheFramer)"
+
 class GalleryUserAgentTest {
     private val sent = mutableListOf<String?>()
     private val http = HttpClient(
@@ -32,12 +34,12 @@ class GalleryUserAgentTest {
         http.get("https://commons.wikimedia.org/w/api.php")
         http.get("https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/X.jpg/500px-X.jpg")
 
-        assertEquals(List<String?>(2) { "art-gallery-android/1.0 $galleryUserAgent" }, sent.toList())
+        assertEquals(List<String?>(2) { "$APP $galleryUserAgent" }, sent.toList())
     }
 
     @Test
     fun onlyWikimediasOwnHostsCountAsWikimedia() {
-        assertEquals("art-gallery-android/1.0 $galleryUserAgent", galleryUserAgentFor("wikimedia.org"))
+        assertEquals("$APP $galleryUserAgent", galleryUserAgentFor("wikimedia.org"))
         assertEquals(galleryUserAgent, galleryUserAgentFor("evil-wikimedia.org"))
         assertEquals(galleryUserAgent, galleryUserAgentFor("wikimedia.org.example.test"))
     }

@@ -82,8 +82,9 @@ internal class CommonsScope(
  * their own, and the one search for old maps. Only files in the public domain or under CC0 are asked for, and each
  * record is checked again.
  *
- * Wikimedia allows a client that does not say whose it is about ten requests a minute. A page is one request, a
- * refusal is not tried again, and the pictures come from the copies its servers keep ready: an original can be 380 MB.
+ * Wikimedia allows a client that says whose it is about 200 requests a minute, and any other ten: see
+ * [galleryUserAgentFor]. A page is one request, a refusal is not tried again, and the pictures come from the copies its
+ * servers keep ready: an original can be 380 MB.
  */
 internal class CommonsClient(private val http: HttpClient, private val scope: CommonsScope) :
     PagedCollection(scope.source) {
