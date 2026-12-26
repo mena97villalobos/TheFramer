@@ -45,6 +45,8 @@ data class ExportedImage(
      * export is a photo or a painting.
      */
     val hasNote: Boolean = true,
+    /** How it shows [source]: its turns, crop and margin, as the fit editor wrote them down; null when nobody did. */
+    val adjustment: String? = null,
 )
 
 /** What the user's own photo is called: it has no title of its own. */

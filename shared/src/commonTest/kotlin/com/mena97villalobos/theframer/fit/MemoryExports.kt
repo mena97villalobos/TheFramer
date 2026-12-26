@@ -30,6 +30,7 @@ internal class MemoryExports : ExportFiles {
             sizeBytes = 9,
             credit = note.credit,
             source = note.source,
+            adjustment = note.part?.encode(),
         )
         kept.add(0, file to note)
         return file

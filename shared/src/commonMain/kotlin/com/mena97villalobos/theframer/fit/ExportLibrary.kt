@@ -49,8 +49,9 @@ class ExportLibrary internal constructor(
      * shows the one it has.
      */
     internal suspend fun fileFor(crop: PictureCrop): ExportedImage =
-        // Saving and then sending at once must not make two either, so the second waits for the first one's file.
-        making.getOrPut(crop) { Mutex() }.withLock {
+        // Saving and then sending at once must not make two either, so the second waits for the first one's file. The
+        // editor knows where the crop is more exactly than the file shows it: that alone does not make it another one.
+        making.getOrPut(crop.copy(state = null)) { Mutex() }.withLock {
             (keptFile { it.shows(crop) } ?: export(crop)).also { reload() }
         }
 

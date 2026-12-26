@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,11 +29,13 @@ import com.mena97villalobos.designsystem.tokens.DesignTypeScale
 import com.mena97villalobos.theframer.kit.FramerIcons
 import com.mena97villalobos.theframer.kit.Glyph
 import com.mena97villalobos.theframer.kit.ValueSlider
+import com.mena97villalobos.theframer.kit.landscape
 import com.mena97villalobos.theframer.kit.screenGutter
 
 /**
  * Near the thumb, and without a gesture, all that can be done to the crop: zoom, Rotate, an arrow for each way it can
- * go, and Reset, under a line for [note]. [canReset] is false while the picture is as it opened.
+ * go, and Reset, under a line for what there is to say about it, [head]. [canReset] is false while nothing was done to
+ * the picture.
  */
 @Composable
 internal fun CropTools(
@@ -43,34 +46,35 @@ internal fun CropTools(
     onReset: () -> Unit,
     enabled: Boolean,
     canReset: Boolean,
-    note: CropNote,
+    head: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val zoom = geometry.zoomShare(state)
+    val farther = geometry.zoomBy(state, 1 / ZOOM_STEP)
+    val closer = geometry.zoomBy(state, ZOOM_STEP)
     // The buttons have no edges, so it is their glyphs and words that line up with the rest of the screen.
     val overhang = LocalDesignMetrics.current.let { (it.touchTarget - it.iconSize) / 2 }
     Column(modifier.fillMaxWidth().padding(horizontal = screenGutter - overhang)) {
-        NoteLine(note, Modifier.padding(horizontal = overhang))
+        head(Modifier.padding(horizontal = overhang))
         Row(verticalAlignment = Alignment.CenterVertically) {
             GhostIconButton(
                 icon = DesignIcons.Minus,
                 contentDescription = "Zoom out",
-                onClick = { onCropChange(geometry.zoomBy(state, 1 / ZOOM_STEP)) },
-                enabled = enabled && zoom > 0f,
+                onClick = { onCropChange(farther) },
+                enabled = enabled && !farther.isAt(state),
             )
             ValueSlider(
-                value = zoom,
+                value = geometry.zoomShare(state),
                 onValueChange = { onCropChange(geometry.withZoomShare(state, it)) },
                 contentDescription = "Zoom",
-                stateDescription = zoomLabel(state),
+                stateDescription = geometry.zoomLabel(state),
                 modifier = Modifier.weight(1f),
                 enabled = enabled && geometry.canZoom,
             )
             GhostIconButton(
                 icon = DesignIcons.Plus,
                 contentDescription = "Zoom in",
-                onClick = { onCropChange(geometry.zoomBy(state, ZOOM_STEP)) },
-                enabled = enabled && zoom < 1f && geometry.canZoom,
+                onClick = { onCropChange(closer) },
+                enabled = enabled && !closer.isAt(state),
             )
         }
         ToolRow {
@@ -90,9 +94,11 @@ private fun MoveButtons(
     enabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    // Room for all four at any zoom, so that nothing around them moves when zooming brings the other two.
-    val room = LocalDesignMetrics.current.touchTarget * CropMove.entries.size
-    Row(modifier.width(room), horizontalArrangement = Arrangement.Center) {
+    // Room for all four at any zoom, so that nothing around them moves when zooming brings them: under the picture the
+    // tools would grow upwards, and the next tap on a zoom button land on Reset. Beside it they grow downwards.
+    val target = LocalDesignMetrics.current.touchTarget
+    val line = if (landscape) Modifier else Modifier.height(target)
+    Row(modifier.width(target * CropMove.entries.size).then(line), horizontalArrangement = Arrangement.Center) {
         geometry.movesAt(state).forEach { step ->
             val next = geometry.move(state, step)
             GhostIconButton(

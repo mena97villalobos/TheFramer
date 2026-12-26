@@ -6,6 +6,7 @@ import com.mena97villalobos.theframer.fit.ExifOrientation
 import com.mena97villalobos.theframer.fit.ExportLibrary
 import com.mena97villalobos.theframer.fit.MemoryExports
 import com.mena97villalobos.theframer.fit.OriginalImage
+import com.mena97villalobos.theframer.fit.PaintedMargin
 import com.mena97villalobos.theframer.fit.PictureCrop
 import com.mena97villalobos.theframer.fit.PixelRect
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -82,6 +83,15 @@ class OneTapExportsTest {
         val library = library()
         val chosen = library.fileFor(cropOf(skaters, isDefault = false).copy(rect = PixelRect(900, 900, 1600, 900)))
         assertNotEquals(chosen, oneTap(library).fileFor(skaters))
+    }
+
+    @Test
+    fun aPictureKeptInAMarginIsNotWhatTheNextTapSends() = runTest {
+        val library = library()
+        // Even one that is wrongly called the default.
+        val inMargin = cropOf(skaters).copy(margin = PaintedMargin(PixelRect(560, 320, 2720, 1520), argb = -1))
+        val kept = library.fileFor(inMargin)
+        assertNotEquals(kept, oneTap(library).fileFor(skaters))
     }
 
     @Test

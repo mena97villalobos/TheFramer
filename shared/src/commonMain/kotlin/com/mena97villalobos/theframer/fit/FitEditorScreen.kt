@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -28,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import com.mena97villalobos.designsystem.button.ButtonPair
 import com.mena97villalobos.designsystem.button.OutlineButton
 import com.mena97villalobos.designsystem.button.SolidButton
@@ -46,33 +49,42 @@ import com.mena97villalobos.theframer.core.shownTitle
 import com.mena97villalobos.theframer.kit.PANEL_ASPECT
 import com.mena97villalobos.theframer.kit.Picture
 import com.mena97villalobos.theframer.kit.Toasts
+import com.mena97villalobos.theframer.kit.largeText
 import com.mena97villalobos.theframer.kit.screenGutter
 import com.mena97villalobos.theframer.send.SendRequest
 import kotlinx.coroutines.launch
 
+/** How much of the top bar on a wide screen its two buttons take in large text: they need all they can get. */
+private const val LARGE_BAR_BUTTONS = 0.75f
+
 /**
- * Choose which part of [source] the TV shows, then send it or save it to Photos. What the user did to the picture
- * survives rotation and, under a saveable state holder, a trip to another screen. [thumbnail], a small copy of the
- * picture when there is one, stands in while the full picture is on its way.
+ * Choose which part of [source] the TV shows, and a margin around it, then send it or save it to Photos. What the user
+ * did to the picture survives rotation and, under a saveable state holder, a trip to another screen. [thumbnail], a
+ * small copy of the picture when there is one, stands in while the full picture is on its way. [kept] is the
+ * [ExportedImage.adjustment] of an export of it: the picture then opens turned, cropped and framed as it is there.
  */
 @Composable
 internal fun FitEditorScreen(
     source: ImageSource,
     exports: ExportLibrary,
+    lastMargin: LastMargin,
     toasts: Toasts,
     onSend: (SendRequest) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     thumbnail: String? = null,
+    kept: String? = null,
 ) {
     val editor = rememberSaveable(source, saver = FitEditor.saver(source)) { FitEditor(source) }
     var attempt by remember { mutableIntStateOf(0) }
-    LaunchedEffect(editor, attempt) { editor.open() }
+    LaunchedEffect(editor, attempt) { editor.open(kept?.let(ExportedPart::decode)) }
     BoxWithConstraints(modifier) {
         val wide = maxWidth > maxHeight
+        val windowWidth = maxWidth
         val image = (editor.opening as? Opening.Done)?.image
+        val hasActions = editor.opening !is Opening.Failed
         var isSaving by remember { mutableStateOf(false) }
-        val actions = @Composable {
+        val actions = @Composable { slot: Modifier ->
             EditorActions(
                 enabled = image != null && !isSaving,
                 isSaving = isSaving,
@@ -83,37 +95,56 @@ internal fun FitEditorScreen(
                         editor.saveToPhotos(it, exports, toasts, onEnd = { isSaving = false })
                     }
                 },
+                modifier = slot,
             )
         }
         ScreenScaffold(
-            topBar = { TopBar(title = "Adjust", navigation = TopBarNavigation(DesignIcons.Back, "Back", onBack)) },
-            bottomBar = if (wide || editor.opening is Opening.Failed) {
+            topBar = {
+                TopBar(
+                    title = "Adjust",
+                    navigation = TopBarNavigation(DesignIcons.Back, "Back", onBack),
+                    // A wide screen is low: under the tools, the buttons would push those out of sight.
+                    actions = if (wide && hasActions) {
+                        { actions(barButtons(windowWidth)) }
+                    } else {
+                        null
+                    },
+                )
+            },
+            bottomBar = if (wide || !hasActions) {
                 null
             } else {
-                { actions() }
+                { actions(Modifier.padding(horizontal = screenGutter, vertical = DesignSpace.s12)) }
             },
         ) {
             when (val opening = editor.opening) {
                 is Opening.Running -> EditorPanes(
                     wide = wide,
-                    stage = { slot -> OpeningStage(thumbnail, slot) },
-                    tools = { OpeningTools(source, opening.share) },
-                    actions = actions,
+                    frameSide = frameSide(editor.margin),
+                    stage = { slot ->
+                        OpeningStage(
+                            // The small copy is of the picture without a margin.
+                            thumbnail = thumbnail.takeIf { editor.margin == null },
+                            modifier = slot.padding(horizontal = frameSide(editor.margin)),
+                        )
+                    },
+                    tools = { OpeningTools(source, opening.share, editor.margin, lastMargin.margin) },
                 )
 
                 is Opening.Failed -> OpeningFailed(opening.reason, onRetry = { attempt++ }, onBack = onBack)
 
-                is Opening.Done -> OpenEditor(
-                    editor = editor,
-                    image = opening.image,
-                    onBack = onBack,
-                    wide = wide,
-                    enabled = !isSaving,
-                    actions = actions,
-                )
+                is Opening.Done -> OpenEditor(editor, opening.image, lastMargin, onBack, wide, enabled = !isSaving)
             }
         }
     }
+}
+
+/** The buttons in the bar of a wide screen of [windowWidth]: as wide as the tools under them, in all but large text. */
+@Composable
+private fun barButtons(windowWidth: Dp): Modifier = if (largeText) {
+    Modifier.fillMaxWidth(LARGE_BAR_BUTTONS)
+} else {
+    Modifier.width(toolsWidth(windowWidth) - screenGutter * 2)
 }
 
 /** The crop frame and its tools, for a picture that is open. */
@@ -121,22 +152,34 @@ internal fun FitEditorScreen(
 private fun OpenEditor(
     editor: FitEditor,
     image: LoadedImage,
+    lastMargin: LastMargin,
     onBack: () -> Unit,
     wide: Boolean,
     enabled: Boolean,
-    actions: @Composable () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val geometry = editor.geometryOf(image)
     val crop = { editor.cropOf(image) }
-    val reset: () -> Unit = { scope.launch { editor.reset() } }
+    val moveCrop: (CropState) -> Unit = { editor.moveCrop(image, it) }
+    val fillOpening = { moveCrop(geometry.justFilling(crop())) }
+    val reset: () -> Unit = {
+        lastMargin.keep(gets = null, had = editor.margin)
+        scope.launch { editor.reset() }
+    }
     EditorPanes(
         wide = wide,
+        frameSide = frameSide(editor.margin),
         stage = { slot ->
             CropStage(
                 image = image,
+                geometry = geometry,
                 crop = crop,
-                onCropChange = { editor.crop = it },
-                onFit = { editor.crop = null },
+                margin = editor.margin,
+                onCropChange = moveCrop,
+                // From the whole picture to even margins, and from anywhere else back to it.
+                onFit = {
+                    if (geometry.margin > 0 && geometry.showsWhole(crop())) fillOpening() else editor.startCropAgain()
+                },
                 onReset = reset,
                 onBack = onBack,
                 enabled = enabled,
@@ -144,23 +187,45 @@ private fun OpenEditor(
             )
         },
         tools = {
-            CropTools(
-                geometry = image.geometry,
-                state = crop(),
-                onCropChange = { editor.crop = it },
-                onRotate = { scope.launch { editor.turnRight() } },
-                onReset = reset,
-                enabled = enabled,
-                canReset = !editor.isUntouched,
-                note = image.geometry.noteAt(crop(), editor.isUntouched),
-            )
+            Column {
+                CropTools(
+                    geometry = geometry,
+                    state = crop(),
+                    onCropChange = moveCrop,
+                    onRotate = { scope.launch { editor.turnRight() } },
+                    onReset = reset,
+                    enabled = enabled,
+                    canReset = !editor.isUntouched,
+                    head = { line ->
+                        if (editor.margin == null) {
+                            NoteLine(geometry.noteAt(crop(), editor.isUntouched), line)
+                        } else {
+                            FramingChoice(geometry, crop(), editor::startCropAgain, fillOpening, enabled, line)
+                        }
+                    },
+                )
+                MarginTools(
+                    margin = editor.margin,
+                    last = lastMargin.margin,
+                    onMarginChange = {
+                        lastMargin.keep(gets = it, had = editor.margin)
+                        editor.margin = it
+                    },
+                    enabled = enabled,
+                )
+            }
         },
-        actions = actions,
     )
 }
 
 @Composable
-private fun EditorActions(enabled: Boolean, isSaving: Boolean, onSend: () -> Unit, onSave: () -> Unit) {
+private fun EditorActions(
+    enabled: Boolean,
+    isSaving: Boolean,
+    onSend: () -> Unit,
+    onSave: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     ButtonPair(
         firstLabel = "Send to TV",
         secondLabel = "Save to Photos",
@@ -175,7 +240,7 @@ private fun EditorActions(enabled: Boolean, isSaving: Boolean, onSend: () -> Uni
                 contentPadX = DesignSpace.s12,
             )
         },
-        modifier = Modifier.padding(horizontal = screenGutter, vertical = DesignSpace.s12),
+        modifier = modifier,
     )
 }
 
@@ -194,21 +259,25 @@ private fun OpeningStage(thumbnail: String?, modifier: Modifier = Modifier) {
 
 /** The tools before there is a picture: in their places, with how far the picture is over them. */
 @Composable
-private fun OpeningTools(source: ImageSource, share: Float?) {
+private fun OpeningTools(source: ImageSource, share: Float?, margin: FrameMargin?, lastMargin: FrameMargin) {
     val nothing = remember { CropGeometry(FramePanel.WIDTH, FramePanel.HEIGHT) }
-    CropTools(
-        geometry = nothing,
-        state = nothing.initial(),
-        onCropChange = {},
-        onRotate = {},
-        onReset = {},
-        enabled = false,
-        canReset = false,
-        note = CropNote.Opening(
-            caption = if (source is ImageSource.Remote) "Getting the full picture" else "Opening the photo",
-            share = share,
-        ),
+    val note = CropNote.Opening(
+        caption = if (source is ImageSource.Remote) "Getting the full picture" else "Opening the photo",
+        share = share,
     )
+    Column {
+        CropTools(
+            geometry = nothing,
+            state = nothing.initial(),
+            onCropChange = {},
+            onRotate = {},
+            onReset = {},
+            enabled = false,
+            canReset = false,
+            head = { line -> NoteLine(note, line) },
+        )
+        MarginTools(margin = margin, last = lastMargin, onMarginChange = {}, enabled = false)
+    }
 }
 
 @Composable
@@ -230,21 +299,24 @@ private fun OpeningFailed(reason: String, onRetry: () -> Unit, onBack: () -> Uni
     }
 }
 
-/** Where the crop of [image] is: where the user moved it, or the default. */
-private fun FitEditor.cropOf(image: LoadedImage): CropState =
-    crop?.let(image.geometry::clamp) ?: image.geometry.initial()
-
-/** The crop as it is now, without holding on to the open picture. */
-private fun FitEditor.pictureCrop(image: LoadedImage): PictureCrop {
-    val rect = image.geometry.cropRect(cropOf(image))
-    val isDefault = turns == 0 && rect == image.geometry.cropRect(image.geometry.initial())
-    return PictureCrop(image.original, rect, isDefault)
+/** The crop as it is now, in its margin, without holding on to the open picture. */
+internal fun FitEditor.pictureCrop(image: LoadedImage): PictureCrop {
+    val geometry = geometryOf(image)
+    val state = cropOf(image)
+    val rect = geometry.cropRect(state)
+    return PictureCrop(
+        original = image.original,
+        rect = rect,
+        isDefault = turns == 0 && margin == null && rect == geometry.cropRect(geometry.initial()),
+        margin = margin?.let { geometry.painted(state, it.colour) },
+        state = state.takeIf { margin != null },
+    )
 }
 
 private fun FitEditor.sendRequest(image: LoadedImage, exports: ExportLibrary): SendRequest {
     val crop = pictureCrop(image)
     val title = crop.original.source.credit?.let { shownTitle(it.title) } ?: OWN_PHOTO_TITLE
-    return SendRequest(title, preview = image.cropPreview(crop.rect)) { exports.fileFor(crop) }
+    return SendRequest(title, preview = image.cropPreview(crop)) { exports.fileFor(crop) }
 }
 
 /** Saves the crop as it is now, also when the editor is closed meanwhile; the toast says how it went. */

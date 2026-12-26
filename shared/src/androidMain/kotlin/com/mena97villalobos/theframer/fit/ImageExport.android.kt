@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Size
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import com.mena97villalobos.theframer.core.ExportedImage
 import com.mena97villalobos.theframer.core.FramePanel
@@ -20,6 +21,9 @@ import java.io.File
 private const val JPEG_QUALITY = 92
 private const val JPEG_MIME = "image/jpeg"
 private const val PHOTOS_ALBUM = "TheFramer"
+
+/** How many times smaller than the panel the picture in the send sheet is painted: about the widest it shows there. */
+private const val SMALLER = 4
 
 /** The most pixels decoded at once, four bytes each: Android ends an app that takes much more memory. */
 private const val MAX_DECODED_PIXELS = 64_000_000L
@@ -36,7 +40,13 @@ internal actual suspend fun exportCrop(crop: PictureCrop): ExportedImage =
         val region = decodeRegion(uri, crop)
         val panel = try {
             currentCoroutineContext().ensureActive()
-            region.onWhiteSheet(crop.original.orientation, FramePanel.WIDTH, FramePanel.HEIGHT)
+            region.onSheet(
+                orientation = crop.original.orientation,
+                width = FramePanel.WIDTH,
+                height = FramePanel.HEIGHT,
+                place = crop.place,
+                layers = crop.margin?.layers.orEmpty(),
+            )
         } finally {
             region.recycle()
         }
@@ -95,10 +105,29 @@ internal actual suspend fun saveToPhotos(image: ExportedImage) = pictureWork(NOT
     Unit
 }
 
-internal actual fun LoadedImage.cropPreview(crop: PixelRect): Any {
-    val rect = crop.scaledTo(preview.width, preview.height, original.width, original.height)
-    return Bitmap.createBitmap(preview.asAndroidBitmap(), rect.left, rect.top, rect.width, rect.height)
+internal actual fun LoadedImage.cropPreview(crop: PictureCrop): Any {
+    val margin = crop.margin ?: return partOf(preview, crop.rect)
+    val place = margin.place.small()
+    // How wide all of the picture would be there.
+    val copy = copyFor(original.width * place.width / crop.rect.width)
+    return partOf(copy, crop.rect).onSheet(
+        orientation = ExifOrientation.Normal,
+        width = WholePanel.small().width,
+        height = WholePanel.small().height,
+        place = place,
+        layers = margin.layers.map { it.copy(part = it.part.small()) },
+    )
 }
+
+/** [rect], given in the pixels of the original, out of a smaller [copy] of the picture. */
+private fun LoadedImage.partOf(copy: ImageBitmap, rect: PixelRect): Bitmap {
+    val part = rect.scaledTo(copy.width, copy.height, original.width, original.height)
+    return Bitmap.createBitmap(copy.asAndroidBitmap(), part.left, part.top, part.width, part.height)
+}
+
+/** This part of the panel on a sheet the size of the send sheet's picture. */
+private fun PixelRect.small(): PixelRect =
+    scaledTo(WholePanel.width / SMALLER, WholePanel.height / SMALLER, WholePanel.width, WholePanel.height)
 
 /**
  * Decodes the part of the picture at [uri] that [crop] needs, at least as large as it goes on the panel, falling back
@@ -106,8 +135,14 @@ internal actual fun LoadedImage.cropPreview(crop: PixelRect): Any {
  */
 private fun decodeRegion(uri: Uri, crop: PictureCrop): Bitmap {
     val original = crop.original
-    val plan = planExport(crop.rect, original.orientation, original.rawWidth, original.rawHeight)
-    val rect = plan.rawRect.let { Rect(it.left, it.top, it.right, it.bottom) }
+    val plan = planExport(
+        crop = crop.rect,
+        orientation = original.orientation,
+        rawWidth = original.rawWidth,
+        rawHeight = original.rawHeight,
+        panelWidth = crop.place.width,
+    )
+    val rect = plan.rawRect.toRect()
     val type = storedType(uri)
     val sample = sampleSizeFor(type, plan.sampleSize, pixels = rect.width().toLong() * rect.height())
     val viaRegion = catchingFailure { decodeRegionAlone(uri, rect, sample) }.getOrNull()

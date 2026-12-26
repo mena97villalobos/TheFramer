@@ -199,10 +199,12 @@ private fun RouteContent(
         is Route.Fit -> FitEditorScreen(
             source = route.source,
             exports = services.exports,
+            lastMargin = services.lastMargin,
             toasts = services.toasts,
             onSend = services.send::send,
             onBack = navigator.pop,
             thumbnail = route.thumbnail,
+            kept = route.kept,
         )
 
         is Route.Kept -> KeptScreen(image = route.image, services = services, navigator = navigator)

@@ -81,6 +81,9 @@ internal data class Affine(
     /** This transform followed by a scale of [sx] horizontally and [sy] vertically. */
     fun thenScale(sx: Double, sy: Double): Affine = Affine(a * sx, b * sx, c * sx, d * sy, e * sy, f * sy)
 
+    /** This transform followed by a move of [dx] to the right and [dy] down. */
+    fun thenMove(dx: Double, dy: Double): Affine = copy(c = c + dx, f = f + dy)
+
     /** Where the point ([x], [y]) goes. */
     fun map(x: Double, y: Double): Pair<Double, Double> = (a * x + b * y + c) to (d * x + e * y + f)
 }

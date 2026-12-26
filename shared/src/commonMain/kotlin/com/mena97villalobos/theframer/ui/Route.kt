@@ -38,9 +38,12 @@ sealed interface Route {
     @Serializable
     data class Detail(val artwork: Artwork) : Route
 
-    /** The crop editor. [thumbnail] is the address of a small copy, which stands in while the picture is fetched. */
+    /**
+     * The crop editor. [thumbnail] is the address of a small copy, which stands in while the picture is fetched, and
+     * [kept] the [ExportedImage.adjustment] of an export, for the picture to open as it is there.
+     */
     @Serializable
-    data class Fit(val source: ImageSource, val thumbnail: String? = null) : Route
+    data class Fit(val source: ImageSource, val thumbnail: String? = null, val kept: String? = null) : Route
 
     /** A picture exported before, still on the phone. */
     @Serializable

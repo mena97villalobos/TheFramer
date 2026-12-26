@@ -13,11 +13,11 @@ TV API.
   `:androidApp` (`android.app`; the Activity, application id, version and signing).
 - `platform.kmp.targets=none` keeps `:shared` Android-only. To add iOS: set it to `ios`, give every `expect` an iOS
   `actual`, and add an iOS app. Keep Android types out of `commonMain`.
-- Feature packages in `:shared`: `fit` (photo picker, border search, crop math, editor, JPEG export), `gallery` (every
-  picture source, the list that asks them all, search, saved artworks), `send` (one-tap sending and its sheet), `tv`
-  (discovery, pairing, the one connection, the pictures and the slideshow on the TV over the Frame's WebSocket API).
-  `ui` has Home, Settings and the routes between the screens; `kit` what several screens draw with; `core` the types
-  they share.
+- Feature packages in `:shared`: `fit` (photo picker, border search, crop math, margins, editor, JPEG export), `gallery`
+  (every picture source, the list that asks them all, search, saved artworks), `send` (one-tap sending and its sheet),
+  `tv` (discovery, pairing, the one connection, the pictures and the slideshow on the TV over the Frame's WebSocket
+  API). `ui` has Home, Settings and the routes between the screens; `kit` what several screens draw with; `core` the
+  types they share.
 - A picture source is an `ArtSource` and an `ArtCollection`, usually a `PagedCollection` or a `BundledCollection`. Only
   CC0, the public domain, or plain CC BY with the credit line shown. Saved artworks hold the source's name: never rename
   or remove one.

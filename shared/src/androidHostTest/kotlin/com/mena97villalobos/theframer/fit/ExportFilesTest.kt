@@ -64,6 +64,15 @@ class ExportFilesTest {
     }
 
     @Test
+    fun aKeptPictureCarriesHowItShowsWhatItWasMadeFrom() = runBlocking {
+        export("frame-1.jpg", ExportNote(crop))
+        export("frame-2.jpg", ExportNote(credit, painting.source))
+        val kept = createExportFiles().list().associateBy { File(it.path).name }
+        assertEquals(ExportedPart(crop), kept.getValue("frame-1.jpg").adjustment?.let(ExportedPart::decode))
+        assertNull(kept.getValue("frame-2.jpg").adjustment)
+    }
+
+    @Test
     fun aFileThatMadeRoomForNewerOnesIsForgotten() = runBlocking {
         export("frame-0.jpg", ExportNote(crop)).setLastModified(1_000_000L)
         repeat(EXPORTS_KEPT) { export("frame-${it + 1}.jpg", ExportNote(credit, source = null)) }

@@ -30,6 +30,9 @@ internal val Artwork.artistQuery: String?
  */
 internal fun cropNote(percent: Int, always: Boolean = false): String? = when {
     percent >= ALL_PERCENT -> "The TV shows all of this picture.".takeIf { always }
-    always || percent < LARGE_CUT_PERCENT -> "The TV shows $percent% of this picture. Adjust it to choose which part."
+
+    always || percent < LARGE_CUT_PERCENT ->
+        "The TV shows $percent% of this picture. Adjust it to choose which part, or to show all of it in a margin."
+
     else -> null
 }

@@ -47,12 +47,15 @@ class ArtworkTextTest {
     @Test
     fun warnsOnlyWhenTheTvCutsALot() {
         assertNull(cropNote(60))
-        assertEquals("The TV shows 45% of this picture. Adjust it to choose which part.", cropNote(45))
+        assertEquals(
+            "The TV shows 45% of this picture. Adjust it to choose which part, or to show all of it in a margin.",
+            cropNote(45),
+        )
     }
 
     @Test
     fun alwaysSaysItNextToTheWholePicture() {
-        val note = "The TV shows 75% of this picture. Adjust it to choose which part."
+        val note = "The TV shows 75% of this picture. Adjust it to choose which part, or to show all of it in a margin."
         assertEquals(note, cropNote(75, always = true))
         assertEquals("The TV shows all of this picture.", cropNote(100, always = true))
         assertNull(cropNote(100))

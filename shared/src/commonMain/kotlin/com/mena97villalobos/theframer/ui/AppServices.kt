@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import com.mena97villalobos.theframer.core.createTextStore
 import com.mena97villalobos.theframer.fit.ExportLibrary
+import com.mena97villalobos.theframer.fit.LastMargin
 import com.mena97villalobos.theframer.fit.createExportFiles
 import com.mena97villalobos.theframer.gallery.SavedArtworks
 import com.mena97villalobos.theframer.kit.Toasts
@@ -33,6 +34,8 @@ internal class AppServices(
     val exports: ExportLibrary,
     /** The files "Send to TV" makes out of an artwork nobody adjusted. */
     val oneTap: OneTapExports,
+    /** What the editor offers for the next picture's margin. */
+    val lastMargin: LastMargin,
     /** Short messages that outlive the screen that sent them. */
     val toasts: Toasts,
 )
@@ -53,6 +56,7 @@ internal fun rememberAppServices(): AppServices {
             saved = SavedArtworks(createTextStore("saved-artworks"), scope),
             exports = exports,
             oneTap = OneTapExports(exports),
+            lastMargin = LastMargin(createTextStore("last-margin"), scope),
             toasts = toasts,
         )
     }

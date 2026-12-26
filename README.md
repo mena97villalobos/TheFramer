@@ -1,7 +1,7 @@
 # TheFramer
 
 An Android app for a Samsung The Frame TV. It puts free-to-use art and your own photos on the TV's art mode over the
-local network, each one fitted to the Frame's 3840 x 2160 panel with no margins.
+local network, each one fitted to the Frame's 3840 x 2160 panel: filling it, or in a margin of a colour you choose.
 
 Android only for now. The code is Compose Multiplatform, with every screen and all logic in `:shared`, so an iOS app
 can be added later (see `CLAUDE.md`).
@@ -17,13 +17,22 @@ can be added later (see `CLAUDE.md`).
   screen without asking.
 - **Adjust.** Drag and pinch the picture inside a 16:9 frame, or use the arrows, the zoom slider, Rotate and Reset. A
   swipe from the edge of the screen beside the frame does not go back: it moves the picture, or near the top of the
-  frame does nothing. Only Android 14 and 15 can still take it for Back, and then what you adjusted is lost. What the TV
-  will cut off shows dimmed around the frame. The picture always covers the frame, so nothing you send has margins. The
-  black a museum photographed a canvas on, and the blank paper around a print, a map or an old photograph, are left out
-  of the first crop. Photos taken sideways are turned upright from their EXIF tag. The editor says so when the chosen
-  part has fewer than 2560 pixels across and may look soft.
+  frame does nothing. Only Android 14 and 15 can still take it for Back, and then what you adjusted is lost. Without a
+  margin the picture always covers the frame, and what the TV will cut off shows dimmed around it. The black a museum
+  photographed a canvas on, and the blank paper around a print, a map or an old photograph, are left out of the first
+  crop. A photo of exactly 3840 x 2160 opens as it is: it was made for the TV, maybe with a margin of its own. Photos
+  taken sideways are turned upright from their EXIF tag. The editor says so when the picture has too few pixels for its
+  size on the TV and may look soft.
+- **Margin.** Adjust can put a thin, medium or wide margin around the picture, about 7, 12 or 17 cm on a 65 inch Frame,
+  in one of 18 colours: the 16 of the TV's own mats, and a true white and a true black. A picture you have not moved yet
+  starts whole, with more margin on the sides it does not reach; one you moved stays where it is, with even margins
+  unless you had zoomed out over a border the app left out. Two buttons switch between the whole picture and even
+  margins. The margin is painted into the picture that goes to the TV, so the TV shows what the editor does. A new
+  picture starts without one, and the app offers the width and the colour you used last.
 - **Your own photos.** Choose one with the system Photo Picker (no storage permission), or share one picture to
-  TheFramer from any app. A picture the app made can be shared, saved to Photos (in the album TheFramer) or deleted.
+  TheFramer from any app. A picture the app made can be shared, saved to Photos (in the album TheFramer) or deleted, and
+  Adjust opens it with the crop and the margin it was made with, as long as the phone can still open the photo it was
+  made from (one shared from another app: for about a day).
 - **Gallery.** Paintings, drawings and prints, photographs, space, and maps. It asks every collection of a kind at once
   and shows works as they arrive. One search asks them all; a sheet picks a single collection. An artwork opens as the
   TV will show it, with a switch to the whole picture, a star to save it, more by the same artist, a menu that saves a
@@ -120,8 +129,13 @@ that the TV issues once you press Allow on the TV. The tests run against an in-p
 - **Sending once.** The app notes the TV's id for each picture it made. An upload that was never confirmed is looked up
   in My Photos by the date it was sent with, before anything is sent again. That date is kept only while the app runs,
   so a second copy can stay on the TV when the app is killed at that moment, or when the TV's list cannot be read.
+  Another crop, margin or colour is another picture: the one sent before stays in My Photos until you delete it.
 - **Showing the picture.** After the upload the app asks the TV to show it. The 2026 Frame confirmed it; older TVs
   may send no reply, and then the app says it sent the picture without a confirmation.
+- **Mats.** The app sends every picture with `matte_id: none`, because a margin is already part of it, and has never
+  asked a TV for one of its own mats. What a mat chosen on the TV does to a picture that has a margin was not tried. The
+  colours are the ones a 2022 Frame listed for its mats (`get_matte_list`, in the recording named below); the widths
+  were measured on Samsung's pictures of them.
 - **What Home asks.** Opening Home asks only the TV's plain device-info page (`http://<tv>:8001/api/v2/`). A TV that
   answers is called Ready, also when it says standby: Frames are reported to say that while they show art.
 - **Finding the TV.** Search asks the network two ways at once: Bonjour (`_samsungmsf._tcp`) and SSDP. On the home

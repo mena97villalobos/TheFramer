@@ -36,8 +36,10 @@ class RouteStackTest {
         Route.Fit(
             ImageSource.Local("file:///data/user/0/com.mena97villalobos.theframer/cache/shared-pictures/shared-1"),
         ),
+        Route.Fit(ImageSource.Local("file:///shared-1"), kept = """{"left":0,"margin":{"argb":-1}}"""),
         Route.Saved,
         Route.Kept(export),
+        Route.Kept(export.copy(adjustment = """{"left":0,"margin":{"argb":-1}}""")),
         Route.Kept(export.copy(credit = null, source = null)),
         Route.Kept(export.copy(credit = null, source = null, hasNote = false)),
         Route.Tv,

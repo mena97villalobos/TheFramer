@@ -22,13 +22,27 @@ internal data class OriginalImage(
 ) {
     val width: Int get() = orientation.orientedWidth(rawWidth, rawHeight)
     val height: Int get() = orientation.orientedHeight(rawWidth, rawHeight)
+
+    /** Whether it is a photo with just the panel's pixels: made for the TV already, maybe with a margin of its own. */
+    val isMadeForThePanel: Boolean
+        get() = source is ImageSource.Local && rawWidth == FramePanel.WIDTH && rawHeight == FramePanel.HEIGHT
 }
 
 /**
- * A part of a full-size picture: [rect], in the pixels of [original] once it is turned. [isDefault] when it is what the
- * picture is sent as when nobody adjusts it.
+ * A part of a full-size picture: [rect], in the pixels of [original] once it is turned. It fills the panel, or its
+ * [place] inside a [margin]. [isDefault] when it is what the picture is sent as when nobody adjusts it.
  */
-internal data class PictureCrop(val original: OriginalImage, val rect: PixelRect, val isDefault: Boolean = false)
+internal data class PictureCrop(
+    val original: OriginalImage,
+    val rect: PixelRect,
+    val isDefault: Boolean = false,
+    val margin: PaintedMargin? = null,
+    /** Where the crop is in the editor, for one with a [margin]: whole pixels do not lead back to just there. */
+    val state: CropState? = null,
+) {
+    /** Where on the panel the part goes. */
+    val place: PixelRect get() = margin?.place ?: WholePanel
+}
 
 /**
  * A picture opened for the editor: a [preview] to draw, smaller and already the right way up, and its [original]. The
@@ -39,19 +53,30 @@ internal class LoadedImage(
     val original: OriginalImage,
     private val smaller: List<ImageBitmap> = emptyList(),
 ) {
+    private val content = if (original.isMadeForThePanel) {
+        PixelRect(0, 0, original.width, original.height)
+    } else {
+        contentInsideBorders(preview.grid()).scaledTo(original.width, original.height, preview.width, preview.height)
+    }
+
     /** Where the crop may go and where it starts, for the editor, for Reset and for a picture sent as it is. */
-    val geometry: CropGeometry = CropGeometry(
-        imageWidth = original.width,
-        imageHeight = original.height,
-        content = contentInsideBorders(preview.grid())
-            .scaledTo(original.width, original.height, preview.width, preview.height),
-    )
+    val geometry: CropGeometry = geometryAround(margin = 0)
+
+    private val withMargin = MarginWidth.entries.associateWith { geometryAround(it.pixels) }
+
+    /**
+     * The same with a margin of [width], or without one for null. Asked again it is the same instance, which a gesture
+     * that is under way holds on to.
+     */
+    fun geometryWith(width: MarginWidth?): CropGeometry = withMargin[width] ?: geometry
 
     /**
      * What to draw when the whole picture is [width] pixels wide: the smallest copy that has as many. Android skips
      * pixels to draw a picture at less than half its size, and the fine lines of a print turn into false stripes.
      */
     fun copyFor(width: Int): ImageBitmap = smaller.lastOrNull { it.width >= width } ?: preview
+
+    private fun geometryAround(margin: Int) = CropGeometry(original.width, original.height, content, margin)
 }
 
 private fun ImageBitmap.grid() = PixelGrid(width, height) { part ->
@@ -70,39 +95,42 @@ internal expect suspend fun loadImage(source: ImageSource, onProgress: (Float) -
 /** This picture turned another quarter to the right. */
 internal expect suspend fun LoadedImage.turnedRight(): LoadedImage
 
-/** Writes [crop] as a new JPEG at the panel size. Throws a [PictureProblem]. See [ExportLibrary.fileFor]. */
+/** Writes [crop] in its margin as a JPEG at the panel size. Throws a [PictureProblem]. See [ExportLibrary.fileFor]. */
 internal expect suspend fun exportCrop(crop: PictureCrop): ExportedImage
 
-/** [crop] of this picture as the editor shows it, for the app's image loader. */
-internal expect fun LoadedImage.cropPreview(crop: PixelRect): Any
+/** [crop] of this picture, with its margin, as the editor shows it, for the app's image loader. */
+internal expect fun LoadedImage.cropPreview(crop: PictureCrop): Any
 
 /** Copies [image] into the shared photo library. Throws a [PictureProblem]. */
 internal expect suspend fun saveToPhotos(image: ExportedImage)
 
-/** Which raw pixels to decode for a crop, and the decoder sample size that keeps it at least panel-wide. */
+/** Which raw pixels to decode for a crop, and the decoder sample size that keeps it as wide as it goes on the panel. */
 internal data class ExportPlan(val rawRect: PixelRect, val sampleSize: Int)
 
-/** The [ExportPlan] for [crop], given in oriented pixels of a raw [rawWidth] by [rawHeight] image. */
-internal fun planExport(crop: PixelRect, orientation: ExifOrientation, rawWidth: Int, rawHeight: Int): ExportPlan =
-    ExportPlan(
-        rawRect = orientation.orientedToRaw(crop, rawWidth, rawHeight),
-        sampleSize = largestSampleSizeKeeping(crop.width, FramePanel.WIDTH),
-    )
+/**
+ * The [ExportPlan] for [crop], given in oriented pixels of a raw [rawWidth] by [rawHeight] image, when it goes on the
+ * panel [panelWidth] pixels wide.
+ */
+internal fun planExport(
+    crop: PixelRect,
+    orientation: ExifOrientation,
+    rawWidth: Int,
+    rawHeight: Int,
+    panelWidth: Int,
+): ExportPlan = ExportPlan(
+    rawRect = orientation.orientedToRaw(crop, rawWidth, rawHeight),
+    sampleSize = largestSampleSizeKeeping(crop.width, panelWidth),
+)
 
 /**
  * The affine transform (as in [ExifOrientation.rawToOrientedAffine]) that orients a decoded raw region of
- * [regionWidth] by [regionHeight] pixels and stretches it onto a whole sheet of [width] by [height].
+ * [regionWidth] by [regionHeight] pixels and stretches it onto [place].
  */
-internal fun sheetAffine(
-    orientation: ExifOrientation,
-    regionWidth: Int,
-    regionHeight: Int,
-    width: Int,
-    height: Int,
-): Affine = orientation.rawToOrientedAffine(regionWidth.toDouble(), regionHeight.toDouble()).thenScale(
-    sx = width.toDouble() / orientation.orientedWidth(regionWidth, regionHeight),
-    sy = height.toDouble() / orientation.orientedHeight(regionWidth, regionHeight),
-)
+internal fun placeAffine(orientation: ExifOrientation, regionWidth: Int, regionHeight: Int, place: PixelRect): Affine =
+    orientation.rawToOrientedAffine(regionWidth.toDouble(), regionHeight.toDouble()).thenScale(
+        sx = place.width.toDouble() / orientation.orientedWidth(regionWidth, regionHeight),
+        sy = place.height.toDouble() / orientation.orientedHeight(regionWidth, regionHeight),
+    ).thenMove(place.left.toDouble(), place.top.toDouble())
 
 /** Runs [block], turning any failure but cancellation into a failed [Result]. */
 internal inline fun <T> catchingFailure(block: () -> T): Result<T> = try {

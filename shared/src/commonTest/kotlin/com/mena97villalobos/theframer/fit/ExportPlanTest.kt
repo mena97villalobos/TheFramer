@@ -14,7 +14,7 @@ class ExportPlanTest {
     fun planMapsTheCropToRawPixelsAndPicksTheSampleFromTheOrientedWidth() {
         // A portrait phone photo stored sideways: raw 4032 x 3024, shown 3024 x 4032.
         val crop = PixelRect(left = 0, top = 1000, width = 3024, height = 1701)
-        val plan = planExport(crop, ExifOrientation.Rotate90, rawWidth = 4032, rawHeight = 3024)
+        val plan = planExport(crop, ExifOrientation.Rotate90, rawWidth = 4032, rawHeight = 3024, FramePanel.WIDTH)
         assertEquals(PixelRect(left = 1000, top = 0, width = 1701, height = 3024), plan.rawRect)
         assertEquals(1, plan.sampleSize)
     }
@@ -22,17 +22,38 @@ class ExportPlanTest {
     @Test
     fun planSamplesLargeCropsButKeepsThemPanelWide() {
         val crop = PixelRect(0, 0, 16000, 9000)
-        val plan = planExport(crop, ExifOrientation.Normal, 16000, 12000)
+        val plan = planExport(crop, ExifOrientation.Normal, 16000, 12000, FramePanel.WIDTH)
         assertEquals(4, plan.sampleSize)
         assertTrue(crop.width / plan.sampleSize >= FramePanel.WIDTH)
     }
 
     @Test
+    fun aTallScrollInItsMarginIsNotDecodedAtTheWidthOfThePanel() {
+        val scroll = CropGeometry(5000, 20000, margin = MarginWidth.Medium.pixels)
+        val whole = scroll.initial()
+        val width = scroll.place(whole).width
+        assertEquals(380, width)
+        val plan = planExport(scroll.cropRect(whole), ExifOrientation.Normal, 5000, 20000, width)
+        // 625 by 2500 pixels. For the whole panel it would be all 100 million.
+        assertEquals(8, plan.sampleSize)
+    }
+
+    @Test
     fun aRegionFillsThePanelExactlyForEveryOrientation() {
+        assertFills(WholePanel, landscape = PixelRect(0, 0, 2000, 1125))
+    }
+
+    @Test
+    fun aRegionFillsItsPlaceInAMarginForEveryOrientation() {
+        val place = PixelRect(left = 907, top = 320, width = 2026, height = 1520)
+        assertFills(place, landscape = PixelRect(0, 0, 2000, 1500))
+    }
+
+    private fun assertFills(place: PixelRect, landscape: PixelRect) {
         ExifOrientation.entries.forEach { orientation ->
-            val regionWidth = if (orientation.swapsAxes) 1125 else 2000
-            val regionHeight = if (orientation.swapsAxes) 2000 else 1125
-            val m = sheetAffine(orientation, regionWidth, regionHeight, FramePanel.WIDTH, FramePanel.HEIGHT)
+            val regionWidth = if (orientation.swapsAxes) landscape.height else landscape.width
+            val regionHeight = if (orientation.swapsAxes) landscape.width else landscape.height
+            val m = placeAffine(orientation, regionWidth, regionHeight, place)
             val corners = listOf(
                 m.map(0.0, 0.0),
                 m.map(regionWidth.toDouble(), 0.0),
@@ -41,17 +62,17 @@ class ExportPlanTest {
             )
             val xs = corners.map { it.first }
             val ys = corners.map { it.second }
-            assertEquals(0.0, xs.reduce(::min), 1e-6, "$orientation left")
-            assertEquals(FramePanel.WIDTH.toDouble(), xs.reduce(::max), 1e-6, "$orientation right")
-            assertEquals(0.0, ys.reduce(::min), 1e-6, "$orientation top")
-            assertEquals(FramePanel.HEIGHT.toDouble(), ys.reduce(::max), 1e-6, "$orientation bottom")
+            assertEquals(place.left.toDouble(), xs.reduce(::min), 1e-6, "$orientation left")
+            assertEquals(place.right.toDouble(), xs.reduce(::max), 1e-6, "$orientation right")
+            assertEquals(place.top.toDouble(), ys.reduce(::min), 1e-6, "$orientation top")
+            assertEquals(place.bottom.toDouble(), ys.reduce(::max), 1e-6, "$orientation bottom")
         }
     }
 
     @Test
     fun theOrientedTopLeftGoesToThePanelTopLeft() {
         // Rotate90: the raw bottom-left corner is the oriented top-left.
-        val m = sheetAffine(ExifOrientation.Rotate90, 1125, 2000, FramePanel.WIDTH, FramePanel.HEIGHT)
+        val m = placeAffine(ExifOrientation.Rotate90, 1125, 2000, WholePanel)
         val (x, y) = m.map(0.0, 2000.0)
         assertEquals(0.0, x, 1e-6)
         assertEquals(0.0, y, 1e-6)

@@ -1,5 +1,6 @@
 package com.mena97villalobos.theframer.fit
 
+import androidx.compose.ui.graphics.toArgb
 import com.mena97villalobos.theframer.core.ArtworkCredit
 import com.mena97villalobos.theframer.core.ImageSource
 import kotlin.test.Test
@@ -11,6 +12,15 @@ import kotlin.test.assertTrue
 private const val OLD_FILE =
     """{"title":"Olive Trees","artist":"Vincent van Gogh","date":"1889","source":"The Met",""" +
         """"sourceUrl":"https://example.org/437998","license":"CC0"}"""
+
+/** What version 0.2.0 wrote beside the default crop of [ExportNoteTest.crop]. */
+private const val FILE_OF_0_2_0 =
+    """{"title":"Olive Trees","artist":"Vincent van Gogh","date":"1889","source":"The Met",""" +
+        """"sourceUrl":"https://example.org/437998","license":"CC0","madeFrom":{""" +
+        """"type":"com.mena97villalobos.theframer.core.ImageSource.Remote","url":"https://example.org/full.jpg",""" +
+        """"credit":{"title":"Olive Trees","artist":"Vincent van Gogh","date":"1889","source":"The Met",""" +
+        """"sourceUrl":"https://example.org/437998","license":"CC0"}},"part":{"left":0,"top":1000,"width":3000,""" +
+        """"height":1688,"orientation":6,"rawWidth":4000,"rawHeight":3000,"bytes":5000000,"defaultRule":1}}"""
 
 class ExportNoteTest {
     private val credit =
@@ -50,6 +60,46 @@ class ExportNoteTest {
         assertTrue(note.isDefaultOf(original.source as ImageSource.Remote))
         // Chosen by hand it is the same picture on the TV.
         assertTrue(note.shows(crop.copy(isDefault = false)))
+    }
+
+    @Test
+    fun aFileOf020IsReadAndWrittenAsItWas() {
+        val note = ExportNote.decode(FILE_OF_0_2_0)
+        assertEquals(ExportNote(crop), note)
+        assertTrue(note.shows(crop))
+        assertEquals(FILE_OF_0_2_0, note.encode())
+    }
+
+    private fun inMargin(colour: MarginColour) =
+        crop.copy(margin = PaintedMargin(PixelRect(692, 320, 2456, 1382), colour.color.toArgb()), isDefault = false)
+
+    @Test
+    fun aMarginMakesAnotherFileAndSoDoesItsColour() {
+        val navy = inMargin(MarginColour.Navy)
+        val note = ExportNote.decode(ExportNote(navy).encode())
+        assertEquals(ExportNote(navy), note)
+        assertTrue(note.shows(navy))
+        assertFalse(note.shows(crop))
+        assertFalse(note.shows(inMargin(MarginColour.Polar)))
+        assertFalse(ExportNote(crop).shows(navy))
+        val moved = navy.margin?.copy(place = PixelRect(690, 320, 2460, 1382))
+        assertFalse(note.shows(navy.copy(margin = moved)))
+        // The same pixels are the same file, by whatever way the crop came there.
+        assertTrue(note.shows(navy.copy(state = CropState(zoom = 0.9, centerX = 1500.0, centerY = 1844.0))))
+    }
+
+    @Test
+    fun anAdjustmentComesBackFromItsText() {
+        val part = ExportedPart(inMargin(MarginColour.Navy).copy(state = CropState(1 / 3.0, 1500.1, 1844.7)))
+        assertEquals(part, ExportedPart.decode(part.encode()))
+        assertEquals(null, ExportedPart.decode("/data/user/0/files/exports/frame-1.jpg"))
+    }
+
+    @Test
+    fun aPictureInAMarginIsNeverWhatOneTapSends() {
+        // All of a 16:9 picture is its default crop as well, so the crop alone does not tell.
+        val note = ExportNote(inMargin(MarginColour.Navy).copy(isDefault = true))
+        assertFalse(note.isDefaultOf(original.source as ImageSource.Remote))
     }
 
     @Test

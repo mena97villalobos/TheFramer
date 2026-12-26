@@ -130,7 +130,7 @@ class CropGeometryTest {
     fun panMovesThePictureWithTheFinger() {
         val geometry = CropGeometry(8000, 6000)
         val start = CropState(zoom = 4.0, centerX = 4000.0, centerY = 3000.0)
-        val moved = geometry.pan(start, dx = 108.0, dy = -54.0, frameWidth = frame)
+        val moved = geometry.pan(start, dx = 108.0, dy = -54.0, openingWidth = frame)
         // 4x zoom: the crop is 2000 px wide, so one frame pixel is 2000 / 1080 source pixels.
         assertEquals(4000.0 - 200.0, moved.centerX, 1e-9)
         assertEquals(3000.0 + 100.0, moved.centerY, 1e-9)
@@ -284,7 +284,7 @@ class CropGeometryTest {
     fun aStepNeverGoesTheOtherWay() {
         // Dragged into the border on purpose: a step up must not bring the crop down again.
         val geometry = CropGeometry(4000, 3000, PixelRect(60, 50, 3880, 2900))
-        val dragged = geometry.pan(geometry.initial(), dx = 0.0, dy = 5000.0, frameWidth = 1000.0)
+        val dragged = geometry.pan(geometry.initial(), dx = 0.0, dy = 5000.0, openingWidth = 1000.0)
         assertEquals(0, geometry.cropRect(dragged).top)
         assertEquals(dragged, geometry.move(dragged, CropMove.Up))
         // Zoomed out so far that both borders show, there is no way left or right either.

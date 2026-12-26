@@ -83,7 +83,7 @@ internal fun KeptScreen(
     val buttons: @Composable (Modifier) -> Unit = { slot ->
         KeptButtons(
             onSend = { services.send.send(image.toSendRequest()) },
-            onAdjust = image.source?.let { source -> { navigator.push(Route.Fit(source)) } },
+            onAdjust = image.source?.let { source -> { navigator.push(Route.Fit(source, kept = image.adjustment)) } },
             enabled = !gone,
             modifier = slot,
         )

@@ -6,9 +6,9 @@ internal const val CC0 = "CC0 1.0 Universal (public domain)"
 
 /**
  * The licence asks for the credit, a link to its text and a note that the picture was changed. The app crops every
- * picture, so the note is always true; the credit is the artwork's artist line.
+ * picture or puts a margin around it, so the note is always true; the credit is the artwork's artist line.
  */
-internal const val CC_BY_4 = "CC BY 4.0 (creativecommons.org/licenses/by/4.0), cropped"
+internal const val CC_BY_4 = "CC BY 4.0 (creativecommons.org/licenses/by/4.0), cropped or framed"
 private const val NASA_GUIDELINES = "NASA media usage guidelines (generally not subject to US copyright)"
 private const val LIBRARY_OF_CONGRESS_STATEMENT = "No known restrictions on publication"
 

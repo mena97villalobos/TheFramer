@@ -1,6 +1,7 @@
 package com.mena97villalobos.theframer.fit
 
 import com.mena97villalobos.theframer.core.ArtworkCredit
+import com.mena97villalobos.theframer.core.ExportedImage
 import com.mena97villalobos.theframer.core.ImageSource
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.Serializable
@@ -28,7 +29,7 @@ internal data class ExportNote(val credit: ArtworkCredit?, val source: ImageSour
 
     /** Whether the export is what [artwork] is sent as when nobody adjusts it. */
     fun isDefaultOf(artwork: ImageSource.Remote): Boolean =
-        source?.address == artwork.address && part?.defaultRule == DEFAULT_CROP_RULE
+        source?.address == artwork.address && part?.defaultRule == DEFAULT_CROP_RULE && part.margin == null
 
     fun encode(): String {
         val credited = credit?.let { noteJson.encodeToJsonElement(ArtworkCredit.serializer(), it).jsonObject }
@@ -64,6 +65,10 @@ internal data class ExportedPart(
     val bytes: Long,
     /** The rule this is the default crop by, see [DEFAULT_CROP_RULE]; null when the user chose the crop. */
     val defaultRule: Int? = null,
+    /** The margin around it. Version 0.2.0 and the ones before had none, and wrote nothing about it. */
+    val margin: PaintedMargin? = null,
+    /** Where the crop was in the editor, for one with a [margin]; see [PictureCrop.state]. */
+    val state: CropState? = null,
 ) {
     constructor(crop: PictureCrop) : this(
         left = crop.rect.left,
@@ -75,10 +80,23 @@ internal data class ExportedPart(
         rawHeight = crop.original.rawHeight,
         bytes = crop.original.bytes,
         defaultRule = DEFAULT_CROP_RULE.takeIf { crop.isDefault },
+        margin = crop.margin,
+        state = crop.state,
     )
 
-    /** The same pixels of the same file, whoever chose them. */
-    fun isSameAs(other: ExportedPart): Boolean = copy(defaultRule = null) == other.copy(defaultRule = null)
+    /** The same pixels of the same file in the same margin, whoever chose them and however. */
+    fun isSameAs(other: ExportedPart): Boolean = pixels == other.pixels
+
+    private val pixels: ExportedPart get() = copy(defaultRule = null, state = null)
+
+    /** All of this in one text, for [ExportedImage.adjustment]. */
+    fun encode(): String = noteJson.encodeToString(serializer(), this)
+
+    companion object {
+        /** Reads what [encode] wrote; null when this version cannot. */
+        fun decode(text: String): ExportedPart? =
+            catchingFailure { noteJson.decodeFromString(serializer(), text) }.getOrNull()
+    }
 }
 
 /** Where the picture is. A museum may word its credit differently another day, and it is still the same picture. */

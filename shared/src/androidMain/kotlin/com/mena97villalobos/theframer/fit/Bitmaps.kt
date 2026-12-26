@@ -5,23 +5,40 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Rect
 
 private const val MATRIX_SIZE = 9
 
 /** No copy of a picture is made with fewer pixels across or down than this: nothing is drawn that small. */
 private const val SMALLEST_COPY = 128
 
+/** This bitmap, turned by [orientation] and stretched, on a new white sheet of [width] by [height] pixels. */
+internal fun Bitmap.onWhiteSheet(orientation: ExifOrientation, width: Int, height: Int): Bitmap =
+    onSheet(orientation, width, height, place = PixelRect(0, 0, width, height))
+
 /**
- * This bitmap, turned by [orientation] and stretched, on a new sheet of [width] by [height] pixels. The sheet is white:
- * a JPEG has no transparency, and would show the transparent parts of a picture in black.
+ * This bitmap, turned by [orientation] and stretched onto [place] of a new sheet of [width] by [height] pixels, over
+ * the [layers], which are painted first. Its place is white: a JPEG has no transparency, and would show the transparent
+ * parts of a picture in black.
  */
-internal fun Bitmap.onWhiteSheet(orientation: ExifOrientation, width: Int, height: Int): Bitmap {
-    val affine = sheetAffine(orientation, this.width, this.height, width, height)
+internal fun Bitmap.onSheet(
+    orientation: ExifOrientation,
+    width: Int,
+    height: Int,
+    place: PixelRect,
+    layers: List<PanelLayer> = emptyList(),
+): Bitmap {
+    val affine = placeAffine(orientation, this.width, this.height, place)
     val sheet = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-    sheet.eraseColor(Color.WHITE)
-    Canvas(sheet).drawBitmap(this, affine.toMatrix(), Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG))
+    val canvas = Canvas(sheet)
+    (layers + PanelLayer(place, Color.WHITE)).forEach { layer ->
+        canvas.drawRect(layer.part.toRect(), Paint().apply { color = layer.argb })
+    }
+    canvas.drawBitmap(this, affine.toMatrix(), Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG))
     return sheet
 }
+
+internal fun PixelRect.toRect(): Rect = Rect(left, top, right, bottom)
 
 /** Copies of this bitmap, each half as wide and as high as the one before, down to the size of a small picture. */
 internal fun Bitmap.halves(): List<Bitmap> = generateSequence(this) { it.half() }

@@ -31,7 +31,7 @@ internal fun largestSampleSizeKeeping(size: Int, target: Int): Int {
 /** The files a decoder makes smaller evenly. Of any other it drops the rows and the columns in between. */
 private val EvenlySampled = setOf("image/jpeg", "image/webp")
 
-/** The most pixels decoded to be made smaller afterwards: four panels, as many as a crop can have. */
+/** The most pixels decoded to be made smaller afterwards: four panels, as many as a crop without a margin can have. */
 private const val MOST_TO_HALVE = 4L * FramePanel.WIDTH * FramePanel.HEIGHT
 
 /**

@@ -1,5 +1,6 @@
 package com.mena97villalobos.theframer.fit
 
+import androidx.compose.ui.graphics.toArgb
 import com.mena97villalobos.theframer.core.ImageSource
 import com.mena97villalobos.theframer.core.PictureProblem
 import kotlinx.coroutines.CompletableDeferred
@@ -64,6 +65,22 @@ class ExportLibraryTest {
     }
 
     @Test
+    fun theSamePixelsAskedForAtTheSameMomentMakeOneFile() = runTest {
+        val written = CompletableDeferred<Unit>()
+        val library = library { written.await() }
+        val place = PixelRect(192, 192, 3456, 1776)
+        val framed = crop.copy(margin = PaintedMargin(place, MarginColour.Navy.color.toArgb()))
+        // Closer and farther again: the zoom comes back with another last decimal, the pixels are the same.
+        val files = listOf(1.2, 1.2000000000000002).map { zoom ->
+            async { library.fileFor(framed.copy(state = CropState(zoom, centerX = 2000.0, centerY = 1500.0))) }
+        }
+        runCurrent()
+        written.complete(Unit)
+        assertEquals(files.first().await(), files.last().await())
+        assertEquals(1, folder.written)
+    }
+
+    @Test
     fun anotherCropIsAnotherFileAndTheFirstOneIsStillKnown() = runTest {
         val library = library()
         val first = library.fileFor(crop)
@@ -71,6 +88,20 @@ class ExportLibraryTest {
         val turned = library.fileFor(crop.copy(original = photo.copy(orientation = ExifOrientation.Rotate180)))
         assertEquals(3, setOf(first, moved, turned).size)
         assertEquals(first, library.fileFor(crop))
+        assertEquals(3, folder.written)
+    }
+
+    @Test
+    fun everyMarginIsAFileOfItsOwnAndIsFoundAgain() = runTest {
+        val library = library()
+        val plain = library.fileFor(crop)
+        val place = PixelRect(906, 320, 2028, 1520)
+        val whole = crop.copy(rect = PixelRect(0, 0, 4000, 3000))
+        val polar = library.fileFor(whole.copy(margin = PaintedMargin(place, MarginColour.Polar.color.toArgb())))
+        val navy = library.fileFor(whole.copy(margin = PaintedMargin(place, MarginColour.Navy.color.toArgb())))
+        assertEquals(3, setOf(plain, polar, navy).size)
+        val again = whole.copy(margin = PaintedMargin(place, MarginColour.Polar.color.toArgb()))
+        assertEquals(polar, library.fileFor(again))
         assertEquals(3, folder.written)
     }
 

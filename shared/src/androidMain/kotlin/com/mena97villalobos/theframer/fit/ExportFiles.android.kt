@@ -54,6 +54,7 @@ internal fun exportedImage(file: File, note: ExportNote): ExportedImage = Export
     credit = note.credit,
     savedAtMillis = file.lastModified(),
     source = note.source,
+    adjustment = note.part?.encode(),
 )
 
 private object AndroidExportFiles : ExportFiles {
