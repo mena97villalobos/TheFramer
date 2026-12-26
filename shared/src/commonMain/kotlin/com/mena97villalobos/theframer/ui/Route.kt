@@ -18,6 +18,7 @@ internal fun Route.spokenName(tvName: String?): String = when (this) {
     Route.Tv -> tvName ?: "Connect your TV"
     Route.Settings -> "Settings"
     Route.Sources -> "Picture sources"
+    Route.Licences -> "Open-source licences"
 }
 
 /** The app's screens. Each feature package owns its own screen; this file only routes between them. */
@@ -59,4 +60,8 @@ sealed interface Route {
     /** Where the pictures come from and their licences. */
     @Serializable
     data object Sources : Route
+
+    /** The libraries and fonts in the app and their licences. */
+    @Serializable
+    data object Licences : Route
 }

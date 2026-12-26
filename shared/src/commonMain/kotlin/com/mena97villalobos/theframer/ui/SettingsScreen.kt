@@ -70,6 +70,13 @@ internal fun SettingsScreen(
                     onClickLabel = "Open",
                 )
                 RowDivider()
+                SettingsRow(
+                    title = "Open-source licences",
+                    support = "Libraries and fonts",
+                    onClick = { navigator.push(Route.Licences) },
+                    onClickLabel = "Open",
+                )
+                RowDivider()
                 SettingsRow(title = HOW_SENDING_WORKS, onClick = { explaining = true }, onClickLabel = "Read")
             }
         }

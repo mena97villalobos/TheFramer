@@ -225,6 +225,8 @@ private fun RouteContent(
         )
 
         Route.Sources -> SourcesScreen(onBack = navigator.pop)
+
+        Route.Licences -> LicencesScreen(onBack = navigator.pop)
     }
 }
 

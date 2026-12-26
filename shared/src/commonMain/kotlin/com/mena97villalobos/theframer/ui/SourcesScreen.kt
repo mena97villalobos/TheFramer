@@ -24,7 +24,10 @@ internal fun SourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         onBack = onBack,
         modifier = modifier,
     ) {
-        SectionBlurb("Every picture in the gallery is free to use. Its page and licence are with its details.")
+        SectionBlurb(
+            "Every picture may be shown at home, and most are free for any use. Its credit, page and licence are " +
+                "with its details. No museum or agency listed here takes part in this app or endorses it.",
+        )
         SettingsGroup(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) {
             lines.forEachIndexed { index, line ->
                 if (index > 0) RowDivider()

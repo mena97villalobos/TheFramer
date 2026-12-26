@@ -45,6 +45,7 @@ class RouteStackTest {
         Route.Tv,
         Route.Settings,
         Route.Sources,
+        Route.Licences,
     ) + galleryThemes.map { Route.Gallery(it.start) } + artworks.map { Route.Detail(it) }
 
     /** What Android does with the stack when it stops the app in the background and starts it again. */

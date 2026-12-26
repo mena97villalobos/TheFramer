@@ -1,10 +1,30 @@
 # TheFramer
 
-An Android app for a Samsung The Frame TV. It puts free-to-use art and your own photos on the TV's art mode over the
-local network, each one fitted to the Frame's 3840 x 2160 panel: filling it, or in a margin of a colour you choose.
+Put famous paintings, photographs, maps and your own photos on a Samsung The Frame TV, from an Android phone. Each
+picture is fitted to the TV's 3840 x 2160 panel, filling it or in a margin of a colour you choose, and goes straight to
+the TV's art mode over your Wi-Fi. No account, no subscription, no ads, no tracking.
 
-Android only for now. The code is Compose Multiplatform, with every screen and all logic in `:shared`, so an iOS app
-can be added later (see `CLAUDE.md`).
+<p>
+  <img src="docs/images/home.jpg" width="24%" alt="Home: a picture of the day, the TV, and the way to photos and the gallery">
+  <img src="docs/images/gallery.jpg" width="24%" alt="The gallery: paintings from every collection at once">
+  <img src="docs/images/adjust.jpg" width="24%" alt="Adjust: a painting in an antique white margin">
+  <img src="docs/images/tv.jpg" width="24%" alt="The pictures on the TV">
+</p>
+
+## Get it
+
+1. On a phone with Android 14 or later, download the APK from the
+   [latest release](https://github.com/mena97villalobos/TheFramer/releases/latest) and open it. Android asks once
+   whether your browser may install apps.
+2. Turn the TV on, with the phone on the same Wi-Fi. Open the TV's screen in the app, tap your TV, and press Allow on
+   the TV.
+
+It was tried on a 2026 Frame. Other years speak the same protocol in slightly different ways: what is known and what is
+not is [below](#the-tv-connection-what-is-known-and-what-is-not). Newer versions install over older ones; the app does
+not look for updates itself.
+
+TheFramer is an independent project. It is not made, endorsed or supported by Samsung or by any museum, library or
+agency named here. "Samsung" and "The Frame" are trademarks of Samsung Electronics.
 
 ## What it does
 
@@ -36,8 +56,8 @@ can be added later (see `CLAUDE.md`).
 - **Gallery.** Paintings, drawings and prints, photographs, space, and maps. It asks every collection of a kind at once
   and shows works as they arrive. One search asks them all; a sheet picks a single collection. An artwork opens as the
   TV will show it, with a switch to the whole picture, a star to save it, more by the same artist, a menu that saves a
-  copy to Photos or shares it, and the museum's facts under Details. The credit, with its licence, travels with the
-  picture the app makes.
+  copy to Photos or shares it, and the museum's facts under Details. The credit, with its licence, stays with the
+  picture in the app and goes along when you share it.
 - **On the TV.** The TV's screen connects by itself to the TV you used last and lists the pictures in its My Photos.
   Tap one to show it, add it to My picks or delete it; touch and hold, or Select, to choose several. Every delete asks
   first. Add pictures takes a photo, something from the gallery, or several of the kept pictures in one go.
@@ -47,8 +67,15 @@ can be added later (see `CLAUDE.md`).
 - **TV details.** Model, address, brightness and colour tone of art mode, and Forget this TV.
 - **Settings.** Light, dark or the phone's own theme, the picture sources with their licences, and the version.
 
-The app keeps the newest 20 pictures it made and deletes downloaded originals after 24 hours. Android backs up
-everything except the TV's pairing token and the pictures the app made.
+The app keeps the newest 20 pictures it made and deletes downloaded originals after 24 hours.
+
+## Privacy
+
+There is no server behind the app and nothing in it that counts or reports. It talks to your TV, and to the museums and
+archives below when you browse or search them; they see your internet address and what you search for, as a website
+would. Your photos leave the phone only for your TV, or when you share them yourself. Android's own backup includes the
+artworks you saved, your settings and the list of what you sent, but not the TV's pairing token or the pictures the app
+made.
 
 ## Where the pictures come from
 
@@ -66,7 +93,7 @@ line is shown whole. None of the collections needs a key, except the Smithsonian
 | Minneapolis | search.artsmia.org; opens on 32 chosen wide paintings | "Public domain", as the museum marks them. Above 800 px there is only the original: usually 3 to 15 MB, a few up to 58 MB |
 | Finland | 677 landscape paintings of the Finnish National Gallery, a list in the app made from its open data | CC0; search runs inside the list; 4000 px files, some enlarged a little by the gallery |
 | Commons | Wikimedia Commons; opens on 34 chosen paintings, then a search over the Google Art Project and other artworks | Public domain or CC0, checked again per record; 3840 px copies, never the originals |
-| Smithsonian | Open Access API, CC0 paintings of the American Art Museum and the Hirshhorn | Needs an api.data.gov key: release builds read it from klave (`theframer/smithsonian-api-key`), debug builds use the rate-limited `DEMO_KEY` |
+| Smithsonian | Open Access API, CC0 paintings of the American Art Museum and the Hirshhorn | Asked with api.data.gov's public `DEMO_KEY`: about 30 requests an hour and 50 a day for one internet connection. A build of your own can use your own free key: `-PsmithsonianApiKey=…` |
 | SMK | Open API of the National Gallery of Denmark | Hidden: api.smk.dk accepted no connections on 2026-12-19, 2026-12-20 or 2026-12-25. `SmkClient` is written from the documentation and untried; add it back in `GalleryCollections.kt` once the API answers |
 | **Drawings and prints** | | |
 | Cleveland | Open Access API, types Print and Drawing; opens on Hokusai, Hiroshige and watercolours | CC0, about 3400 px |
@@ -109,8 +136,9 @@ in to remove it. Pinch gestures and HEIC photos have not been tried on a phone.
 ## The TV connection: what is known and what is not
 
 The Frame's art mode has no public API. TheFramer speaks the local WebSocket protocol that open-source clients
-(`samsungtvws` and its forks, Home Assistant) use: `wss://<tv>:8002`, channel `com.samsung.art-app`, with a token
-that the TV issues once you press Allow on the TV. The tests run against an in-process fake TV.
+([samsungtvws](https://github.com/xchwarze/samsung-tv-ws-api) and its forks, Home Assistant) use: `wss://<tv>:8002`,
+channel `com.samsung.art-app`, with a token that the TV issues once you press Allow on the TV. The tests run against an
+in-process fake TV.
 
 - **Tried on a 2026 Frame.** On 2026-12-19 a 65" Frame (QN65LS03HEPXPA, `26_PTM_FTV`, art API 6.0.0.0) paired,
   reconnected with the stored token, took a 3840 x 2160 JPEG into My Photos and showed it full screen, from a Galaxy
@@ -121,8 +149,8 @@ that the TV issues once you press Allow on the TV. The tests run against an in-p
   The TV shows an Allow prompt; press it within about 30 seconds. The token is stored on the phone. If the TV forgets it
   (after a long power cut, for example), the next Send to TV or Connect pairs again. By itself the app connects only
   with a stored token and gives up after 10 seconds. One case is open, because it was never tried: a TV that forgot the
-  phone may show its Allow prompt when the TV's screen opens. The app never pairs with another device that has taken
-  over the TV's old address.
+  phone may show its Allow prompt when the TV's screen opens. The app never
+  pairs with a device at the TV's old address that gives another id.
 - **One connection, kept alive without pings.** Every screen shares it. The app sends no WebSocket pings, because it is
   not known whether the TV answers them. After 30 seconds of silence it asks `get_artmode_status` first, waits 3
   seconds, and reconnects once when there is no answer.
@@ -145,11 +173,11 @@ that the TV issues once you press Allow on the TV. The tests run against an in-p
   by its name. Typing the IP address always works.
 - **Library, slideshow, brightness and colour tone: not tried on a real TV yet.** Listing My Photos, thumbnails, delete,
   favourites, the slideshow and sending several have only run against the fake TV. The fake's replies copy the ones a
-  2022 Frame (art API 4.3.4.0) sent, as recorded in the open-source samsungframetv project, and that project's notes on
-  art API 6.0; none were seen on the 2026 Frame. What the app relies on:
+  2022 Frame (art API 4.3.4.0) sent, as the open-source samsungframetv project documents them, and that project's notes
+  on art API 6.0; none were seen on the 2026 Frame. What the app relies on:
   - `get_content_list` lists every folder, and a picture once per folder it is in. That is read from the recorded
     counts, not seen item by item: the 2022 Frame listed 204 entries, 71 in My Photos (`MY-C0002`), 65 in Favourites
-    (`MY-C0004`) and 67 in `MY-C0008`, which held one of the owner's own pictures as well as Art Store ones. The app
+    (`MY-C0004`) and 67 in `MY-C0008`, which held one of its owner's own pictures as well as Art Store ones. The app
     shows My Photos from `MY-C0002` and marks a picture as in the slideshow when it is also under `MY-C0004`; a
     picture listed only under another folder does not show. Art API 6.0 is reported to send some lists with `&#34;`
     for quotes, which the app decodes.
@@ -167,24 +195,32 @@ that the TV issues once you press Allow on the TV. The tests run against an in-p
   - Brightness and colour tone use `get_artmode_settings`, `set_brightness` and `set_color_temperature`. The app asks
     when TV details opens and sets a value when you let go of a slider.
 - The TV's certificate is self-signed, so the app does not verify it, as every known client does. Use it on a home
-  network you trust.
+  network you trust; [SECURITY.md](SECURITY.md) says what that means.
 
 ## Build
 
-The project is on gradle-platform, so Gradle needs a GitHub Packages login: `gpr.user` and `gpr.key` in
-`~/.gradle/gradle.properties`.
+JDK 21 and the Android SDK are all it takes; no account and no key.
 
 ```bash
-./gradlew :androidApp:assembleDebug
-scripts/check.sh full
+./gradlew :androidApp:installDebug
 ```
 
-## Platform pieces
+[CONTRIBUTING.md](CONTRIBUTING.md) has the checks, and how to try the app without a TV. The code is Kotlin and Compose
+Multiplatform: every screen and all logic are in `:shared`, with Android's part behind `expect`/`actual`, so that an
+iOS app can be added; `:androidApp` turns it into an APK.
 
-| Piece | What TheFramer uses |
-|---|---|
-| gradle-platform | Release `2026.12.9`; `kmp.compose` for `:shared`, `android.app` for `:androidApp` |
-| ComposeDesignSystem | Theme (`ThemePresets.Classic`, light or dark: the phone's setting, or the Appearance choice in Settings), components and tokens, from the platform catalog |
-| runner-manager | `theframer-1` on the NAS and `theframer-desk` on the desk ([.github/RUNNERS.md](.github/RUNNERS.md)) |
-| klave | `theframer/*` signing keystore; grants `theframer-release` and `theframer-packages` |
-| appdist | App `theframer`, group `personal`; `release.yml` uploads on a `vX.Y.Z` tag |
+Every push is checked, and every release built and signed, on GitHub's own machines. The signing key is in neither the
+repository nor the build: [release.yml](.github/workflows/release.yml) says how it works, and
+[SECURITY.md](SECURITY.md) how to check a download.
+
+## Credits
+
+- The TV's protocol was worked out by [samsungtvws](https://github.com/xchwarze/samsung-tv-ws-api) and its fork
+  [samsungframetv](https://github.com/NickWaterton/samsung-tv-ws-api), both LGPL-3.0, and by Home Assistant. TheFramer
+  is written from what they document and holds none of their code.
+- The pictures belong to the public thanks to the institutions [listed above](#where-the-pictures-come-from).
+- Libraries and fonts, with their licences, are in the app under Settings.
+
+## Licence
+
+[Apache License 2.0](LICENSE). It covers the code, not the pictures: each of those has its own terms, shown with it.
