@@ -1,0 +1,113 @@
+# detekt's rules for this repository. Only what differs from detekt's own defaults is here (buildUponDefaultConfig), and
+# the Compose and ktlint rule sets keep the defaults they come with. A key that no longer exists fails the build,
+# because `config.validation` is on.
+
+config:
+  validation: true
+  warningsAsErrors: true
+
+console-reports:
+  active: true
+  exclude:
+    - 'NotificationReport'
+    - 'FileBasedIssuesReport'
+    - 'LiteIssuesReport'
+
+# detekt's default test paths miss AGP 9's KMP Android test source sets (androidHostTest, androidDeviceTest) and the
+# wasm and Apple ones. Every rule whose default excludes test code gets this list instead (the anchor is on the first
+# rule; a top-level key of its own would fail validation).
+
+comments:
+  KDocReferencesNonPublicProperty:
+    excludes: &tests
+      - '**/test/**'
+      - '**/androidTest/**'
+      - '**/androidUnitTest/**'
+      - '**/androidInstrumentedTest/**'
+      - '**/androidHostTest/**'
+      - '**/androidDeviceTest/**'
+      - '**/commonTest/**'
+      - '**/jvmTest/**'
+      - '**/jsTest/**'
+      - '**/wasmJsTest/**'
+      - '**/iosTest/**'
+      - '**/appleTest/**'
+      - '**/nativeTest/**'
+  UndocumentedPublicClass:
+    excludes: *tests
+  UndocumentedPublicFunction:
+    excludes: *tests
+  UndocumentedPublicProperty:
+    excludes: *tests
+
+complexity:
+  LongMethod:
+    # A screen is one long composable by nature; its length is not its complexity.
+    ignoreAnnotated: ['Composable']
+  StringLiteralDuplication:
+    excludes: *tests
+  TooManyFunctions:
+    excludes: *tests
+
+exceptions:
+  InstanceOfCheckForException:
+    excludes: *tests
+  ThrowingExceptionsWithoutMessageOrCause:
+    excludes: *tests
+  TooGenericExceptionCaught:
+    # Off: coroutine and Ktor boundaries catch Exception on purpose, and the rule cannot tell those from mistakes.
+    active: false
+
+naming:
+  FunctionNaming:
+    excludes: *tests
+    # Composables are PascalCase.
+    ignoreAnnotated: ['Composable']
+
+performance:
+  SpreadOperator:
+    excludes: *tests
+
+potential-bugs:
+  LateinitUsage:
+    excludes: *tests
+  UnsafeCallOnNullableType:
+    excludes: *tests
+
+standard-library:
+  ForEachOnRange:
+    excludes: *tests
+
+style:
+  MagicNumber:
+    excludes:
+      - '**/test/**'
+      - '**/androidTest/**'
+      - '**/androidUnitTest/**'
+      - '**/androidInstrumentedTest/**'
+      - '**/androidHostTest/**'
+      - '**/androidDeviceTest/**'
+      - '**/commonTest/**'
+      - '**/jvmTest/**'
+      - '**/jsTest/**'
+      - '**/wasmJsTest/**'
+      - '**/iosTest/**'
+      - '**/appleTest/**'
+      - '**/nativeTest/**'
+      - '**/*.kts'
+    ignoreNumbers: ['-1', '0', '1', '2', '100']
+    # Stricter than the default: a number in a property or a local still needs a name.
+    ignorePropertyDeclaration: false
+    ignoreLocalVariableDeclaration: false
+    ignoreAnnotated: ['Preview']
+
+ktlint:
+  # Off by default in favour of style>UnusedImport, which needs type resolution, and detekt runs without it here.
+  NoUnusedImports:
+    active: true
+  # Both rewrap signatures against the Compose style (one parameter per line, trailing lambdas). The Compose rules
+  # cover parameter order and naming instead.
+  ClassSignature:
+    active: false
+  FunctionSignature:
+    active: false

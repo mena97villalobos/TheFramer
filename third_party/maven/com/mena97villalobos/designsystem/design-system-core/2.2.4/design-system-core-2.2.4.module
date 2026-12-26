@@ -1,0 +1,518 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "com.mena97villalobos.designsystem",
+    "module": "design-system-core",
+    "version": "2.2.4",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.9.3"
+    }
+  },
+  "variants": [
+    {
+      "name": "metadataApiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-metadata",
+        "org.jetbrains.kotlin.platform.type": "common"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-datetime",
+          "version": {
+            "requires": "0.8.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.21"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.runtime",
+          "module": "runtime",
+          "version": {
+            "requires": "1.12.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.foundation",
+          "module": "foundation",
+          "version": {
+            "requires": "1.12.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.material3",
+          "module": "material3",
+          "version": {
+            "requires": "1.9.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.ui",
+          "module": "ui",
+          "version": {
+            "requires": "1.12.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.material",
+          "module": "material-icons-core",
+          "version": {
+            "requires": "1.7.3"
+          }
+        },
+        {
+          "group": "io.coil-kt.coil3",
+          "module": "coil-compose",
+          "version": {
+            "requires": "3.6.2"
+          }
+        },
+        {
+          "group": "io.coil-kt.coil3",
+          "module": "coil-network-ktor3",
+          "version": {
+            "requires": "3.6.2"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-core",
+          "version": {
+            "requires": "3.5.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.ui",
+          "module": "ui-tooling-preview",
+          "version": {
+            "requires": "1.12.0"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-darwin",
+          "version": {
+            "requires": "3.5.1"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "design-system-core-metadata-2.2.4.jar",
+          "url": "design-system-core-2.2.4.jar",
+          "size": 168487,
+          "sha512": "a9940504fd08b29431d3226192e17385b14d9ca28ae70ca192215516b5f39fdeb5c08a4c062b33c77e51114a060c878d0400c6f34a08de71d0cfad730042978c",
+          "sha256": "22c0bd9a839cc9963386cf45b650a09f921a7cc08800b8110c185b7ce20d5a3c",
+          "sha1": "f5449ce8a81e9e6ebee7565ebea4a28af714ef2d",
+          "md5": "5d736ffbf3807d5fb2cd09d1c31457b5"
+        }
+      ]
+    },
+    {
+      "name": "metadataSourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.platform.type": "common"
+      },
+      "files": [
+        {
+          "name": "design-system-core-kotlin-2.2.4-sources.jar",
+          "url": "design-system-core-2.2.4-sources.jar",
+          "size": 435196,
+          "sha512": "7c22adb779b48608025f3eeed28364deffa5a833ba6b134481b6006bec5b8337dc6c55cda11b460c6ff2122dcd0080d0a953d28dc512cff7519e8e864153d1a1",
+          "sha256": "30f0d75dd955463ded0a769047cf387ada374dd25e274d5f1794dbb43155d412",
+          "sha1": "dc5431ccabd111c59bb6c889bb9f8cb20b324fc2",
+          "md5": "6a25f8f05c0920d0de92e69a2fc4b233"
+        }
+      ]
+    },
+    {
+      "name": "androidApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "available-at": {
+        "url": "../../design-system-core-android/2.2.4/design-system-core-android-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-core-android",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "androidRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "available-at": {
+        "url": "../../design-system-core-android/2.2.4/design-system-core-android-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-core-android",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "androidSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "available-at": {
+        "url": "../../design-system-core-android/2.2.4/design-system-core-android-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-core-android",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "desktopApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "available-at": {
+        "url": "../../design-system-core-desktop/2.2.4/design-system-core-desktop-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-core-desktop",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "desktopRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "available-at": {
+        "url": "../../design-system-core-desktop/2.2.4/design-system-core-desktop-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-core-desktop",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "desktopSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "available-at": {
+        "url": "../../design-system-core-desktop/2.2.4/design-system-core-desktop-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-core-desktop",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "iosArm64ApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-api",
+        "org.jetbrains.kotlin.native.target": "ios_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../design-system-core-iosarm64/2.2.4/design-system-core-iosarm64-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-core-iosarm64",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "iosArm64SourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.native.target": "ios_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../design-system-core-iosarm64/2.2.4/design-system-core-iosarm64-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-core-iosarm64",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "iosArm64ResourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.libraryelements": "kotlin-multiplatformresources",
+        "org.gradle.usage": "kotlin-multiplatformresources",
+        "org.jetbrains.kotlin.native.target": "ios_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../design-system-core-iosarm64/2.2.4/design-system-core-iosarm64-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-core-iosarm64",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "iosArm64MetadataElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-metadata",
+        "org.jetbrains.kotlin.native.target": "ios_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../design-system-core-iosarm64/2.2.4/design-system-core-iosarm64-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-core-iosarm64",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "iosSimulatorArm64ApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-api",
+        "org.jetbrains.kotlin.native.target": "ios_simulator_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../design-system-core-iossimulatorarm64/2.2.4/design-system-core-iossimulatorarm64-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-core-iossimulatorarm64",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "iosSimulatorArm64SourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.native.target": "ios_simulator_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../design-system-core-iossimulatorarm64/2.2.4/design-system-core-iossimulatorarm64-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-core-iossimulatorarm64",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "iosSimulatorArm64ResourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.libraryelements": "kotlin-multiplatformresources",
+        "org.gradle.usage": "kotlin-multiplatformresources",
+        "org.jetbrains.kotlin.native.target": "ios_simulator_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../design-system-core-iossimulatorarm64/2.2.4/design-system-core-iossimulatorarm64-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-core-iossimulatorarm64",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "iosSimulatorArm64MetadataElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-metadata",
+        "org.jetbrains.kotlin.native.target": "ios_simulator_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../design-system-core-iossimulatorarm64/2.2.4/design-system-core-iossimulatorarm64-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-core-iossimulatorarm64",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "jsApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-api",
+        "org.jetbrains.kotlin.js.compiler": "ir",
+        "org.jetbrains.kotlin.platform.type": "js"
+      },
+      "available-at": {
+        "url": "../../design-system-core-js/2.2.4/design-system-core-js-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-core-js",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "jsRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.js.compiler": "ir",
+        "org.jetbrains.kotlin.platform.type": "js"
+      },
+      "available-at": {
+        "url": "../../design-system-core-js/2.2.4/design-system-core-js-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-core-js",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "jsSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.js.compiler": "ir",
+        "org.jetbrains.kotlin.platform.type": "js"
+      },
+      "available-at": {
+        "url": "../../design-system-core-js/2.2.4/design-system-core-js-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-core-js",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "jsResourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.libraryelements": "kotlin-multiplatformresourcesjs",
+        "org.gradle.usage": "kotlin-multiplatformresourcesjs",
+        "org.jetbrains.kotlin.js.compiler": "ir",
+        "org.jetbrains.kotlin.platform.type": "js"
+      },
+      "available-at": {
+        "url": "../../design-system-core-js/2.2.4/design-system-core-js-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-core-js",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "wasmJsApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-api",
+        "org.jetbrains.kotlin.platform.type": "wasm",
+        "org.jetbrains.kotlin.wasm.target": "js"
+      },
+      "available-at": {
+        "url": "../../design-system-core-wasm-js/2.2.4/design-system-core-wasm-js-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-core-wasm-js",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "wasmJsRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.platform.type": "wasm",
+        "org.jetbrains.kotlin.wasm.target": "js"
+      },
+      "available-at": {
+        "url": "../../design-system-core-wasm-js/2.2.4/design-system-core-wasm-js-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-core-wasm-js",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "wasmJsSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.platform.type": "wasm",
+        "org.jetbrains.kotlin.wasm.target": "js"
+      },
+      "available-at": {
+        "url": "../../design-system-core-wasm-js/2.2.4/design-system-core-wasm-js-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-core-wasm-js",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "wasmJsResourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.libraryelements": "kotlin-multiplatformresourcesjs",
+        "org.gradle.usage": "kotlin-multiplatformresourcesjs",
+        "org.jetbrains.kotlin.platform.type": "wasm",
+        "org.jetbrains.kotlin.wasm.target": "js"
+      },
+      "available-at": {
+        "url": "../../design-system-core-wasm-js/2.2.4/design-system-core-wasm-js-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-core-wasm-js",
+        "version": "2.2.4"
+      }
+    }
+  ]
+}

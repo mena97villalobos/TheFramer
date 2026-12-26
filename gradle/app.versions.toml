@@ -1,8 +1,0 @@
-# Libraries only TheFramer uses, at the platform catalog's Ktor version (gradle-platform 2026.12.9: ktor 3.6.2).
-[versions]
-ktor = "3.6.2"
-
-[libraries]
-ktor-client-websockets = { module = "io.ktor:ktor-client-websockets", version.ref = "ktor" }
-ktor-network = { module = "io.ktor:ktor-network", version.ref = "ktor" }
-ktor-network-tls = { module = "io.ktor:ktor-network-tls", version.ref = "ktor" }

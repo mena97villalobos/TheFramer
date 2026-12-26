@@ -1,0 +1,130 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "url": "../../design-system/2.2.4/design-system-2.2.4.module",
+    "group": "com.mena97villalobos.designsystem",
+    "module": "design-system",
+    "version": "2.2.4",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.9.3"
+    }
+  },
+  "variants": [
+    {
+      "name": "androidApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "dependencies": [
+        {
+          "group": "com.mena97villalobos.designsystem",
+          "module": "design-system-core",
+          "version": {
+            "requires": "2.2.4"
+          }
+        },
+        {
+          "group": "com.mena97villalobos.designsystem",
+          "module": "design-system-fonts",
+          "version": {
+            "requires": "2.2.4"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.21"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "design-system.aar",
+          "url": "design-system-android-2.2.4.aar",
+          "size": 941,
+          "sha512": "3c0325e5820a34b7ca13d6844a964338d46f43172e0421cbd4dff5e660ce29ed2868be056ddfb227149bfb0dae9d17fe6df080e19601cd2af10561ae0d62f493",
+          "sha256": "26b3e8e4b371a6cdbd78f9e91b0f7c33f7b53beb9850a237a60ff3c81ad2f97b",
+          "sha1": "6b9042d690263e8380fd28a1c76b6a1000eb8a67",
+          "md5": "4c73d225e2a5d194f950db551254290c"
+        }
+      ]
+    },
+    {
+      "name": "androidRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "dependencies": [
+        {
+          "group": "com.mena97villalobos.designsystem",
+          "module": "design-system-core",
+          "version": {
+            "requires": "2.2.4"
+          }
+        },
+        {
+          "group": "com.mena97villalobos.designsystem",
+          "module": "design-system-fonts",
+          "version": {
+            "requires": "2.2.4"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.21"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "design-system.aar",
+          "url": "design-system-android-2.2.4.aar",
+          "size": 941,
+          "sha512": "3c0325e5820a34b7ca13d6844a964338d46f43172e0421cbd4dff5e660ce29ed2868be056ddfb227149bfb0dae9d17fe6df080e19601cd2af10561ae0d62f493",
+          "sha256": "26b3e8e4b371a6cdbd78f9e91b0f7c33f7b53beb9850a237a60ff3c81ad2f97b",
+          "sha1": "6b9042d690263e8380fd28a1c76b6a1000eb8a67",
+          "md5": "4c73d225e2a5d194f950db551254290c"
+        }
+      ]
+    },
+    {
+      "name": "androidSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "files": [
+        {
+          "name": "design-system-android-2.2.4-sources.jar",
+          "url": "design-system-android-2.2.4-sources.jar",
+          "size": 1222,
+          "sha512": "9afd271c26ebc90f56fcf193a01dec1ba2f4031836cd5f60e3cb8c70b8ecd1713172f9be4784903c1d7074b6c0d5d21a5ba5c67316a9507380f00776d0239689",
+          "sha256": "3a411879f78e917a810abb516ceea48b63338e8ddd6f15a9d5dfaf2467e3d03b",
+          "sha1": "611f477a374c508eed1e7f3f16318035dba595ba",
+          "md5": "dc743f082860303ba63a7a818d6525fe"
+        }
+      ]
+    }
+  ]
+}

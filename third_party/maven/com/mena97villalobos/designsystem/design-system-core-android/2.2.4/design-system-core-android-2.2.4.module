@@ -1,0 +1,200 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "url": "../../design-system-core/2.2.4/design-system-core-2.2.4.module",
+    "group": "com.mena97villalobos.designsystem",
+    "module": "design-system-core",
+    "version": "2.2.4",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.9.3"
+    }
+  },
+  "variants": [
+    {
+      "name": "androidApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-datetime",
+          "version": {
+            "requires": "0.8.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.21"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "design-system-core.aar",
+          "url": "design-system-core-android-2.2.4.aar",
+          "size": 2005110,
+          "sha512": "555772707b2e2170dc68179017244c30bd7d0b3a1755c42b5e5743689f3aff7da64472034249f89696031a6f7c117bcc485c5eff38f0c6de029b3290a9ed84e9",
+          "sha256": "d36213384422de886f1d295ccf23d7d705777b246ab2103a8824ca6d68bb4d16",
+          "sha1": "8b1867a120431bbe2d25827f0afe909b8f1cc022",
+          "md5": "688326fc0ca960552958d5324e12d607"
+        }
+      ]
+    },
+    {
+      "name": "androidRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-datetime",
+          "version": {
+            "requires": "0.8.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.21"
+          }
+        },
+        {
+          "group": "androidx.core",
+          "module": "core-ktx",
+          "version": {
+            "requires": "1.18.0"
+          }
+        },
+        {
+          "group": "androidx.activity",
+          "module": "activity-compose",
+          "version": {
+            "requires": "1.13.0"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-okhttp",
+          "version": {
+            "requires": "3.5.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.runtime",
+          "module": "runtime",
+          "version": {
+            "requires": "1.12.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.foundation",
+          "module": "foundation",
+          "version": {
+            "requires": "1.12.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.material3",
+          "module": "material3",
+          "version": {
+            "requires": "1.9.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.ui",
+          "module": "ui",
+          "version": {
+            "requires": "1.12.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.material",
+          "module": "material-icons-core",
+          "version": {
+            "requires": "1.7.3"
+          }
+        },
+        {
+          "group": "io.coil-kt.coil3",
+          "module": "coil-compose",
+          "version": {
+            "requires": "3.6.2"
+          }
+        },
+        {
+          "group": "io.coil-kt.coil3",
+          "module": "coil-network-ktor3",
+          "version": {
+            "requires": "3.6.2"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-core",
+          "version": {
+            "requires": "3.5.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.ui",
+          "module": "ui-tooling-preview",
+          "version": {
+            "requires": "1.12.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "design-system-core.aar",
+          "url": "design-system-core-android-2.2.4.aar",
+          "size": 2005110,
+          "sha512": "555772707b2e2170dc68179017244c30bd7d0b3a1755c42b5e5743689f3aff7da64472034249f89696031a6f7c117bcc485c5eff38f0c6de029b3290a9ed84e9",
+          "sha256": "d36213384422de886f1d295ccf23d7d705777b246ab2103a8824ca6d68bb4d16",
+          "sha1": "8b1867a120431bbe2d25827f0afe909b8f1cc022",
+          "md5": "688326fc0ca960552958d5324e12d607"
+        }
+      ]
+    },
+    {
+      "name": "androidSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "files": [
+        {
+          "name": "design-system-core-android-2.2.4-sources.jar",
+          "url": "design-system-core-android-2.2.4-sources.jar",
+          "size": 420557,
+          "sha512": "7fc765163b66cda621824b8209a3265738f907852a2afde3b79ad2d47634ad7b3a1245b7622f6841be6cb000647454aa652fd0062bc00fb9b6e1342064a3c436",
+          "sha256": "90635ec4fce01a3f7e598a3bccb63d877031f7d20750bc46277dbca21a650522",
+          "sha1": "dd3beec915d55b668e54ccb3afb38b3731e4c8f8",
+          "md5": "b7578778088655c5e670eedf05412eb0"
+        }
+      ]
+    }
+  ]
+}

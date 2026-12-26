@@ -1,0 +1,144 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "url": "../../design-system-fonts/2.2.4/design-system-fonts-2.2.4.module",
+    "group": "com.mena97villalobos.designsystem",
+    "module": "design-system-fonts",
+    "version": "2.2.4",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.9.3"
+    }
+  },
+  "variants": [
+    {
+      "name": "androidApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "dependencies": [
+        {
+          "group": "com.mena97villalobos.designsystem",
+          "module": "design-system-core",
+          "version": {
+            "requires": "2.2.4"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.21"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "design-system-fonts.aar",
+          "url": "design-system-fonts-android-2.2.4.aar",
+          "size": 1007668,
+          "sha512": "ecd3802a76fd2c10f8154481f51fd1682c31449e7136d46cf9e3763d4c94424addfc4f0fb20ba28ecab276861edff5e7476dd8c4a3bba71282d30d358e59ce7c",
+          "sha256": "9a28cb9d6b16d0773d9375ba7955802966bad6598ff2d5bfb8b557298c508234",
+          "sha1": "223f5be6295f325215438c9c0ce268a4556d87df",
+          "md5": "b6b9b8ea270226d7b5f336337e5c5e3c"
+        }
+      ]
+    },
+    {
+      "name": "androidRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "dependencies": [
+        {
+          "group": "com.mena97villalobos.designsystem",
+          "module": "design-system-core",
+          "version": {
+            "requires": "2.2.4"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.21"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.runtime",
+          "module": "runtime",
+          "version": {
+            "requires": "1.12.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.foundation",
+          "module": "foundation",
+          "version": {
+            "requires": "1.12.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.ui",
+          "module": "ui",
+          "version": {
+            "requires": "1.12.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.components",
+          "module": "components-resources",
+          "version": {
+            "requires": "1.12.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "design-system-fonts.aar",
+          "url": "design-system-fonts-android-2.2.4.aar",
+          "size": 1007668,
+          "sha512": "ecd3802a76fd2c10f8154481f51fd1682c31449e7136d46cf9e3763d4c94424addfc4f0fb20ba28ecab276861edff5e7476dd8c4a3bba71282d30d358e59ce7c",
+          "sha256": "9a28cb9d6b16d0773d9375ba7955802966bad6598ff2d5bfb8b557298c508234",
+          "sha1": "223f5be6295f325215438c9c0ce268a4556d87df",
+          "md5": "b6b9b8ea270226d7b5f336337e5c5e3c"
+        }
+      ]
+    },
+    {
+      "name": "androidSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "files": [
+        {
+          "name": "design-system-fonts-android-2.2.4-sources.jar",
+          "url": "design-system-fonts-android-2.2.4-sources.jar",
+          "size": 8866,
+          "sha512": "eac14b71b35384f43ce263695315a1bf9b5ea7f089a6bd8b31035ef1de3afd460f4fd1b30d085eb323d9ce00a372845daac6c6d636ebdb924119a85b7c0878cb",
+          "sha256": "23a9e6450a461c09e378868cd89e166f1f194f11bd33df55e2f58e56e97c9981",
+          "sha1": "8c073d0f03066b7a2de07a3cac5f0ffe986daf9f",
+          "md5": "67cf11e537a4ae9346d0e7ac81d0272f"
+        }
+      ]
+    }
+  ]
+}

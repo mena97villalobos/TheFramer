@@ -1,0 +1,476 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "com.mena97villalobos.designsystem",
+    "module": "design-system-fonts",
+    "version": "2.2.4",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.9.3"
+    }
+  },
+  "variants": [
+    {
+      "name": "metadataApiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-metadata",
+        "org.jetbrains.kotlin.platform.type": "common"
+      },
+      "dependencies": [
+        {
+          "group": "com.mena97villalobos.designsystem",
+          "module": "design-system-core",
+          "version": {
+            "requires": "2.2.4"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.21"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.runtime",
+          "module": "runtime",
+          "version": {
+            "requires": "1.12.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.foundation",
+          "module": "foundation",
+          "version": {
+            "requires": "1.12.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.ui",
+          "module": "ui",
+          "version": {
+            "requires": "1.12.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.components",
+          "module": "components-resources",
+          "version": {
+            "requires": "1.12.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "design-system-fonts-metadata-2.2.4.jar",
+          "url": "design-system-fonts-2.2.4.jar",
+          "size": 6966,
+          "sha512": "0e7aecc2d336f6c63b80612a60c328971c50932fb5b0ddf4c4a8dbee0a662519313748135312f3ca7e9233cfad27492de8618b4c295d68114aaf90ba0531807a",
+          "sha256": "862b1da8f39a721d9bd9ac0ae29bcbd3d3089f072a3f3761d5f46de0c89199c2",
+          "sha1": "e35daead896ae1d3120a7c935886c9d3737bb1dc",
+          "md5": "2577cff0f4ef8aa07cc2c1923e45c06d"
+        }
+      ]
+    },
+    {
+      "name": "metadataSourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.platform.type": "common"
+      },
+      "files": [
+        {
+          "name": "design-system-fonts-kotlin-2.2.4-sources.jar",
+          "url": "design-system-fonts-2.2.4-sources.jar",
+          "size": 7346,
+          "sha512": "b8d92677f988a58da0bba0de0893ef81562f7cdc19029678ae5bdaf9bb1e52c6819f6db239c890359e39e97d728e020eda871bc4a529b5ca51836fe4c3edaa31",
+          "sha256": "f9fb519f524278d99cd43bc436d24f7681e7d26a758a43d945aba9c37c1a17a9",
+          "sha1": "59709a13b299114a00b03a75f828e03f60a80cb9",
+          "md5": "2fa1b7379389a2ab6b6ec95ddc4ac85f"
+        }
+      ]
+    },
+    {
+      "name": "androidApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "available-at": {
+        "url": "../../design-system-fonts-android/2.2.4/design-system-fonts-android-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-fonts-android",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "androidRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "available-at": {
+        "url": "../../design-system-fonts-android/2.2.4/design-system-fonts-android-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-fonts-android",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "androidSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "available-at": {
+        "url": "../../design-system-fonts-android/2.2.4/design-system-fonts-android-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-fonts-android",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "desktopApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "available-at": {
+        "url": "../../design-system-fonts-desktop/2.2.4/design-system-fonts-desktop-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-fonts-desktop",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "desktopRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "available-at": {
+        "url": "../../design-system-fonts-desktop/2.2.4/design-system-fonts-desktop-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-fonts-desktop",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "desktopSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "available-at": {
+        "url": "../../design-system-fonts-desktop/2.2.4/design-system-fonts-desktop-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-fonts-desktop",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "iosArm64ApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-api",
+        "org.jetbrains.kotlin.native.target": "ios_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../design-system-fonts-iosarm64/2.2.4/design-system-fonts-iosarm64-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-fonts-iosarm64",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "iosArm64SourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.native.target": "ios_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../design-system-fonts-iosarm64/2.2.4/design-system-fonts-iosarm64-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-fonts-iosarm64",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "iosArm64ResourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.libraryelements": "kotlin-multiplatformresources",
+        "org.gradle.usage": "kotlin-multiplatformresources",
+        "org.jetbrains.kotlin.native.target": "ios_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../design-system-fonts-iosarm64/2.2.4/design-system-fonts-iosarm64-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-fonts-iosarm64",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "iosArm64MetadataElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-metadata",
+        "org.jetbrains.kotlin.native.target": "ios_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../design-system-fonts-iosarm64/2.2.4/design-system-fonts-iosarm64-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-fonts-iosarm64",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "iosSimulatorArm64ApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-api",
+        "org.jetbrains.kotlin.native.target": "ios_simulator_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../design-system-fonts-iossimulatorarm64/2.2.4/design-system-fonts-iossimulatorarm64-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-fonts-iossimulatorarm64",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "iosSimulatorArm64SourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.native.target": "ios_simulator_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../design-system-fonts-iossimulatorarm64/2.2.4/design-system-fonts-iossimulatorarm64-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-fonts-iossimulatorarm64",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "iosSimulatorArm64ResourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.libraryelements": "kotlin-multiplatformresources",
+        "org.gradle.usage": "kotlin-multiplatformresources",
+        "org.jetbrains.kotlin.native.target": "ios_simulator_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../design-system-fonts-iossimulatorarm64/2.2.4/design-system-fonts-iossimulatorarm64-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-fonts-iossimulatorarm64",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "iosSimulatorArm64MetadataElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-metadata",
+        "org.jetbrains.kotlin.native.target": "ios_simulator_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../design-system-fonts-iossimulatorarm64/2.2.4/design-system-fonts-iossimulatorarm64-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-fonts-iossimulatorarm64",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "jsApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-api",
+        "org.jetbrains.kotlin.js.compiler": "ir",
+        "org.jetbrains.kotlin.platform.type": "js"
+      },
+      "available-at": {
+        "url": "../../design-system-fonts-js/2.2.4/design-system-fonts-js-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-fonts-js",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "jsRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.js.compiler": "ir",
+        "org.jetbrains.kotlin.platform.type": "js"
+      },
+      "available-at": {
+        "url": "../../design-system-fonts-js/2.2.4/design-system-fonts-js-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-fonts-js",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "jsSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.js.compiler": "ir",
+        "org.jetbrains.kotlin.platform.type": "js"
+      },
+      "available-at": {
+        "url": "../../design-system-fonts-js/2.2.4/design-system-fonts-js-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-fonts-js",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "jsResourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.libraryelements": "kotlin-multiplatformresourcesjs",
+        "org.gradle.usage": "kotlin-multiplatformresourcesjs",
+        "org.jetbrains.kotlin.js.compiler": "ir",
+        "org.jetbrains.kotlin.platform.type": "js"
+      },
+      "available-at": {
+        "url": "../../design-system-fonts-js/2.2.4/design-system-fonts-js-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-fonts-js",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "wasmJsApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-api",
+        "org.jetbrains.kotlin.platform.type": "wasm",
+        "org.jetbrains.kotlin.wasm.target": "js"
+      },
+      "available-at": {
+        "url": "../../design-system-fonts-wasm-js/2.2.4/design-system-fonts-wasm-js-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-fonts-wasm-js",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "wasmJsRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.platform.type": "wasm",
+        "org.jetbrains.kotlin.wasm.target": "js"
+      },
+      "available-at": {
+        "url": "../../design-system-fonts-wasm-js/2.2.4/design-system-fonts-wasm-js-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-fonts-wasm-js",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "wasmJsSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.platform.type": "wasm",
+        "org.jetbrains.kotlin.wasm.target": "js"
+      },
+      "available-at": {
+        "url": "../../design-system-fonts-wasm-js/2.2.4/design-system-fonts-wasm-js-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-fonts-wasm-js",
+        "version": "2.2.4"
+      }
+    },
+    {
+      "name": "wasmJsResourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.libraryelements": "kotlin-multiplatformresourcesjs",
+        "org.gradle.usage": "kotlin-multiplatformresourcesjs",
+        "org.jetbrains.kotlin.platform.type": "wasm",
+        "org.jetbrains.kotlin.wasm.target": "js"
+      },
+      "available-at": {
+        "url": "../../design-system-fonts-wasm-js/2.2.4/design-system-fonts-wasm-js-2.2.4.module",
+        "group": "com.mena97villalobos.designsystem",
+        "module": "design-system-fonts-wasm-js",
+        "version": "2.2.4"
+      }
+    }
+  ]
+}
