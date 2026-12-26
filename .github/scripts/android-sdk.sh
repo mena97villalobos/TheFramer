@@ -1,13 +1,12 @@
 #!/bin/bash
-# Installs the Android platform gradle-platform 2026.12.6 compiles against (compileSdk 37.1) when the machine lacks it.
-# The runner image has 37.0 (self-hosted-manager runner/Dockerfile) and GitHub's ubuntu-24.04 may lag too. Both have
-# sdkmanager and accepted licences, and the SDK belongs to the job's user. Bump PLATFORM with the platform's compileSdk.
+# Installs the Android platform the build compiles against when the runner's SDK lacks it. Keep PLATFORM the same as
+# android-compileSdk and android-compileSdkMinor in gradle/libs.versions.toml.
 set -euo pipefail
 
 PLATFORM=android-37.1
 
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-[ -n "$sdk" ] || { echo "::error::Neither ANDROID_HOME nor ANDROID_SDK_ROOT is set on $RUNNER_NAME."; exit 1; }
+[ -n "$sdk" ] || { echo "::error::Neither ANDROID_HOME nor ANDROID_SDK_ROOT is set."; exit 1; }
 
 if [ -f "$sdk/platforms/$PLATFORM/android.jar" ]; then
   echo "$PLATFORM is installed."

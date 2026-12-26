@@ -1,0 +1,51 @@
+name: klave fetch
+description: Fetch secrets from a klave server with the job's GitHub OIDC token; mask them, export text secrets as environment variables and write file secrets under RUNNER_TEMP.
+
+inputs:
+  server-url:
+    description: klave's public origin, such as https://klave.example.com (no path). The OIDC token's audience is <server-url>/api/v1/ci.
+    required: false
+    default: ""
+  secrets:
+    description: >
+      One secret per line. ENV_NAME=project/name exports the value as ENV_NAME; file:NAME=project/name writes it to
+      RUNNER_TEMP/klave/<random>/NAME (mode 0600) and exports the path (as NAME upper-cased, every character other
+      than a letter or digit as _). Blank lines and # comments are ignored.
+    required: false
+    default: ""
+  export:
+    description: "true (default) writes the environment variables; false only sets the step outputs (values, files, dir)."
+    required: false
+    default: "true"
+  cleanup:
+    description: "true deletes this job's klave folder (every file secret fetched so far) and does nothing else."
+    required: false
+    default: "false"
+
+outputs:
+  dir:
+    description: The folder holding this step's file secrets (empty when it fetched none).
+    value: ${{ steps.fetch.outputs.dir }}
+  files:
+    description: JSON object from each file secret's exported name to its path.
+    value: ${{ steps.fetch.outputs.files }}
+  values:
+    description: "export: false only. JSON object from each text secret's name to its value (masked in the log)."
+    value: ${{ steps.fetch.outputs.values }}
+  count:
+    description: How many secret lines were fetched.
+    value: ${{ steps.fetch.outputs.count }}
+
+runs:
+  using: composite
+  steps:
+    - id: fetch
+      shell: bash
+      # Inputs reach the script through the environment, never pasted into it.
+      env:
+        KLAVE_SERVER_URL: ${{ inputs.server-url }}
+        KLAVE_SECRETS: ${{ inputs.secrets }}
+        KLAVE_EXPORT: ${{ inputs.export }}
+        KLAVE_CLEANUP: ${{ inputs.cleanup }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: bash "$ACTION_PATH/fetch.sh"

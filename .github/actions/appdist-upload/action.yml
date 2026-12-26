@@ -1,0 +1,90 @@
+name: appdist upload
+description: Upload a build (an APK, a desktop installer or a Windows Phone .appx) to an appdist server and distribute it to tester groups.
+
+inputs:
+  server-url:
+    description: Base URL of the appdist server, e.g. https://dist.example.com. Also the audience of the GitHub OIDC token.
+    required: true
+  app:
+    description: The app's slug on the server.
+    required: true
+  file:
+    description: Path of the file to upload (.apk, .dmg, .msi, .deb or .appx).
+    required: true
+  platform:
+    description: android, desktop or windowsphone.
+    required: false
+    default: android
+  groups:
+    description: Comma-separated group aliases to distribute to. Unknown aliases fail the step.
+    required: false
+    default: ""
+  release-notes:
+    description: Release notes text. Use this or release-notes-file, not both.
+    required: false
+    default: ""
+  release-notes-file:
+    description: Path of a file holding the release notes.
+    required: false
+    default: ""
+  token:
+    description: Static app token (appdist_...), a fallback for when GitHub OIDC cannot be used. Pass it from a secret.
+    required: false
+    default: ""
+  kind:
+    description: Desktop only, required there. dmg, msi or deb. On windowsphone it may be appx, the default.
+    required: false
+    default: ""
+  version-name:
+    description: Desktop only, required there. Android reads it from the manifest.
+    required: false
+    default: ""
+  version-code:
+    description: Desktop only, required there; every OS's upload of one build shares it. Android reads it from the manifest.
+    required: false
+    default: ""
+  abi:
+    description: Android only. arm64-v8a, armeabi-v7a, x86_64, x86 or universal (the server's default).
+    required: false
+    default: ""
+
+outputs:
+  release-id:
+    description: The release the file went into.
+    value: ${{ steps.upload.outputs.release-id }}
+  release-url:
+    description: The release's page in the admin UI.
+    value: ${{ steps.upload.outputs.release-url }}
+  version-code:
+    description: The release's version code.
+    value: ${{ steps.upload.outputs.version-code }}
+  version-name:
+    description: The release's version name.
+    value: ${{ steps.upload.outputs.version-name }}
+  form-factor:
+    description: "Android: phone or watch, as the server read it from the APK's manifest (an APK that requires android.hardware.type.watch is a watch build, its own release beside the phone one). Empty on desktop, and from a server that predates form factors."
+    value: ${{ steps.upload.outputs.form-factor }}
+  duplicate:
+    description: "true when the same file was already in the release (a retried run); nothing changed."
+    value: ${{ steps.upload.outputs.duplicate }}
+
+runs:
+  using: composite
+  steps:
+    - id: upload
+      shell: bash
+      env:
+        APPDIST_SERVER_URL: ${{ inputs.server-url }}
+        APPDIST_APP: ${{ inputs.app }}
+        APPDIST_FILE: ${{ inputs.file }}
+        APPDIST_PLATFORM: ${{ inputs.platform }}
+        APPDIST_GROUPS: ${{ inputs.groups }}
+        APPDIST_RELEASE_NOTES: ${{ inputs.release-notes }}
+        APPDIST_RELEASE_NOTES_FILE: ${{ inputs.release-notes-file }}
+        APPDIST_TOKEN: ${{ inputs.token }}
+        APPDIST_KIND: ${{ inputs.kind }}
+        APPDIST_VERSION_NAME: ${{ inputs.version-name }}
+        APPDIST_VERSION_CODE: ${{ inputs.version-code }}
+        APPDIST_ABI: ${{ inputs.abi }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: bash "$ACTION_PATH/upload.sh"
