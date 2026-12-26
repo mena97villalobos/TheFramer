@@ -3,10 +3,11 @@ package com.mena97villalobos.theframer.tv.protocol
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
 import io.ktor.client.plugins.websocket.webSocketSession
-import io.ktor.client.request.get
 import io.ktor.client.request.header
-import io.ktor.client.statement.bodyAsText
+import io.ktor.client.request.prepareGet
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.HttpHeaders
+import io.ktor.utils.io.readRemaining
 import io.ktor.websocket.Frame
 import io.ktor.websocket.close
 import io.ktor.websocket.readText
@@ -18,6 +19,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.io.readString
 import kotlin.random.Random
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -48,6 +50,9 @@ private fun randomUuid(): String = Uuid.random().toString()
 
 private const val CONNECTION_ID_BOUND = 1L shl 32
 
+/** A TV answers with about 2 KB. Anything on the network may answer a search, so no more than this is read. */
+private const val MAX_DEVICE_INFO_BYTES = 64L * 1024
+
 /**
  * The Frame's local art API: REST device info, pairing on the remote-control channel, and the art channel.
  * [http] must have the WebSockets plugin installed; its engine decides TLS (certificate checks off for the TV only).
@@ -66,7 +71,9 @@ internal class FrameTvClient(
             withTimeoutOrNull(timeoutMillis) {
                 // One-off request: a kept-alive connection would sit in the pool until the TV closes it, and the
                 // next request (retries are off for the TV) would fail on it with "unexpected end of stream".
-                http.get(endpoint.deviceInfoUrl()) { header(HttpHeaders.Connection, "close") }.bodyAsText()
+                http.prepareGet(endpoint.deviceInfoUrl()) { header(HttpHeaders.Connection, "close") }.execute {
+                    it.bodyAsChannel().readRemaining(MAX_DEVICE_INFO_BYTES).readString()
+                }
             }
         } ?: throw FrameTvException.Unreachable("the TV at ${endpoint.host}")
         return parseDeviceInfo(body) ?: throw FrameTvException.Protocol("device info has no device")
@@ -118,7 +125,7 @@ internal class FrameTvClient(
         }
         // A TV that connects but never says ready is used anyway; older firmware may skip it.
         if (outcome == TvFrame.Ready || (outcome == null && connected)) {
-            return ArtSession(session, d2d, timeouts, newId, newConnectionId, receiver)
+            return ArtSession(session, endpoint.host, d2d, timeouts, newId, newConnectionId, receiver)
         }
         session.closeQuietly()
         throw if (outcome == null) FrameTvException.NotReady() else FrameTvException.TokenRejected()

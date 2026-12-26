@@ -53,12 +53,9 @@ private val lenientJson = Json {
     isLenient = true
 }
 
-/** A field as text whatever its JSON type; null when missing or JSON null. */
-internal fun JsonObject.string(key: String): String? = when (val value = this[key]) {
-    null, is JsonNull -> null
-    is JsonPrimitive -> value.contentOrNull
-    else -> value.toString()
-}
+/** A string, number or bool as text; null when missing, JSON null, or an object or a list where none belongs. */
+internal fun JsonObject.string(key: String): String? =
+    (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
 
 /** Parses a JSON value that may be an object or a string holding an object (the TV double-encodes). */
 internal fun JsonElement?.decodeNestedObject(): JsonObject? = when (this) {

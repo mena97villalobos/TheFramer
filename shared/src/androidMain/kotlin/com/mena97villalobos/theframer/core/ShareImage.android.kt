@@ -22,6 +22,8 @@ internal actual fun rememberShareImage(): (image: ExportedImage, title: String) 
                 type = "image/jpeg"
                 putExtra(Intent.EXTRA_STREAM, uri)
                 putExtra(Intent.EXTRA_TITLE, title)
+                // ESO and ESA ask for their credit wherever a picture goes, so it goes with it.
+                image.credit?.let { putExtra(Intent.EXTRA_TEXT, it.asText()) }
                 // The clip gives the share sheet its preview, and carries the read grant through it.
                 clipData = ClipData.newUri(context.contentResolver, title, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

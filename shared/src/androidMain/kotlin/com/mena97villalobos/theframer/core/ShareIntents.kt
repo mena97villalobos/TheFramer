@@ -3,6 +3,7 @@ package com.mena97villalobos.theframer.core
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
+import com.mena97villalobos.theframer.fit.TOO_LARGE
 import com.mena97villalobos.theframer.fit.catchingFailure
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -93,15 +94,20 @@ private fun isPicture(file: File): Boolean {
 }
 
 /**
- * Copies what [open] gives into a new file in [dir]. No file stays behind when it is no picture, when reading fails, or
- * when the user gave up on it: a picture that is still in the cloud can take minutes, so that is looked at between two
- * pieces and not only at the end.
+ * Copies what [open] gives into a new file in [dir]. No file stays behind when it is no picture, when it is larger than
+ * [maxBytes], when reading fails, or when the user gave up on it: a picture that is still in the cloud can take
+ * minutes, so that is looked at between two pieces and not only at the end.
  */
-internal suspend fun copyPicture(dir: File, open: () -> InputStream?, isPicture: (File) -> Boolean): File {
+internal suspend fun copyPicture(
+    dir: File,
+    open: () -> InputStream?,
+    maxBytes: Long = MAX_PICTURE_BYTES,
+    isPicture: (File) -> Boolean,
+): File {
     val copy = File(dir.apply { mkdirs() }, "shared-${System.currentTimeMillis()}")
     try {
         val stream = checkNotNull(open()) { "Nothing to read at the address." }
-        stream.use { input -> copy.outputStream().use { output -> input.copyWhileWanted(output) } }
+        stream.use { input -> copy.outputStream().use { output -> input.copyWhileWanted(output, maxBytes) } }
         if (!isPicture(copy)) throw PictureProblem(ONLY_PICTURES)
         currentCoroutineContext().ensureActive()
     } catch (failure: Exception) {
@@ -111,11 +117,14 @@ internal suspend fun copyPicture(dir: File, open: () -> InputStream?, isPicture:
     return copy
 }
 
-private suspend fun InputStream.copyWhileWanted(output: OutputStream) {
+private suspend fun InputStream.copyWhileWanted(output: OutputStream, maxBytes: Long) {
     val piece = ByteArray(DEFAULT_BUFFER_SIZE)
+    var copied = 0L
     var size = read(piece)
     while (size >= 0) {
         currentCoroutineContext().ensureActive()
+        copied += size
+        if (copied > maxBytes) throw PictureProblem(TOO_LARGE)
         output.write(piece, 0, size)
         size = read(piece)
     }

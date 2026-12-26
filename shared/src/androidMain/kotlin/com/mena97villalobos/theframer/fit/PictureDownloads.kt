@@ -1,5 +1,6 @@
 package com.mena97villalobos.theframer.fit
 
+import com.mena97villalobos.theframer.core.MAX_PICTURE_BYTES
 import com.mena97villalobos.theframer.core.PictureProblem
 import io.ktor.client.HttpClient
 import io.ktor.client.request.prepareGet
@@ -36,6 +37,7 @@ private const val CUT_OFF = "The download was cut off. Try again."
 internal class PictureDownloads(
     private val dir: File,
     private val http: HttpClient,
+    private val maxBytes: Long = MAX_PICTURE_BYTES,
     private val opens: (File) -> Boolean,
 ) {
     private val locks = ConcurrentHashMap<String, Mutex>()
@@ -72,7 +74,7 @@ internal class PictureDownloads(
         try {
             http.prepareGet(url).execute { response ->
                 answered = true
-                response.saveTo(part, onProgress)
+                response.saveTo(part, maxBytes, onProgress)
             }
             val problem = when {
                 // Also a web page sent in the picture's place. The content type would not tell: some museums send real
@@ -92,14 +94,15 @@ internal class PictureDownloads(
     }
 }
 
-/** Writes the whole body to [part]. */
-private suspend fun HttpResponse.saveTo(part: File, onProgress: (Float) -> Unit) {
+/** Writes the whole body to [part], unless it is larger than [maxBytes]. */
+private suspend fun HttpResponse.saveTo(part: File, maxBytes: Long, onProgress: (Float) -> Unit) {
     if (!status.isSuccess()) throw PictureProblem(REFUSED)
     // Absent when the server does not say, and when the body was compressed on the way.
     val expected = contentLength()?.takeIf { it > 0 }
     val body = bodyAsChannel()
     val received = storing { part.outputStream() }.use { output ->
         body.copyInto(output) { count ->
+            requireSize(count, maxBytes)
             if (expected != null) onProgress((count * PERCENT / expected).toFloat() / PERCENT)
         }
     }
@@ -107,6 +110,10 @@ private suspend fun HttpResponse.saveTo(part: File, onProgress: (Float) -> Unit)
     // A connection lost on the way can end the body like a complete one, so what is here has to be checked.
     val lost = body.closedCause
     if (lost != null || (expected != null && received != expected)) throw PictureProblem(CUT_OFF, lost)
+}
+
+private fun requireSize(bytes: Long, maxBytes: Long) {
+    if (bytes > maxBytes) throw PictureProblem(TOO_LARGE)
 }
 
 /** Copies this channel to [output] and returns how many bytes that was, telling [onCount] after each piece. */

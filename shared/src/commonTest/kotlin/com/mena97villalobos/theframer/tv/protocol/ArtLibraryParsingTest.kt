@@ -14,18 +14,18 @@ class ArtLibraryParsingTest {
         ArtReply(buildJsonObject { fields.forEach { (key, value) -> put(key, value) } })
 
     @Test
-    fun contentListReadsTheRecordedShape() {
-        // The shape a 2022 Frame sent (samsungframetv device fixture), with a My Photos item from the 2021 Frame's.
+    fun contentListReadsTheDocumentedShape() {
+        // The fields a 2022 Frame sends, as the samsungframetv project documents them, with made-up values.
         val list =
-            """[{"content_id": "SAM-S0397", "category_id": "MY-C0008", "slideshow": "true", "matte_id": "none",""" +
+            """[{"content_id": "SAM-S0001", "category_id": "MY-C0008", "slideshow": "true", "matte_id": "none",""" +
                 """ "width": 3840, "height": 2160, "image_date": "", "content_type": "server"},""" +
                 """ {"content_id": "MY_F0020", "category_id": "MY-C0002", "width": 3838, "height": 2160,""" +
-                """ "image_date": "2021:08:15 06:34:10", "content_type": "usb"}, {"category_id": "MY-C0002"}]"""
+                """ "image_date": "2021:02:03 04:05:06", "content_type": "usb"}, {"category_id": "MY-C0002"}]"""
         val items = parseContentList(reply("content_list" to list))
-        assertEquals(listOf("SAM-S0397", "MY_F0020"), items.map { it.contentId })
+        assertEquals(listOf("SAM-S0001", "MY_F0020"), items.map { it.contentId })
         assertNull(items[0].imageDate)
         assertEquals(3838, items[1].width)
-        assertEquals("2021:08:15 06:34:10", items[1].imageDate)
+        assertEquals("2021:02:03 04:05:06", items[1].imageDate)
     }
 
     @Test
@@ -55,22 +55,22 @@ class ArtLibraryParsingTest {
     }
 
     @Test
-    fun slideshowStatusAsRecorded() {
+    fun slideshowStatusAsDocumented() {
         val status = parseSlideshowStatus(
             reply(
                 "value" to "1440",
                 "category_id" to "MY-C0004",
-                "current_content_id" to "SAM-S0397",
+                "current_content_id" to "SAM-S0001",
                 "type" to "shuffleslideshow",
             ),
         )
-        assertEquals(SlideshowStatus(1440, "MY-C0004", shuffle = true, currentContentId = "SAM-S0397"), status)
+        assertEquals(SlideshowStatus(1440, "MY-C0004", shuffle = true, currentContentId = "SAM-S0001"), status)
         assertNull(parseSlideshowStatus(reply("value" to "off", "type" to "slideshow")).minutes)
     }
 
     @Test
-    fun theLookOfArtModeAsRecorded() {
-        // From the 2022 Frame's fixture in the samsungframetv project.
+    fun theLookOfArtModeAsDocumented() {
+        // The fields a 2022 Frame sends, as the samsungframetv project documents them.
         val data = """[{"item": "brightness", "value": "0", "min": "0", "max": "10"},""" +
             """ {"item": "color_temperature", "value": "3", "min": "-5", "max": "5"},""" +
             """ {"item": "motion_timer", "value": "off", "valid_values": "[\"off\", \"5\"]"}]"""

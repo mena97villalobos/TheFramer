@@ -75,17 +75,22 @@ internal fun selectImageRequest(id: String, contentId: String): ArtRequest = art
 /** Where to open the D2D upload socket, from a `ready_to_use` reply. */
 internal data class D2dConnection(val ip: String, val port: Int, val key: String, val secured: Boolean)
 
-/** Reads `conn_info` (a JSON string, or an object on some versions) out of a `ready_to_use` reply. */
-internal fun parseConnInfo(reply: ArtReply): D2dConnection? {
+private const val LAST_PORT = 65_535
+
+/**
+ * Reads `conn_info` (a JSON string, or an object on some versions) out of a `ready_to_use` reply. The transfer goes to
+ * [host], the TV this app is connected to, whatever address the reply names: a reply must not be able to send a
+ * picture to another device or to the internet.
+ */
+internal fun parseConnInfo(reply: ArtReply, host: String): D2dConnection? {
     val info = reply.body["conn_info"].decodeNestedObject()
-    val ip = info?.string("ip")?.takeIf { it.isNotBlank() }
-    val port = info?.string("port")?.trim()?.toIntOrNull()
+    val port = info?.string("port")?.trim()?.toIntOrNull()?.takeIf { it in 1..LAST_PORT }
     val key = info?.string("key")
-    return if (ip == null || port == null || key == null) {
+    return if (port == null || key == null) {
         null
     } else {
         val secured = info.string("secured")?.toBooleanStrictOrNull() == true
-        D2dConnection(ip = ip, port = port, key = key, secured = secured)
+        D2dConnection(ip = host, port = port, key = key, secured = secured)
     }
 }
 

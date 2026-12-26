@@ -127,7 +127,7 @@ internal fun TvPictureGrid(
                 )
             }
         }
-        itemsIndexed(listing.pictures, key = { _, picture -> picture.contentId }) { index, picture ->
+        itemsIndexed(listing.pictures, key = { _, picture -> "picture:${picture.contentId}" }) { index, picture ->
             PictureTile(
                 picture = picture,
                 spoken = picture.spokenTitle(index + 1, listing.pictures.size),

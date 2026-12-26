@@ -76,7 +76,7 @@ class PictureDownloadsTest {
     /** Like the app's own client for pictures, which waits longer for a silent server. */
     private val http = HttpClient(OkHttp) { install(HttpTimeout) { socketTimeoutMillis = 500 } }
 
-    private val downloads = PictureDownloads(dir, http, ::startsLikeAPicture)
+    private val downloads = PictureDownloads(dir, http, opens = ::startsLikeAPicture)
 
     /** Like the phone's own check, this reads the start of the file only, so it accepts half a picture. */
     private fun startsLikeAPicture(file: File): Boolean =
@@ -132,6 +132,19 @@ class PictureDownloadsTest {
             out.write("\r\n".toByteArray())
         }.use { server ->
             repeat(20) { assertEquals("The download was cut off. Try again.", failureOf(server).message) }
+            assertNothingKept()
+        }
+    }
+
+    @Test
+    fun aDownloadThatDoesNotStopIsGivenUp() {
+        val small = PictureDownloads(dir, http, maxBytes = PICTURE_BYTES / 2L, opens = ::startsLikeAPicture)
+        RawServer { out ->
+            out.head("Content-Type: image/jpeg")
+            out.write(picture)
+        }.use { server ->
+            val problem = assertFailsWith<PictureProblem> { runBlocking(Dispatchers.IO) { small.fetch(server.url) } }
+            assertEquals("This picture is too large for the phone to open.", problem.message)
             assertNothingKept()
         }
     }

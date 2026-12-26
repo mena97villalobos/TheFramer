@@ -49,6 +49,15 @@ class CopyPictureTest {
     }
 
     @Test
+    fun aPictureLargerThanTheLimitLeavesNoFile() = runBlocking<Unit> {
+        val problem = assertFailsWith<PictureProblem> {
+            copyPicture(dir, open = { picture.inputStream() }, maxBytes = picture.size - 1L, isPicture = { true })
+        }
+        assertEquals("This picture is too large for the phone to open.", problem.message)
+        assertEquals(emptyList(), dir.list().orEmpty().toList())
+    }
+
+    @Test
     fun whatIsNoPictureAndWhatBreaksOffLeavesNoFile() = runBlocking<Unit> {
         val problem = assertFailsWith<PictureProblem> {
             copyPicture(dir, open = { picture.inputStream() }, isPicture = { false })

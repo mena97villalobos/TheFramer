@@ -48,8 +48,9 @@ import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 
 /**
- * A fake Samsung The Frame, written from the message sequences in the protocol research note (section 9), not from
- * the app's client code. It shares no builder or parser with the client: every frame is assembled here by hand.
+ * A fake Samsung The Frame, written from the message sequences open-source clients document (samsungtvws and
+ * samsungframetv, see the README), not from the app's client code. It shares no builder or parser with the client:
+ * every frame is assembled here by hand.
  *
  * - WebSocket channels `samsung.remote.control` (pairing) and `com.samsung.art-app` on [wsPort], plain ws.
  * - REST device info `GET /api/v2/` on [httpPort], plain http.
@@ -281,7 +282,7 @@ class FakeFrameTv(
         if (token != null && token in issuedTokens) {
             val listedName = if (behaviour.strangerToken == null) name else "U21hcnRUaGluZ3M="
             val listedToken = behaviour.strangerToken ?: token
-            // Reconnect with a known token: the 2025 shape, token only under clients[].attributes (X#166).
+            // Reconnect with a known token: the 2025 shape, token only under clients[].attributes.
             send(
                 """{"event":"ms.channel.connect","from":"host","data":{"clients":[""" +
                     """{"attributes":{"name":null},"deviceName":"Smart Device","id":"$hostClientId","isHost":true},""" +
@@ -618,12 +619,12 @@ class FakeFrameTv(
     companion object {
         private const val BACKLOG = 8
         private const val STOP_MILLIS = 500L
-        private const val TOKEN_BASE = 10_722_746
+        private const val TOKEN_BASE = 11_112_222
         private const val KEY_LENGTH = 8
         private const val READ_TIMEOUT_MILLIS = 10_000
         private const val MAX_UPLOAD_BYTES = 64L * 1024 * 1024
 
-        /** The raw frame seen in N#3, trailing newline included. */
+        /** As a TV sends it, trailing newline included. */
         private const val TIME_OUT_FRAME = """{"event":"ms.channel.timeOut"}""" + "\n"
     }
 }

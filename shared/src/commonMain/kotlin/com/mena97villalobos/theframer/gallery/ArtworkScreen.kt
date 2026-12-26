@@ -71,8 +71,11 @@ internal fun ArtworkScreen(
     val sideBySide = landscape
     val browser = LocalUriHandler.current
     val openPage: () -> Unit = {
-        catchingFailure { browser.openUri(artwork.objectUrl) }
-            .onFailure { toasts?.show("No app on this phone can open the page.") }
+        catchingFailure {
+            // It comes from the source's answer: a web page, and no other app's link.
+            require(artwork.objectUrl.startsWith("https://") || artwork.objectUrl.startsWith("http://"))
+            browser.openUri(artwork.objectUrl)
+        }.onFailure { toasts?.show("No app on this phone can open the page.") }
     }
     val actions: @Composable (Modifier) -> Unit = { place ->
         ButtonPair(

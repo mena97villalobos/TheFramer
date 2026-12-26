@@ -19,10 +19,10 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import javax.net.ssl.SSLContext
 
 /**
- * The fake TV's art library: listing, thumbnails, delete, favourites and the slideshow. The reply shapes are copied
- * from the replies a 2022 Frame (art API 4.3.4.0) sent, as recorded in the samsungframetv project's device fixture
- * `tests/fixtures/devices/2022_frame_QN43LS03B.json`, and from that project's notes on art API 6.0. Nothing here was
- * seen on the owner's 2026 Frame.
+ * The fake TV's art library: listing, thumbnails, delete, favourites and the slideshow. The replies have the
+ * fields of those a 2022 Frame (art API 4.3.4.0) sent, as the samsungframetv project documents them
+ * (https://github.com/NickWaterton/samsung-tv-ws-api), and of that project's notes on art API 6.0. The values are made
+ * up, and nothing here was seen on a real 2026 Frame.
  *
  * - `get_content_list` lists My Photos (`MY-C0002`), one Art Store picture (`MY-C0008`), and each favourite a second
  *   time under `MY-C0004`.

@@ -5,6 +5,8 @@ import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import kotlinx.coroutines.runBlocking
 import java.net.InetAddress
+import java.net.ServerSocket
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -39,6 +41,35 @@ class TvHttpClientTlsTest {
             client.close()
             responder.join(5_000)
             server.close()
+        }
+    }
+
+    @Test
+    fun aRedirectIsNotFollowed() = runBlocking {
+        val server = ServerSocket(0, 2, InetAddress.getByName("127.0.0.1"))
+        val asked = AtomicInteger()
+        val responder = thread(isDaemon = true) {
+            while (true) {
+                val socket = runCatching { server.accept() }.getOrNull() ?: break
+                socket.use {
+                    asked.incrementAndGet()
+                    val input = it.getInputStream().bufferedReader()
+                    while (input.readLine().orEmpty().isNotEmpty()) {
+                        // Read the request headers up to the blank line.
+                    }
+                    val head = listOf("HTTP/1.1 302 Found", "Location: /elsewhere", "Content-Length: 0", "", "")
+                    it.getOutputStream().write(head.joinToString("\r\n").toByteArray())
+                }
+            }
+        }
+        val client = createTvHttpClient()
+        try {
+            assertEquals(302, client.get("http://127.0.0.1:${server.localPort}/api/v2/").status.value)
+            assertEquals(1, asked.get())
+        } finally {
+            client.close()
+            server.close()
+            responder.join(5_000)
         }
     }
 }

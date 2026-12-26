@@ -15,7 +15,8 @@ internal suspend fun ArtSession.thumbnails(contentIds: List<String>): Map<String
     )
     val reply = request("get_thumbnail_list", fields, timeouts.listMillis)
         ?: throw FrameTvException.NoReply("get_thumbnail_list")
-    val connection = parseConnInfo(reply) ?: throw FrameTvException.Protocol("get_thumbnail_list has no conn_info")
+    val connection = parseConnInfo(reply, host)
+        ?: throw FrameTvException.Protocol("get_thumbnail_list has no conn_info")
     // The reference library waits a second before a TLS transfer socket, as this app does before an upload.
     if (connection.secured) delay(timeouts.preSocketDelayMillis)
     return receiver.receive(connection, contentIds.size)

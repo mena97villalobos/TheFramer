@@ -28,6 +28,10 @@ data class ArtworkCredit(
     val license: String,
 )
 
+/** All of it in one text, for a picture that leaves the app. */
+internal fun ArtworkCredit.asText(): String =
+    listOf(shownTitle(title), artist, date, source, license, sourceUrl).filter { it.isNotBlank() }.joinToString("\n")
+
 /** A JPEG the fit editor wrote at the Frame's panel size, ready to send. */
 @Serializable
 data class ExportedImage(

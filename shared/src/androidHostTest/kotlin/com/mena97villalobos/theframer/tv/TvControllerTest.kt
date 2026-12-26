@@ -86,7 +86,7 @@ class TvControllerTest {
         val connected = controller.awaitConnected()
         assertEquals("5.0.0.0", connected.apiVersion)
         assertEquals("on", connected.artMode)
-        assertEquals(mapOf(tv.deviceId to "10722746"), platform.tokens.tokens)
+        assertEquals(mapOf(tv.deviceId to "11112222"), platform.tokens.tokens)
         assertEquals(RememberedTv(HOST, plain = true, tvKey = tv.deviceId, name = "Fake Frame"), platform.tokens.last)
         assertEquals("Fake Frame", controller.state.value.last?.displayName)
         controller.close()
@@ -230,7 +230,7 @@ class TvControllerTest {
         assertEquals(ConnectProblem.Other, failed.problem)
         assertTrue("art mode did not answer" in failed.message, failed.message)
         // The Allow just pressed counts next time.
-        assertEquals("10722746", hurried.tokens.tokens[tv.deviceId])
+        assertEquals("11112222", hurried.tokens.tokens[tv.deviceId])
         eventually { tv.openArtChannels == 0 }
         controller.close()
     }

@@ -15,6 +15,12 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+/** Where the app is connected. */
+private const val HOST = "192.168.1.30"
+
+/** Far more than any TV sends. */
+private const val NESTED = 1_000
+
 class FrameProtocolTest {
     private val name = encodeClientName()
 
@@ -60,18 +66,18 @@ class FrameProtocolTest {
         val text = """{"data":{"clients":[
             {"attributes":{"name":null},"deviceName":"Smart Device","id":"h","isHost":true},
             {"attributes":{"name":"other","token":"999"},"deviceName":"other","id":"o","isHost":false},
-            {"attributes":{"name":"$name","token":"10722746"},"deviceName":"$name","id":"u","isHost":false}
+            {"attributes":{"name":"$name","token":"11112222"},"deviceName":"$name","id":"u","isHost":false}
             ],"id":"x"},"event":"ms.channel.connect","from":"host"}"""
-        assertEquals(TvFrame.Connected("10722746"), parseTvFrame(text))
+        assertEquals(TvFrame.Connected("11112222"), parseTvFrame(text))
     }
 
     @Test
     fun ourEntryIsAlsoKnownByTheIdOfTheConnection() {
         val text = """{"data":{"clients":[
             {"attributes":{"name":"other","token":"999"},"id":"o","isHost":false},
-            {"attributes":{"token":"10722746"},"id":"x","isHost":false}
+            {"attributes":{"token":"11112222"},"id":"x","isHost":false}
             ],"id":"x"},"event":"ms.channel.connect"}"""
-        assertEquals(TvFrame.Connected("10722746"), parseTvFrame(text))
+        assertEquals(TvFrame.Connected("11112222"), parseTvFrame(text))
     }
 
     @Test
@@ -132,17 +138,17 @@ class FrameProtocolTest {
 
     @Test
     fun sendImageRequestFields() {
-        val inner = sendImageRequest("U", 6_572_835, "2026:01:07 21:42:55", 74_715_594).inner
+        val inner = sendImageRequest("U", 2_000_000, "2026:01:02 03:04:05", 12_345_678).inner
         assertEquals("send_image", inner.text("request"))
         assertEquals("jpg", inner.text("file_type"))
-        assertEquals(6_572_835, inner["file_size"]!!.jsonPrimitive.long)
+        assertEquals(2_000_000, inner["file_size"]!!.jsonPrimitive.long)
         assertFalse(inner["file_size"]!!.jsonPrimitive.isString)
-        assertEquals("2026:01:07 21:42:55", inner.text("image_date"))
+        assertEquals("2026:01:02 03:04:05", inner.text("image_date"))
         assertEquals("none", inner.text("matte_id"))
         assertEquals("none", inner.text("portrait_matte_id"))
         val connInfo = assertIs<JsonObject>(inner["conn_info"])
         assertEquals("socket", connInfo.text("d2d_mode"))
-        assertEquals(74_715_594, connInfo["connection_id"]!!.jsonPrimitive.long)
+        assertEquals(12_345_678, connInfo["connection_id"]!!.jsonPrimitive.long)
         assertEquals("U", connInfo.text("id"))
     }
 
@@ -160,21 +166,51 @@ class FrameProtocolTest {
         val reply = d2d(
             """{"request_id":"U","event":"ready_to_use","conn_info":"{\"contentInfo\":\"{\\\"d2d_mode\\\":""" +
                 """\\\"socket\\\",\\\"connection_id\\\":\\\"\\\",\\\"id\\\":\\\"U\\\",\\\"ConnectData\\\":null}\",""" +
-                """\"event\":\"get_d2d_connection\",\"ip\":\"192.168.2.7\",\"port\":\"54134\",\"key\":\"dtcw4m0c\",""" +
+                """\"event\":\"get_d2d_connection\",\"ip\":\"192.168.1.9\",\"port\":\"40001\",\"key\":\"k3yk3yk3\",""" +
                 """\"stat\":\"ok\",\"mode\":\"socket\",\"secured\":true}"}""",
         )
-        assertEquals(D2dConnection("192.168.2.7", 54_134, "dtcw4m0c", secured = true), parseConnInfo(reply))
+        assertEquals(D2dConnection(HOST, 40_001, "k3yk3yk3", secured = true), parseConnInfo(reply, HOST))
     }
 
     @Test
     fun connInfoAsObjectWithoutSecuredIsPlain() {
         val reply = d2d("""{"id":"U","event":"ready_to_use","conn_info":{"ip":"10.0.0.5","port":"40000","key":"k"}}""")
-        assertEquals(D2dConnection("10.0.0.5", 40_000, "k", secured = false), parseConnInfo(reply))
+        assertEquals(D2dConnection(HOST, 40_000, "k", secured = false), parseConnInfo(reply, HOST))
+    }
+
+    @Test
+    fun theTransferGoesToTheTvWhateverAddressTheReplyNames() {
+        listOf("203.0.113.7", "example.org", "127.0.0.1", "").forEach { named ->
+            val reply = d2d("""{"id":"U","conn_info":{"ip":"$named","port":"40000","key":"k"}}""")
+            assertEquals(HOST, parseConnInfo(reply, HOST)?.ip, named)
+        }
+    }
+
+    @Test
+    fun aPortThatDoesNotExistIsNoConnection() {
+        listOf("0", "-1", "65536", "x").forEach { port ->
+            assertNull(parseConnInfo(d2d("""{"id":"U","conn_info":{"port":"$port","key":"k"}}"""), HOST), port)
+        }
+    }
+
+    @Test
+    fun anObjectWhereATextBelongsIsLeftOut() {
+        val info = parseDeviceInfo("""{"device":{"name":{"a":[1]},"model":[],"id":"uuid:abc"}}""")
+        assertEquals("uuid:abc", info?.id)
+        assertNull(info?.name)
+        assertNull(info?.model)
+    }
+
+    @Test
+    fun aReplyNestedWithoutEndIsNoReply() {
+        val nested = """{"a":""".repeat(NESTED) + "1" + "}".repeat(NESTED)
+        assertNull(parseDeviceInfo("""{"device":$nested}"""))
+        assertNull(parseTvFrame(nested))
     }
 
     @Test
     fun d2dHeaderIsBigEndianLengthThenJson() {
-        val header = d2dHeader(fileLength = 1234, secKey = "dtcw4m0c")
+        val header = d2dHeader(fileLength = 1234, secKey = "k3yk3yk3")
         val length = (header[0].toInt() and 0xFF shl 24) or (header[1].toInt() and 0xFF shl 16) or
             (header[2].toInt() and 0xFF shl 8) or (header[3].toInt() and 0xFF)
         assertEquals(header.size - 4, length)
@@ -183,27 +219,27 @@ class FrameProtocolTest {
         assertEquals(1, json["total"]!!.jsonPrimitive.long.toInt())
         assertEquals(1234, json["fileLength"]!!.jsonPrimitive.long)
         assertEquals("jpg", json.text("fileType"))
-        assertEquals("dtcw4m0c", json.text("secKey"))
+        assertEquals("k3yk3yk3", json.text("secKey"))
         assertEquals("0.0.1", json.text("version"))
         assertContentEquals(byteArrayOf(0, 0, 0), header.copyOfRange(0, 3))
     }
 
     @Test
     fun deviceInfoWithIsSupportAsStringOrObject() {
-        val recorded2022 = """{"device":{"FrameTVSupport":"true","TokenAuthSupport":"true","PowerState":"on",
-            "model":"22_PONTUSM_FTV","modelName":"QN43LS03BAFXZC","name":"[TV] Samsung Frame (43)",
+        val asString = """{"device":{"FrameTVSupport":"true","TokenAuthSupport":"true","PowerState":"on",
+            "model":"22_PONTUSM_FTV","modelName":"QN43LS03B","name":"[TV] Samsung Frame (43)",
             "id":"uuid:abc"},"isSupport":"{\"DMP_available\":\"true\"}","remote":"1.0","version":"2.0.25"}"""
-        val info = parseDeviceInfo(recorded2022)!!
+        val info = parseDeviceInfo(asString)!!
         assertEquals("[TV] Samsung Frame (43)", info.name)
         assertEquals("22_PONTUSM_FTV", info.model)
-        assertEquals("QN43LS03BAFXZC", info.modelName)
+        assertEquals("QN43LS03B", info.modelName)
         assertTrue(info.frameTvSupport)
         assertTrue(info.tokenAuthSupport)
         assertEquals("uuid:abc", info.id)
 
-        val log2025 = """{"device":{"FrameTVSupport":"false","TokenAuthSupport":"true","PowerState":"standby",
+        val asObject = """{"device":{"FrameTVSupport":"false","TokenAuthSupport":"true","PowerState":"standby",
             "model":"25_PTM_FTV","name":"Frame"},"isSupport":{"DMP_available":"true"}}"""
-        val info2025 = parseDeviceInfo(log2025)!!
+        val info2025 = parseDeviceInfo(asObject)!!
         assertFalse(info2025.frameTvSupport)
         assertEquals("standby", info2025.powerState)
         assertNull(parseDeviceInfo("""{"no":"device"}"""))

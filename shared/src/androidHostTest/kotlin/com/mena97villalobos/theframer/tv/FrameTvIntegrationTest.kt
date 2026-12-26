@@ -64,14 +64,14 @@ class FrameTvIntegrationTest {
     @Test
     fun firstPairingIssuesAStringTokenUnderOurName() = runBlocking {
         val token = client.pair(endpoint, storedToken = null)
-        assertEquals("10722746", token)
+        assertEquals("11112222", token)
         assertEquals(listOf("VGhlRnJhbWVy"), tv.pairingNames)
     }
 
     @Test
     fun pairingAcceptsAnIntegerToken() = runBlocking {
         tv.behaviour = tv.behaviour.copy(tokenAsInt = true)
-        assertEquals("10722746", client.pair(endpoint, storedToken = null))
+        assertEquals("11112222", client.pair(endpoint, storedToken = null))
     }
 
     @Test

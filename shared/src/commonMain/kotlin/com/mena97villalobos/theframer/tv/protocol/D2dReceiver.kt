@@ -28,7 +28,12 @@ private const val HEADER_LENGTH_BYTES = 4
 private const val BITS_PER_BYTE = 8
 private const val BYTE_MASK = 0xFF
 private const val MAX_HEADER_BYTES = 64 * 1024
-private const val MAX_FILE_BYTES = 16L * 1024 * 1024
+
+/**
+ * For one thumbnail. How large a Frame makes them is not known, so this has room for a whole picture as the app sends
+ * them; it keeps something that is no TV from filling the phone's memory with one file.
+ */
+private const val MAX_FILE_BYTES = 8L * 1024 * 1024
 
 /** The ktor-network receiver: plain TCP, or TLS through [securer] when the TV says `secured`. */
 internal class KtorD2dReceiver(private val securer: SocketSecurer, private val limits: D2dLimits = D2dLimits()) :

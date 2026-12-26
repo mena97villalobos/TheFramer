@@ -46,6 +46,8 @@ private const val IMAGE_ADDED = "image_added"
 /** An open art channel. Replies are matched on `request_id`, then `id`; pushed events have neither. */
 internal class ArtSession(
     private val session: DefaultClientWebSocketSession,
+    /** The TV's address, where the transfer sockets are opened too. */
+    val host: String,
     private val d2d: D2dSender,
     val timeouts: FrameTvTimeouts,
     val newId: () -> String,
@@ -112,7 +114,8 @@ internal class ArtSession(
             send(outgoing)
             val ready = inbox.awaitFor(outgoing, timeouts.readyToUseMillis) { it.event == "ready_to_use" }
                 ?: throw FrameTvException.NoReply("send_image")
-            val connection = parseConnInfo(ready) ?: throw FrameTvException.Protocol("ready_to_use has no conn_info")
+            val connection = parseConnInfo(ready, host)
+                ?: throw FrameTvException.Protocol("ready_to_use has no conn_info")
             delay(timeouts.preSocketDelayMillis)
             try {
                 transfer(connection, outgoing, jpeg, inbox, onProgress)

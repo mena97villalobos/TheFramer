@@ -73,7 +73,7 @@ private class AndroidTvPlatform(private val context: Context) : TvPlatform {
 
     override fun newClient(): FrameTvClient = createFrameTvClient()
 
-    // Both at once: some home networks pass no SSDP (the owner's did not), while the TV still answers on Bonjour.
+    // Both at once: some home networks pass no SSDP, while the TV still answers on Bonjour.
     override suspend fun discoverHosts(): List<String> =
         searchEach({ discoverSamsungTvsMdns(context) }, { discoverSamsungTvs(context) })
 

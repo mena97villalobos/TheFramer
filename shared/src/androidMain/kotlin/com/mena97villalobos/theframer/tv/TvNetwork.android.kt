@@ -42,6 +42,8 @@ internal fun createTvHttpClient(): HttpClient {
         init(null, arrayOf(TvTrustManager), SecureRandom())
     }
     return HttpClient(OkHttp) {
+        // Without certificate checks this client must never leave the TV: a redirect could name any host.
+        followRedirects = false
         engine {
             config {
                 sslSocketFactory(sslContext.socketFactory, TvTrustManager)

@@ -45,6 +45,19 @@ class GalleryHttpTest {
     }
 
     @Test
+    fun onlyHttpsAddressesAreAsked() = runTest {
+        var asked = 0
+        val engine = MockEngine {
+            asked++
+            respond("{}")
+        }
+        listOf(HttpClient(engine) { configureGalleryClient() }, HttpClient(engine) { configureImageClient() }).forEach {
+            assertFailsWith<GalleryFailure> { it.get("http://192.168.1.1/reboot") }
+        }
+        assertEquals(0, asked)
+    }
+
+    @Test
     fun jsonIsReadWhateverItIsCalled() = runTest {
         val plain = FakeSource {
             respond("""{"records":[{"name":"a"}]}""", headers = headersOf(HttpHeaders.ContentType, "text/plain"))

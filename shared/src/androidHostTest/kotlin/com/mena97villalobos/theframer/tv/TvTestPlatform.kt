@@ -48,8 +48,8 @@ internal class MemoryStore(var text: String? = null) : TextStore {
 }
 
 /**
- * Short waits for what the fake never answers. Opening and requests get room for a cold JVM on the shared CI runner
- * (one connect timed out there on 2026-12-20); pairing stays short because the pairing tests wait it out.
+ * Short waits for what the fake never answers. Opening and requests get room for a cold JVM on a busy CI
+ * runner; pairing stays short because the pairing tests wait it out.
  */
 internal val TEST_TIMEOUTS = FrameTvTimeouts(
     pairingMillis = 3_000,

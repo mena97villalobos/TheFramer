@@ -21,7 +21,8 @@ import kotlin.test.Test
  * Optional: THEFRAMER_FAKE_TV_WS_PORT (default 8002), THEFRAMER_FAKE_TV_HTTP_PORT (default 8001),
  * THEFRAMER_FAKE_TV_UPLOAD_PORT (default 0, any free port), THEFRAMER_FAKE_TV_ADVERTISED_HOST (default 127.0.0.1;
  * the emulator reaches the host as 10.0.2.2), THEFRAMER_FAKE_TV_SECURED=true for a TLS upload socket,
- * THEFRAMER_FAKE_TV_API_VERSION (default 5.0.0.0; 6.0.0.0 lists slideshow intervals), and
+ * THEFRAMER_FAKE_TV_API_VERSION (default 5.0.0.0; 6.0.0.0 lists slideshow intervals), THEFRAMER_FAKE_TV_NAME,
+ * THEFRAMER_FAKE_TV_CONFIRMS=true to say that a picture is showing, as the 2026 Frame does, and
  * THEFRAMER_FAKE_TV_SEED_DIR, a folder of .jpg files put in My Photos at start, the first one also in Favourites.
  * It binds 0.0.0.0, so stop it when the demo is over.
  */
@@ -41,6 +42,8 @@ class FakeFrameTvHold {
                 pairingDelayMillis = PAIRING_DELAY_MILLIS,
                 securedUpload = env("THEFRAMER_FAKE_TV_SECURED") == "true",
                 apiVersion = env("THEFRAMER_FAKE_TV_API_VERSION") ?: "5.0.0.0",
+                answerSelect = env("THEFRAMER_FAKE_TV_CONFIRMS") == "true",
+                name = env("THEFRAMER_FAKE_TV_NAME") ?: "Fake Frame",
             ),
         ).start()
         env("THEFRAMER_FAKE_TV_SEED_DIR")?.let { seed(tv, File(it)) }

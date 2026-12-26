@@ -14,6 +14,7 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.URLProtocol
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.KSerializer
@@ -57,6 +58,16 @@ internal val GalleryUserAgent = createClientPlugin("GalleryUserAgent") {
     onRequest { request, _ -> request.headers[HttpHeaders.UserAgent] = galleryUserAgentFor(request.url.host) }
 }
 
+/**
+ * Refuses an address that is not https. Addresses of pictures come out of the sources' answers, and the app may use
+ * plain http because the TV needs it, so without this an answer could make the phone ask any device on its network.
+ */
+internal val HttpsOnly = createClientPlugin("HttpsOnly") {
+    onRequest { request, _ ->
+        if (request.url.protocol != URLProtocol.HTTPS) throw GalleryFailure(GalleryError.Malformed)
+    }
+}
+
 /** The one engine under [galleryHttp] and [galleryImageHttp], so that they share their connections. */
 internal expect fun createGalleryEngine(): HttpClientEngine
 
@@ -75,6 +86,7 @@ internal val galleryJson = Json {
 }
 
 internal fun HttpClientConfig<*>.configureGalleryClient() {
+    install(HttpsOnly)
     install(GalleryUserAgent)
     install(ContentNegotiation) { json(galleryJson) }
     install(HttpTimeout) {
@@ -89,6 +101,7 @@ internal fun HttpClientConfig<*>.configureGalleryClient() {
  * next time (seen on 2026-12-25).
  */
 internal fun HttpClientConfig<*>.configureImageClient() {
+    install(HttpsOnly)
     install(GalleryUserAgent)
     install(HttpRequestRetry) {
         retryOnServerErrors(DOWNLOAD_RETRIES)
